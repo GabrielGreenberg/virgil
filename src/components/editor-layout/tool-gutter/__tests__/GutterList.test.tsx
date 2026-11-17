@@ -224,6 +224,38 @@ describe("GutterList — the row model", () => {
     expect(document.activeElement).toBe(first);
   });
 
+  it("opening a row from the keyboard moves focus into its card, so Escape closes it and focus returns (task 1663)", async () => {
+    const { container } = mount();
+    const toggle = rowEl(container, "1").querySelector<HTMLElement>('[data-gutter-act="open"]')!;
+    const cardId = toggle.getAttribute("aria-controls")!;
+    act(() => toggle.focus());
+    // A keyboard Enter on a native button activates it as a click.
+    fireEvent.click(toggle);
+    const card = container.querySelector<HTMLElement>(".gutter-list-card")!;
+    expect(card.id).toBe(cardId);
+    expect(card.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(card.querySelector("[data-gutter-list-close]"));
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByTestId("card")).toBeNull();
+    await act(() => new Promise((r) => requestAnimationFrame(() => r(undefined))));
+    expect(document.activeElement).toBe(rowEl(container, "1").querySelector(".gutter-list-body"));
+  });
+
+  it("a card that takes focus itself keeps it on open; one with no close control gets the card (task 1663)", () => {
+    const own = mount({
+      leadingToggle: () => true,
+      renderCard: () => <input data-testid="card" autoFocus />,
+    });
+    fireEvent.click(rowEl(own.container, "1").querySelector(".gutter-list-toggle")!);
+    expect(document.activeElement).toBe(screen.getByTestId("card"));
+    own.unmount();
+
+    const bare = mount({ leadingToggle: () => true, renderCard: () => <div data-testid="card">view</div> });
+    fireEvent.click(rowEl(bare.container, "1").querySelector(".gutter-list-toggle")!);
+    expect(document.activeElement).toBe(bare.container.querySelector(".gutter-list-card"));
+  });
+
   it("a row that can be dragged is draggable and hands its drag to the list", () => {
     const onRowDragStart = vi.fn();
     const { container } = mount({ canDrag: (r) => r.entityId === "2", onRowDragStart });

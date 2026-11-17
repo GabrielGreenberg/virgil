@@ -20,7 +20,7 @@
  * The groups and rows are `gutter-lists.ts`'s pure projection.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { StaticBorrowedText } from "@/components/StaticBorrowedText";
 import { iconHint } from "@/components/Hint";
 import { useViewLifetime } from "@/hooks/useViewLifetime";
@@ -73,6 +73,8 @@ export function GutterList(p: GutterListProps) {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const lifetime = useViewLifetime();
+  // Per instance: N panes can mount the same list at once.
+  const idBase = useId();
   const rows = p.groups.flatMap((g) => g.rows);
   const openRow = openKey ? rows.find((r) => r.key === openKey) ?? null : null;
 
@@ -100,14 +102,35 @@ export function GutterList(p: GutterListProps) {
   const setOpen = (row: GutterListRow | null) => setOpenKey(row?.key ?? null);
 
   const focusRow = (key: string) =>
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-gutter-list-row="${CSS.escape(key)}"] .gutter-list-body`)
+    [...(listRef.current?.querySelectorAll<HTMLElement>("[data-gutter-list-row]") ?? [])]
+      .find((li) => li.dataset.gutterListRow === key)
+      ?.querySelector<HTMLElement>(".gutter-list-body")
       ?.focus();
 
   const close = (row: GutterListRow) => {
     setOpen(null);
     lifetime.requestAnimationFrame(() => focusRow(row.key));
   };
+
+  // Open is close's mirror (task 1663): the control that opened the row
+  // unmounts with it, so focus must land in the card, or it falls to <body>
+  // — where the card's Escape never hears it and Tab restarts at the top.
+  // It lands on the card's close control (the same toggle, other state),
+  // else on the card itself; a card that already took focus keeps it.
+  const pendingOpenFocus = useRef<string | null>(null);
+  const open = (row: GutterListRow) => {
+    pendingOpenFocus.current = row.key;
+    setOpen(row);
+  };
+  useLayoutEffect(() => {
+    const key = pendingOpenFocus.current;
+    if (!key || key !== openRow?.key) return;
+    pendingOpenFocus.current = null;
+    // One card is open at a time.
+    const card = listRef.current?.querySelector<HTMLElement>(".gutter-list-card");
+    if (!card || card.contains(document.activeElement)) return;
+    (card.querySelector<HTMLElement>("[data-gutter-list-close]") ?? card).focus({ preventScroll: true });
+  }, [openRow?.key]);
 
   const onListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -142,6 +165,8 @@ export function GutterList(p: GutterListProps) {
                 <li key={r.key} className="gutter-list-open" data-gutter-list-open={r.key}>
                   <div
                     className="gutter-list-card"
+                    id={cardDomId(idBase, r.key)}
+                    tabIndex={-1}
                     onKeyDown={(e) => {
                       if (isCancelEscape(e) && !e.defaultPrevented) {
                         e.preventDefault();
@@ -178,7 +203,8 @@ export function GutterList(p: GutterListProps) {
                   onSelect={p.onSelect}
                   onJump={p.onJump}
                   onStep={p.onStep}
-                  onOpen={r.card ? () => setOpen(r) : undefined}
+                  onOpen={r.card ? () => open(r) : undefined}
+                  controls={cardDomId(idBase, r.key)}
                   onDragStart={p.onRowDragStart && p.canDrag?.(r) ? (e) => p.onRowDragStart!(r, e) : undefined}
                   onToggleTodo={p.onToggleTodo}
                   leadingToggle={!!p.leadingToggle?.(r)}
@@ -203,6 +229,7 @@ function Row({
   onDragStart,
   onToggleTodo,
   leadingToggle = false,
+  controls,
 }: {
   row: GutterListRow;
   selected: boolean;
@@ -214,6 +241,8 @@ function Row({
   onDragStart?: (e: React.DragEvent) => void;
   onToggleTodo?: (id: string) => void;
   leadingToggle?: boolean;
+  /** The id the open card will carry — the open toggles' `aria-controls`. */
+  controls: string;
 }) {
   const stepping = !!onStep && !!r.bibKey && (r.count ?? 0) > 1;
   return (
@@ -234,6 +263,7 @@ function Row({
           className="iconbtn-sm gutter-list-toggle"
           data-gutter-act="open"
           aria-expanded={false}
+          aria-controls={controls}
           onClick={onOpen}
           {...iconHint({ label: "Open" })}
         >
@@ -304,6 +334,7 @@ function Row({
             className="iconbtn-md gutter-list-act"
             data-gutter-act="open"
             aria-expanded={false}
+            aria-controls={controls}
             onClick={onOpen}
             {...iconHint({ label: "Open" })}
           >
@@ -315,6 +346,10 @@ function Row({
     </li>
   );
 }
+
+/** The DOM id of a row's open card (`aria-controls` of its open toggles). */
+const cardDomId = (base: string, key: string) =>
+  `gutter-card-${base}-${key}`.replace(/[^A-Za-z0-9_-]/g, "_");
 
 /** An open row's card. Its own component so `close` (which focuses the row
  *  again through the list's ref) reaches `renderCard` as a plain prop. */
