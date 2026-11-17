@@ -15,6 +15,8 @@ import RowActionMenu from "./RowActionMenu";
 import { FONT_MONO } from "@/lib/font-stacks";
 import { iconHint } from "@/components/Hint";
 import { ExternalLinkIcon } from "@/components/icons/ExternalLinkIcon";
+import { CheckIcon } from "@/components/icons/CheckIcon";
+import { CopyIcon } from "@/components/icons/CopyIcon";
 import {
   OPEN_IN_TAB_HINT,
   copyOutcomeMessage,
@@ -229,36 +231,7 @@ function LeftListRow({ entry, bib, selected, gridTemplate, colOrder, entryKey, o
                 onClick={handleCopyCitekey}
                 style={{ flexShrink: 0 }}
               >
-                {copied ? (
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 12 12"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <polyline points="2.5,6.5 5,9 9.5,3.5" />
-                  </svg>
-                ) : (
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 12 12"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1" />
-                    <path d="M2 8V2.5A1 1 0 0 1 3 1.5h5.5" />
-                  </svg>
-                )}
+                {copied ? <CheckIcon /> : <CopyIcon />}
               </button>
             )}
           </div>

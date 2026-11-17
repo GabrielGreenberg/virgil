@@ -1238,12 +1238,16 @@ bibliography cards, citation cards — can reuse it.
 The same holds for the other shared leaves in `src/components/icons/`:
 **`CopyIcon`** (lucide two-sheets, 12px default) is every "copy to clipboard"
 or "there are two of these" mark, and **`CloseIcon`** is every close or remove
-"×" — window and panel close, tab close, a per-row remove — the caller picks
-only `size`. A sized glyph takes its edge as `size`, which the leaf stamps as
+"×" — window and panel close, tab close, a per-row remove. **`CheckIcon`** is
+every "✓" (a copy button's "Copied" flash, the Keep half of `CommitGlyph`, an
+"already added" badge), and **`StepCaret dir`** is every previous/next "‹ ›" of
+a stepper (distinct from `MenuCaret`'s up/down and `JumpChevron`'s jump) —
+task 1664. The caller picks only `size`. A sized glyph takes its edge as `size`, which the leaf stamps as
 the `width` attribute; that attribute is what the small stroke rung keys on, so
 an inline `<svg>` that strokes always declares `width` too, never a size class
 alone. `icon-leaf-census.test.ts` reads these rules: a leaf's path data has one
-speller, every stroked svg has a `width`, no child carries its own
+speller (the copy mark is matched by SHAPE — one rounded rect plus one open
+corner-run path — so a re-spelling cannot slip past), every stroked svg has a `width`, no child carries its own
 `strokeWidth`, and the off-rung literals that predate it are a per-file ratchet
 that only goes down (task 1612).
 

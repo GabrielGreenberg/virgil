@@ -66,6 +66,7 @@ import { useCopyFlash } from "@/hooks/useCopyFlash";
 import { isCancelEscape, isCommitEnter } from "@/lib/key-intent";
 import { ICON_STROKE_SMALL } from "@/components/icons/icon-stroke";
 import { cardPrimaryFieldProps } from "@/lib/card-primary-field";
+import { CheckIcon } from "@/components/icons/CheckIcon";
 import { CopyIcon } from "@/components/icons/CopyIcon";
 import { CloseIcon } from "@/components/icons/CloseIcon";
 
@@ -1780,19 +1781,7 @@ function CitationKeyRow({
             {...iconHint({ label: copied ? "Copied" : "Copy citekey" })}
           >
             {copied ? (
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={ICON_STROKE_SMALL}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="text-positive-ink"
-              >
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
+              <CheckIcon className="text-positive-ink" />
             ) : (
               <CopyIcon />
             )}

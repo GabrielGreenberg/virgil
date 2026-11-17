@@ -36,7 +36,10 @@ import { didBibSaveLand, bibSaveRefusalReason } from "@/lib/project-bib";
 import type { BibEditState } from "@/lib/bib-edit-rebase";
 import { isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
 import { chordPress, FIELD_COMMIT_SHORTCUT } from "@/lib/portable-chord";
+import { CheckIcon } from "@/components/icons/CheckIcon";
 import { CloseIcon } from "@/components/icons/CloseIcon";
+import { CopyIcon } from "@/components/icons/CopyIcon";
+import { StepCaret } from "@/components/icons/StepCaret";
 
 export interface BibEntryCardProps {
   entry: BibEntry;
@@ -740,14 +743,9 @@ export default function BibEntryCard({
           {...iconHint({ label: "Copy cite key" })}
         >
           {copied ? (
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
+            <CheckIcon />
           ) : (
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="2" y="2" width="13" height="13" rx="2" />
-              <path d="M19 9h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-1" />
-            </svg>
+            <CopyIcon />
           )}
         </button>
       </div>
@@ -862,9 +860,7 @@ export default function BibEntryCard({
             className="hover:text-ink-body flex items-center focus-ring"
             {...iconHint({ label: "Previous occurrence" })}
           >
-            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
+            <StepCaret dir="left" size={9} />
           </button>
           <span className="card-mono tabular-nums">{occurrenceInfo!.current >= 0 ? occurrenceInfo!.current + 1 : "–"}/{occurrenceInfo!.total}</span>
           <button
@@ -873,9 +869,7 @@ export default function BibEntryCard({
             className="hover:text-ink-body flex items-center focus-ring"
             {...iconHint({ label: "Next occurrence" })}
           >
-            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="9 18 15 12 9 6" />
-            </svg>
+            <StepCaret dir="right" size={9} />
           </button>
         </span>
       )}

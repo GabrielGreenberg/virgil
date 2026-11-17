@@ -23,6 +23,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { StaticBorrowedText } from "@/components/StaticBorrowedText";
 import { iconHint } from "@/components/Hint";
+import { StepCaret } from "@/components/icons/StepCaret";
 import { useViewLifetime } from "@/hooks/useViewLifetime";
 import { isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
 import {
@@ -305,7 +306,7 @@ function Row({
               onClick={(e) => onStep!(r, -1, e.currentTarget)}
               {...iconHint({ label: "Previous citation" })}
             >
-              <Caret dir="left" />
+              <StepCaret dir="left" size={16} />
             </button>
             <button
               type="button"
@@ -314,7 +315,7 @@ function Row({
               onClick={(e) => onStep!(r, 1, e.currentTarget)}
               {...iconHint({ label: "Next citation" })}
             >
-              <Caret dir="right" />
+              <StepCaret dir="right" size={16} />
             </button>
           </>
         ) : r.jump ? (
@@ -496,14 +497,6 @@ export function LeadingClose({ onClose }: { onClose: () => void }) {
     >
       <Chevron down />
     </button>
-  );
-}
-
-function Caret({ dir }: { dir: "left" | "right" }) {
-  return (
-    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d={dir === "left" ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} />
-    </svg>
   );
 }
 

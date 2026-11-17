@@ -22,6 +22,9 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import type { BibEntry } from "@/lib/types";
 import { Button } from "@/components/Button";
 import { iconHint } from "@/components/Hint";
+import { CheckIcon } from "@/components/icons/CheckIcon";
+import { CopyIcon } from "@/components/icons/CopyIcon";
+import { StepCaret } from "@/components/icons/StepCaret";
 import { LibraryStatusWord } from "@/components/library/library-entry-status";
 import { useLibraryItems } from "@/hooks/useLibrary";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
@@ -137,7 +140,7 @@ export function BibOpenView(p: BibOpenViewProps) {
           onClick={() => void copy(p.bibKey)}
           {...iconHint({ label: copied ? "Copied" : "Copy citekey" })}
         >
-          {copied ? <CheckGlyph /> : <CopyGlyph />}
+          {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
         </button>
         <span className="gutter-bib-status">
           <LibraryStatusWord state={lib?.bibState} />
@@ -162,7 +165,7 @@ export function BibOpenView(p: BibOpenViewProps) {
                   onClick={(e) => step(-1, e.currentTarget)}
                   {...iconHint({ label: "Previous citation" })}
                 >
-                  <Caret dir="left" />
+                  <StepCaret dir="left" />
                 </button>
                 <span className="gutter-bib-stepper-count">
                   {at >= 0 ? at + 1 : "–"} / {n}
@@ -174,7 +177,7 @@ export function BibOpenView(p: BibOpenViewProps) {
                   onClick={(e) => step(1, e.currentTarget)}
                   {...iconHint({ label: "Next citation" })}
                 >
-                  <Caret dir="right" />
+                  <StepCaret dir="right" />
                 </button>
               </span>
             )}
@@ -264,27 +267,3 @@ export function sentencePartsAt(
   return { lead: "", before: head, cite, after: tail };
 }
 
-function Caret({ dir }: { dir: "left" | "right" }) {
-  return (
-    <svg aria-hidden="true" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d={dir === "left" ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} />
-    </svg>
-  );
-}
-
-function CopyGlyph() {
-  return (
-    <svg aria-hidden="true" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-    </svg>
-  );
-}
-
-function CheckGlyph() {
-  return (
-    <svg aria-hidden="true" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 12l5 5 9-10" />
-    </svg>
-  );
-}

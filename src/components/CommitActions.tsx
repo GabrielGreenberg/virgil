@@ -48,7 +48,7 @@
  */
 import type { ReactElement } from "react";
 import { iconHint } from "@/components/Hint";
-import { ICON_STROKE_SMALL } from "@/components/icons/icon-stroke";
+import { CheckIcon } from "@/components/icons/CheckIcon";
 import { CloseIcon } from "@/components/icons/CloseIcon";
 
 /** A check (Keep) / cross (Dismiss) glyph. ONE implementation — this used to be
@@ -57,20 +57,7 @@ import { CloseIcon } from "@/components/icons/CloseIcon";
 export function CommitGlyph({ kind }: { kind: "check" | "cross" }): ReactElement {
   if (kind === "cross") return <CloseIcon size={15} className="flex-shrink-0" />;
   return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={ICON_STROKE_SMALL}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="flex-shrink-0"
-      aria-hidden
-    >
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
+    <CheckIcon size={15} className="flex-shrink-0" />
   );
 }
 
