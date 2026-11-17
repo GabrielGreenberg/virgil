@@ -54,9 +54,9 @@ import type { SuggestionField } from "./suggestion-field-vocabulary";
 import { describedHint, iconHint } from "@/components/Hint";
 import { SegmentedToggle } from "@/components/SegmentedToggle";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
-import { ICON_STROKE_SMALL } from "@/components/icons/icon-stroke";
 import { cardPrimaryFieldProps } from "@/lib/card-primary-field";
 import type { SuggestionStatus } from "@/cards/suggestion-status";
+import { CheckIcon } from "@/components/icons/CheckIcon";
 import { CopyIcon } from "@/components/icons/CopyIcon";
 
 /** The two cards share one status union, owned by the dependency-free leaf
@@ -206,9 +206,7 @@ function CopyButton({ text }: { text: string }) {
       className="text-[var(--muted-light)] hover:text-ink-strong cursor-pointer disabled:opacity-40 disabled:cursor-default focus-ring"
     >
       {copied ? (
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE_SMALL} strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
+        <CheckIcon />
       ) : (
         <CopyIcon />
       )}

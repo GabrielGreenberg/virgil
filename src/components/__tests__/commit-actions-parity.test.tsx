@@ -295,8 +295,8 @@ describe("neither call site keeps a private copy", () => {
     // The two private copies had NAMES; a re-fork under either is the literal
     // shape this task retired. Deliberately narrower than "no file draws the
     // check polyline": a check mark is a universal primitive and
-    // `suggestion-fields`' own copy-confirm button legitimately draws the same
-    // one at a different size. What identifies THIS glyph is not the path — it
+    // `suggestion-fields`' own copy-confirm button legitimately renders the same
+    // `CheckIcon` at a different size. What identifies THIS glyph is not the path — it
     // is the pair it belongs to, which the button leg above and the rendered
     // SIGNATURE comparison at the top of this file both cover.
     for (const rel of [...CALL_SITES, "src/components/CommitActions.tsx"]) {
@@ -307,6 +307,11 @@ describe("neither call site keeps a private copy", () => {
   });
 
   it("the shared component owns the glyph", () => {
-    expect(read("src/components/CommitActions.tsx")).toContain('points="20 6 9 17 4 12"');
+    // Since task 1664 the tick itself is the `CheckIcon` leaf (the icon-leaf
+    // census keeps it to one speller); `CommitGlyph` owns the PAIR by
+    // rendering it.
+    const src = read("src/components/CommitActions.tsx");
+    expect(src).toContain("export function CommitGlyph(");
+    expect(src).toContain("<CheckIcon ");
   });
 });

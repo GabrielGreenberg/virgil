@@ -10,7 +10,8 @@
  * keys on `svg[width=…]` — missed it. This census makes the rules read:
  *
  *  1. A shared leaf's path data has ONE speller: the leaf. A surface that wants
- *     the mark renders `ExternalLinkIcon` / `CopyIcon` / `CloseIcon`.
+ *     the mark renders `ExternalLinkIcon` / `CopyIcon` / `CloseIcon` /
+ *     `CheckIcon` / `StepCaret`.
  *  2. Every inline `<svg>` that strokes declares a `width` attribute — the
  *     small-rung selector (globals.css "One line weight") keys on it, so a glyph
  *     sized only by a class silently draws at the large weight.
@@ -36,7 +37,52 @@ const SOURCES = [...trackedFiles("src", /\.tsx?$/), ...trackedFiles("library", /
 const read = (rel: string) => commentsStripped(readFileSync(path.join(REPO_ROOT, rel), "utf8"));
 
 /** Each leaf's path data → the one file allowed to spell it. */
-const LEAVES: { name: string; door: string; signature: RegExp; allowed?: Record<string, string> }[] = [
+/**
+ * The two-sheets copy mark as a SHAPE (task 1664), not one path string — the
+ * old exact-path needle let two spellings through (the bib gutter's
+ * `M5 15V6…`, BibEntryCard's mirrored `M19 9h1…`) and a 12-grid third in the
+ * Library list row. An `<svg>` is a copy mark when it holds exactly one
+ * rounded `<rect … rx>` (the front sheet) and exactly one `<path>` that is an
+ * OPEN run of axis-aligned edges joined by quarter-circle corners (the back
+ * sheet's two exposed sides). A padlock's shackle (a half-circle arc) and a
+ * box with a lid (a second path, or a closed outline) are not.
+ */
+function copyMark(src: string): boolean {
+  for (const [svg] of src.matchAll(/<svg\b[\s\S]*?<\/svg>/g)) {
+    const rects = [...svg.matchAll(/<rect\b[^>]*>/g)];
+    const paths = [...svg.matchAll(/<path\b[^>]*\bd=["']([^"']+)["']/g)];
+    if (rects.length !== 1 || !/\brx=/.test(rects[0][0]) || paths.length !== 1) continue;
+    if (/<(?:line|polyline|polygon|circle|ellipse)\b/.test(svg)) continue;
+    if (cornerRun(paths[0][1])) return true;
+  }
+  return false;
+}
+
+/** `d` is `M x y` then only H/V/h/v edges and quarter-circle arcs, ≥1 of each, open. */
+function cornerRun(d: string): boolean {
+  const toks = d.match(/[a-zA-Z]|-?\d*\.?\d+/g) ?? [];
+  if (toks[0] !== "M") return false;
+  let x = Number(toks[1]), y = Number(toks[2]);
+  let k = 3, edges = 0, arcs = 0;
+  const num = () => Number(toks[k++]);
+  while (k < toks.length) {
+    const c = toks[k++];
+    if (c === "H") { x = num(); edges++; }
+    else if (c === "h") { x += num(); edges++; }
+    else if (c === "V") { y = num(); edges++; }
+    else if (c === "v") { y += num(); edges++; }
+    else if (c === "a" || c === "A") {
+      const rx = num(), ry = num(); k += 3;
+      const ex = num(), ey = num();
+      const dx = c === "a" ? ex : ex - x, dy = c === "a" ? ey : ey - y;
+      if (rx !== ry || Math.abs(Math.abs(dx) - rx) > 1e-6 || Math.abs(Math.abs(dy) - rx) > 1e-6) return false;
+      x += dx; y += dy; arcs++;
+    } else return false;
+  }
+  return edges > 0 && arcs > 0;
+}
+
+const LEAVES: { name: string; door: string; signature: { test(src: string): boolean }; allowed?: Record<string, string> }[] = [
   {
     name: "ExternalLinkIcon",
     door: "src/components/icons/ExternalLinkIcon.tsx",
@@ -45,7 +91,25 @@ const LEAVES: { name: string; door: string; signature: RegExp; allowed?: Record<
   {
     name: "CopyIcon",
     door: "src/components/icons/CopyIcon.tsx",
-    signature: /M5 15H4a2 2 0 0 1-2-2V4/,
+    // SHAPE, not one spelling (task 1664): see `copyMark`.
+    signature: { test: (src: string) => copyMark(src) },
+    allowed: {
+      "src/components/stack/StackIcon.tsx":
+        "the Stack button's \"two stacked pages\": the same shape, a different meaning (the Stack, not copy)",
+    },
+  },
+  {
+    name: "CheckIcon",
+    door: "src/components/icons/CheckIcon.tsx",
+    // a 24-grid tick, as a polyline or a path (task 1664)
+    signature: /points=["']20 6 9 17 4 12["']|d=["']M\s*5 12\s*l\s*5 5|d=["']M\s*20 6\s*L\s*9 17|d=["']M\s*4 12\s*l\s*5 5/,
+  },
+  {
+    name: "StepCaret",
+    door: "src/components/icons/StepCaret.tsx",
+    // the LEFT caret, in any spelling: no other leaf points left, so a "‹" is
+    // a stepper's (task 1664). The right "›" is shared with JumpChevron/Chevron.
+    signature: /points=["']15 (?:6 9 12 15 18|18 9 12 15 6)["']|d=["']M\s*15 (?:6\s*l\s*-6 6|18\s*l\s*-6\s*-6)|d=["']M\s*15 6\s*L\s*9 12|d=["']M\s*15 18\s*L\s*9 12/,
   },
   {
     name: "CloseIcon",
@@ -79,7 +143,8 @@ const RUNG_LITERALS = new Set(["2"]);
 
 /**
  * Off-rung `strokeWidth` literals that predate the census, by file (task 1612
- * ratchet: 73 at landing, down from 87 once the members moved onto leaves).
+ * ratchet: 73 at landing, down from 87 once the members moved onto leaves;
+ * 68 after task 1664 moved the bib + library-row check/copy/caret glyphs onto leaves).
  * Moving a glyph onto a rung lowers its file's count — lower the number here.
  */
 const OFF_RUNG_BASELINE: Record<string, number> = {
@@ -95,12 +160,9 @@ const OFF_RUNG_BASELINE: Record<string, number> = {
   "src/components/SkillSyncControls.tsx": 2,
   "src/components/MenuBar.tsx": 2,
   "src/components/ExternalChangeBadge.tsx": 2,
-  "src/components/BibEntryCard.tsx": 2,
   "src/components/AIWindow.tsx": 2,
-  "library/components/LeftListRow.tsx": 2,
   "src/panels/Search/SearchPanel.tsx": 1,
   "src/components/stack/StackIcon.tsx": 1,
-  "src/components/library/BibEntryPickerMenu.tsx": 1,
   "src/components/editor-layout/StatusCluster.tsx": 1,
   "src/components/editor-layout/BarMoreMenu.tsx": 1,
   "src/components/chrome/FolderTabChrome.tsx": 1,
@@ -138,9 +200,27 @@ describe("ICON LEAF CENSUS", () => {
   it("canaries: each needle sees its pre-fix shape", () => {
     // task 1612's members, as they were
     const listRow = `<svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>`;
-    expect(LEAVES[0].signature.test(listRow)).toBe(true);
-    expect(LEAVES[2].signature.test(`<line x1="18" y1="6" x2="6" y2="18" />`)).toBe(true);
-    expect(LEAVES[2].signature.test(`<path d="M6 6l12 12M18 6L6 18" />`)).toBe(true);
+    expect(LEAVES.find((l) => l.name === "ExternalLinkIcon")!.signature.test(listRow)).toBe(true);
+    expect(LEAVES.find((l) => l.name === "CloseIcon")!.signature.test(`<line x1="18" y1="6" x2="6" y2="18" />`)).toBe(true);
+    // task 1664's members: two copy marks the exact-path needle missed, the
+    // second tick spelling, the stepper's left caret in both spellings
+    const copy = LEAVES.find((l) => l.name === "CopyIcon")!.signature;
+    expect(copy.test(`<svg width={14}><rect x="9" y="9" width="11" height="11" rx="2" />\n<path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>`)).toBe(true);
+    expect(copy.test(`<svg width="12"><rect x="2" y="2" width="13" height="13" rx="2" />\n<path d="M19 9h1a2 2 0 0 1 2 2v9" /></svg>`)).toBe(true);
+    expect(copy.test(`<svg width="12"><rect x="3" y="3" width="18" height="18" rx="2" /></svg><svg width="12"><path d="M5 15H4a2 2 0 0 1-2-2V4" /></svg>`)).toBe(false);
+    // the library row's 12-grid copy mark (absolute arc), and two near-misses
+    expect(copy.test(`<svg width="12"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1" />\n<path d="M2 8V2.5A1 1 0 0 1 3 1.5h5.5" /></svg>`)).toBe(true);
+    expect(copy.test(`<svg width="14"><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5 7V5a3 3 0 1 1 6 0v2" /></svg>`)).toBe(false);
+    expect(copy.test(`<svg width="14"><rect x="2" y="3" width="20" height="5" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" /></svg>`)).toBe(false);
+    expect(copy.test(readFileSync(path.join(REPO_ROOT, "src/components/icons/CopyIcon.tsx"), "utf8"))).toBe(true);
+    const check = LEAVES.find((l) => l.name === "CheckIcon")!.signature;
+    expect(check.test(`<path d="M5 12l5 5 9-10" />`)).toBe(true);
+    expect(check.test(`<polyline points="20 6 9 17 4 12" />`)).toBe(true);
+    const caret = LEAVES.find((l) => l.name === "StepCaret")!.signature;
+    expect(caret.test(`<path d="M15 6l-6 6 6 6" />`)).toBe(true);
+    expect(caret.test(`<polyline points="15 18 9 12 15 6" />`)).toBe(true);
+    expect(caret.test(`<polyline points="9 6 15 12 9 18" />`)).toBe(false);
+    expect(LEAVES.find((l) => l.name === "CloseIcon")!.signature.test(`<path d="M6 6l12 12M18 6L6 18" />`)).toBe(true);
     const menuBar = `<svg className="w-3 h-3 text-ink-muted" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M2.5 1L5.5 4L2.5 7" /></svg>`;
     expect(widthlessStrokedSvgs(menuBar)).toHaveLength(1);
     expect(widthlessStrokedSvgs(`<svg width={size} stroke="currentColor"><path d="M1 1" /></svg>`)).toEqual([]);
