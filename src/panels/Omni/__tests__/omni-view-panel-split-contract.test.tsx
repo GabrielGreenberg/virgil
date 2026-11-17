@@ -20,6 +20,9 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/react";
 import { createElement } from "react";
 import type { Editor } from "@tiptap/react";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import type { FocusState } from "@/hooks/useFocusMode";
+import { filterOmniItemsByFoldAndFocus } from "@/components/editor-layout/panels/omni-fold-focus-filter";
 
 // Importing OmniViewPanel pulls panel-registry → card components, whose barrel
 // transitively `require()`s `@/lib/storage` (an unaliasable path under
@@ -222,29 +225,49 @@ describe("OmniViewPanel (REAL component) — split routing with a live editor", 
   });
 });
 
-describe("OmniViewPanel — a card outside the focus band", () => {
+describe("OmniViewPanel — a card outside a LOCKED focus band (task 1668)", () => {
   const liveEditor = {} as Editor;
-  const outsideFocusNote: OmniItem = {
+  const outsideNote: OmniItem = {
     id: "float:card:note:outside-1",
     pos: 20,
     anchorState: "anchored",
-    outsideFocus: true,
     content: createElement("div", { "data-test-card": "outside-1" }, "outside"),
   };
+  // Stub doc: pos < 15 → top-level block 0, else block 1. Enough for the
+  // filter's `doc.resolve(pos).index(0)`.
+  const doc = {
+    resolve: (pos: number) => ({ index: () => (pos < 15 ? 0 : 1) }),
+  } as unknown as PMNode;
+  const lockedOn = (start: number, end: number) =>
+    ({ active: true, locked: true, startBlockIndex: start, endBlockIndex: end }) as FocusState;
+  const filtered = (items: OmniItem[], focus: FocusState) =>
+    filterOmniItemsByFoldAndFocus(items, doc, new Set(), focus, () => undefined);
 
-  it("is simply out of the cascade while focus is on: no bin collects it", () => {
+  it("leaves the cascade: the filter drops it, and no bin collects it", () => {
+    const items = filtered([freeNote, anchoredNote, outsideNote], lockedOn(0, 0));
+    expect(items.map((i) => i.id)).toEqual([freeNote.id, anchoredNote.id]);
     const { container } = render(
-      <OmniViewPanel
-        side="right"
-        items={[freeNote, outsideFocusNote]}
-        editor={liveEditor}
-        enabledCategories={CATS}
-      />,
+      <OmniViewPanel side="right" items={items} editor={liveEditor} enabledCategories={CATS} />,
     );
     expect(container.querySelector('[data-test-card="outside-1"]')).toBeNull();
     expect(container.querySelector("[data-omni-outside-focus-bin]")).toBeNull();
+    expect(container.querySelector('[data-test-card="anchored-1"]')).not.toBeNull();
     const stack = container.querySelector("[data-omni-bin-stack]") as HTMLElement;
     expect(stack.contains(container.querySelector("[data-omni-unanchored-bin]"))).toBe(true);
+  });
+
+  it("a side whose every card is outside the band reports NO content (onVisibleCardsChange → 0)", () => {
+    const onVisibleCardsChange = vi.fn();
+    render(
+      <OmniViewPanel
+        side="right"
+        items={filtered([anchoredNote, outsideNote], lockedOn(5, 6))}
+        editor={liveEditor}
+        enabledCategories={CATS}
+        onVisibleCardsChange={onVisibleCardsChange}
+      />,
+    );
+    expect(onVisibleCardsChange).toHaveBeenLastCalledWith(0);
   });
 });
 

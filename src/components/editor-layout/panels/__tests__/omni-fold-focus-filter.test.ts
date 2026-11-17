@@ -143,7 +143,7 @@ describe("filterOmniItemsByFoldAndFocus — live-pos fold binning (OMNI-F1-02)",
 });
 
 describe("filterOmniItemsByFoldAndFocus — live-pos focus binning (OMNI-F1-02)", () => {
-  it("stamps `outsideFocus` based on the LIVE anchor block, not the stale baked pos", () => {
+  it("DROPS an out-of-band card under a LOCKED band, classified on the LIVE anchor block (task 1668)", () => {
     const { editor, cleanup } = mount();
     try {
       const doc = editor.state.doc;
@@ -158,19 +158,33 @@ describe("filterOmniItemsByFoldAndFocus — live-pos focus binning (OMNI-F1-02)"
         content: null,
       };
       // LOCKED band: only a locked band confines, so only then is an
-      // out-of-band card stamped (CHIP A).
+      // out-of-band card dropped (CHIP A). The retired "N outside focus" bin
+      // used to receive a STAMPED card here; now it leaves the cascade.
       const focus: FocusState = { active: true, locked: true, startBlockIndex: 2, endBlockIndex: 3 } as FocusState;
 
       const live = filterOmniItemsByFoldAndFocus([item], doc, new Set(), focus, liveResolver(editor));
-      expect(live).toHaveLength(1);
-      // Block 1 is outside [2,3] → stamped.
-      expect(live[0].outsideFocus).toBe(true);
+      // Block 1 is outside [2,3] → dropped (absent, not stamped).
+      expect(live).toHaveLength(0);
     } finally {
       cleanup();
     }
   });
 
-  it("CHIP A: an UNLOCKED (active-only) band stamps NOTHING, even out-of-band", () => {
+  it("keeps a card whose LIVE anchor is in the locked band even when the stale baked pos is outside it", () => {
+    const { editor, cleanup } = mount();
+    try {
+      const doc = editor.state.doc;
+      // Baked pos in block 0 (outside [1,1]); the LIVE fn anchor is block 1 (inside).
+      const item: OmniItem = { id: FN_KEY, pos: doc.resolve(1).pos, anchorState: "anchored", content: null };
+      const focus: FocusState = { active: true, locked: true, startBlockIndex: 1, endBlockIndex: 1 } as FocusState;
+      const live = filterOmniItemsByFoldAndFocus([item], doc, new Set(), focus, liveResolver(editor));
+      expect(live).toEqual([item]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("CHIP A: an UNLOCKED (active-only) band drops NOTHING, even out-of-band", () => {
     const { editor, cleanup } = mount();
     try {
       const doc = editor.state.doc;
@@ -184,23 +198,21 @@ describe("filterOmniItemsByFoldAndFocus — live-pos focus binning (OMNI-F1-02)"
       // mere focus selection confines nothing, so no card is binned.
       const focus: FocusState = { active: true, locked: false, startBlockIndex: 2, endBlockIndex: 3 } as FocusState;
       const live = filterOmniItemsByFoldAndFocus([item], doc, new Set(), focus, liveResolver(editor));
-      expect(live).toHaveLength(1);
-      expect(live[0].outsideFocus).toBeUndefined();
+      expect(live).toEqual([item]);
     } finally {
       cleanup();
     }
   });
 
-  it("an item INSIDE the focused band (live) is not stamped", () => {
+  it("an item INSIDE the focused band (live) is kept", () => {
     const { editor, cleanup } = mount();
     try {
       const doc = editor.state.doc;
       const item: OmniItem = { id: FN_KEY, pos: 0, anchorState: "anchored", content: null };
-      // Locked band covers block 1 (the live fn anchor) → in-band, not stamped.
+      // Locked band covers block 1 (the live fn anchor) → in-band, kept as-is.
       const focus: FocusState = { active: true, locked: true, startBlockIndex: 0, endBlockIndex: 2 } as FocusState;
       const live = filterOmniItemsByFoldAndFocus([item], doc, new Set(), focus, liveResolver(editor));
-      expect(live).toHaveLength(1);
-      expect(live[0].outsideFocus).toBeUndefined();
+      expect(live).toEqual([item]);
     } finally {
       cleanup();
     }
@@ -232,10 +244,9 @@ describe("filterOmniItemsByFoldAndFocus — fallback + edge cases", () => {
     try {
       const doc = editor.state.doc;
       const item: OmniItem = { id: "float:card:note:free", pos: null, anchorState: "free", content: null };
-      const focus: FocusState = { active: true, startBlockIndex: 5, endBlockIndex: 6 } as FocusState;
+      const focus: FocusState = { active: true, locked: true, startBlockIndex: 5, endBlockIndex: 6 } as FocusState;
       const out = filterOmniItemsByFoldAndFocus([item], doc, new Set([0, 1, 2]), focus, () => undefined);
-      expect(out).toHaveLength(1);
-      expect(out[0].outsideFocus).toBeUndefined();
+      expect(out).toEqual([item]);
     } finally {
       cleanup();
     }
