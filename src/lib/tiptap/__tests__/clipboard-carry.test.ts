@@ -441,3 +441,104 @@ describe("cut carries a passage's cards to its paste (task 1557)", () => {
     expect(anchorIds(editor)).toEqual(["a1"]);
   });
 });
+
+describe("the carry reads ProseMirror's clipboard decisions (task 1669)", () => {
+  function boldOf(ed: Editor): string[] {
+    const out: string[] = [];
+    ed.state.doc.descendants((n) => {
+      if (n.isText && n.marks.some((m) => m.type.name === "bold")) out.push(n.text ?? "");
+    });
+    return out;
+  }
+
+  function caretAt(ed: Editor, pos: number) {
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, pos)));
+  }
+
+  function appendComment(ed: Editor): void {
+    const { schema } = ed.state;
+    ed.view.dispatch(
+      ed.state.tr
+        .insert(
+          ed.state.doc.content.size,
+          schema.nodes.latexComment.create({ uuid: "cm1" }, schema.text("a comment")),
+        )
+        .setMeta("addToHistory", false),
+    );
+  }
+
+  for (const kind of ["copy", "cut"] as const) {
+    it(`an empty-selection ${kind} after a cut keeps the holding; the paste still carries`, async () => {
+      editor = mount();
+      rec = record();
+      const clip = new Map<string, string>();
+      cutWholeP2(editor, clip);
+      await flush();
+      const before = new Map(clip);
+      caretAtEnd(editor);
+      editor.view.dom.dispatchEvent(clipboardEvent(kind, clip));
+      await flush();
+      expect(rec.seen.released).toEqual([]);
+      expect(clip).toEqual(before); // ProseMirror left the clipboard alone too
+      caretAtEnd(editor);
+      editor.view.dom.dispatchEvent(clipboardEvent("paste", clip));
+      await flush();
+      expect(uuids(editor)).toContain("p2");
+      expect(anchorIds(editor)).toEqual(["a1"]);
+    });
+  }
+
+  it("a paste into a % comment inserts the text INTO it (no split), like a copy's paste; the holding stays", async () => {
+    editor = mount();
+    appendComment(editor);
+    rec = record();
+    const clip = new Map<string, string>();
+    cutWholeP2(editor, clip);
+    await flush();
+    const cm = posOf(editor, "cm1");
+    caretAt(editor, cm + 2); // inside "a comment", after "a"
+    editor.view.dom.dispatchEvent(clipboardEvent("paste", clip));
+    await flush();
+    const comments: string[] = [];
+    editor.state.doc.forEach((n) => {
+      if (n.type.name === "latexComment") comments.push(n.textContent);
+    });
+    expect(comments).toEqual(["amoved words here. comment"]); // ONE node, no split
+    expect(uuids(editor)).not.toContain("p2");
+    expect(rec.seen.released).toEqual([]);
+    // A later rich paste still carries.
+    caretAt(editor, posOf(editor, "p3") + 1);
+    editor.view.dom.dispatchEvent(clipboardEvent("paste", clip));
+    await flush();
+    expect(uuids(editor)).toContain("p2");
+    expect(anchorIds(editor)).toEqual(["a1"]);
+  });
+
+  it("a Shift-paste (Match Style) drops the formatting but still carries the uuid + anchor", async () => {
+    editor = mount();
+    const p2 = posOf(editor, "p2");
+    editor.view.dispatch(
+      editor.state.tr
+        .addMark(p2 + 1, p2 + 1 + "moved".length, editor.state.schema.marks.bold.create())
+        .setMeta("addToHistory", false),
+    );
+    expect(boldOf(editor)).toEqual(["moved"]);
+    rec = record();
+    const clip = new Map<string, string>();
+    cutWholeP2(editor, clip);
+    await flush();
+    caretAtEnd(editor);
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Shift", keyCode: 16, shiftKey: true, bubbles: true }),
+    );
+    editor.view.dom.dispatchEvent(clipboardEvent("paste", clip));
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keyup", { key: "Shift", keyCode: 16, bubbles: true }),
+    );
+    await flush();
+    expect(editor.state.doc.textContent).toContain("moved words here.");
+    expect(boldOf(editor)).toEqual([]);
+    expect(uuids(editor)).toContain("p2");
+    expect(anchorIds(editor)).toEqual(["a1"]);
+  });
+});

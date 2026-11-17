@@ -40,6 +40,23 @@
  * so a live uuid / anchorId inside the landing slice is cleared per id rather
  * than duplicated.
  *
+ * ProseMirror decides two things about the clipboard, and the carry READS
+ * those decisions rather than re-deriving them (task 1669):
+ *   - Whether a copy / cut REPLACES the clipboard. PM's handler does nothing
+ *     on an empty selection, so the system clipboard still holds the cut —
+ *     and the holding, whose lifetime follows the clipboard's, is kept. Only
+ *     a copy or cut over a non-empty selection retires it.
+ *   - Whether a paste is PLAIN TEXT. PM parses as text when the caret's
+ *     parent is a `code` textblock (`latexComment`, the latex-command
+ *     carriers) or Shift is held ("Paste and Match Style"). Into a code
+ *     block the carry stands aside — PM inserts the raw text (a markless
+ *     carrier can hold no `linkedAnchor`, a block cannot land inside a
+ *     textblock), so it is a copy and the holding stays for a later rich
+ *     paste. A Shift-paste lands the held slice with IDENTITY ONLY
+ *     (`identityOnlySlice`): block uuids and `linkedAnchor` marks kept, every
+ *     other mark stripped — Match Style is honoured and the cards still
+ *     re-anchor.
+ *
  * Multi-pane: the holding is per editor (the plugin instance is the registry
  * owner) and names its docId — a paste into another paper is never a match and
  * behaves as a copy (sidecars are per-doc). Main editor only.
@@ -160,6 +177,25 @@ export function landingSlice(held: Slice, state: EditorState): Slice {
   return new Slice(land(held.content), held.openStart, held.openEnd);
 }
 
+/** The held slice as a Shift-paste ("Paste and Match Style") lands it: every
+ *  mark that is formatting is stripped, the IDENTITY a carry exists for — block
+ *  uuids (node attrs) and `linkedAnchor` marks — is kept (task 1669). */
+export function identityOnlySlice(slice: Slice): Slice {
+  const strip = (frag: Fragment): Fragment => {
+    const out: PMNode[] = [];
+    frag.forEach((n) => {
+      if (n.isText) {
+        const keep = n.marks.filter((m) => m.type.name === "linkedAnchor");
+        out.push(keep.length === n.marks.length ? n : n.mark(keep));
+        return;
+      }
+      out.push(n.isLeaf ? n : n.copy(strip(n.content)));
+    });
+    return Fragment.fromArray(out);
+  };
+  return new Slice(strip(slice.content), slice.openStart, slice.openEnd);
+}
+
 /** The whole-block range a text cut MEANS, or null. A writer who selects a
  *  paragraph's every character (drag, triple-click, Shift-↓ to the next line's
  *  start) is moving the PARAGRAPH — but ProseMirror's slice of that selection is
@@ -206,6 +242,9 @@ export const ClipboardCarry = Extension.create<ClipboardCarryOptions>({
     // another pane's holding (per-doc services under multi-pane keep-alive).
     const owner = {};
     let held: HeldCut | null = null;
+    // Shift is held — tracked exactly as ProseMirror tracks it for its own
+    // plain-text paste decision (keydown sets, a Shift keyup clears).
+    let shiftKey = false;
     // Superseded (a copy, a new cut, the editor closing): the holding is
     // dropped, and whatever cards are still parked in it — the cut was never
     // pasted, or its paste was undone — come back out of the archive, parked,
@@ -225,20 +264,32 @@ export const ClipboardCarry = Extension.create<ClipboardCarryOptions>({
         },
         props: {
           handleDOMEvents: {
+            keydown(_view, event) {
+              shiftKey = event.keyCode === 16 || event.shiftKey;
+              return false;
+            },
+            keyup(_view, event) {
+              if (event.keyCode === 16) shiftKey = false;
+              return false;
+            },
             // A copy replaces the clipboard: the held cut can no longer be the
             // thing a paste brings back, so its cards are let go (`retire`).
-            copy() {
-              retire();
+            // An empty-selection copy replaces nothing (ProseMirror's handler
+            // returns early), so the holding stays with the clipboard.
+            copy(view) {
+              if (!view.state.selection.empty) retire();
               return false;
             },
             // Runs BEFORE ProseMirror's own cut handler, which then serializes
             // the clipboard and dispatches the `uiEvent: "cut"` delete the
             // guards read the holding for. Never handles the event itself.
             cut(view, event) {
+              const sel = view.state.selection;
+              // A no-op Cmd+X leaves the clipboard — and the prior holding — as is.
+              if (sel.empty) return false;
               retire();
               const docId = docIdRef?.current ?? null;
-              const sel = view.state.selection;
-              if (!docId || sel.empty) return false;
+              if (!docId) return false;
               // A whole-block cut is performed HERE (ProseMirror's handler
               // would cut the open slice): same clipboard payload, same
               // `uiEvent: "cut"` delete, over the closed block range.
@@ -290,6 +341,9 @@ export const ClipboardCarry = Extension.create<ClipboardCarryOptions>({
             if (cut.docId !== (docIdRef?.current ?? null)) return false;
             if (sliceSignature(slice) !== cut.signature) return false;
             const state = view.state;
+            // ProseMirror parsed this paste as plain text for a code textblock:
+            // its raw-text insertion stands — a copy; the holding stays.
+            if (state.selection.$from.parent.type.spec.code) return false;
             // The held ids are on the page — an Undo of the cut put the source
             // back, or an earlier paste already landed them: this is a copy.
             // The holding is NOT retired by either: an Undo of that landing (or
@@ -302,7 +356,9 @@ export const ClipboardCarry = Extension.create<ClipboardCarryOptions>({
             if (live) return false;
             view.dispatch(
               state.tr
-                .replaceSelection(landingSlice(cut.slice, state))
+                .replaceSelection(
+                  landingSlice(shiftKey ? identityOnlySlice(cut.slice) : cut.slice, state),
+                )
                 .scrollIntoView()
                 .setMeta("paste", true)
                 .setMeta("uiEvent", "paste")
