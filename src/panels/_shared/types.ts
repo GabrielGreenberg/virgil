@@ -84,12 +84,6 @@ export interface OmniItem {
    *  The omni view routes `free` + `parked` + `orphaned` into the unanchored
    *  bin and cascades only `anchored` items inline with the text. */
   anchorState: AnchorState;
-  /** True when focus view is active and this card's anchor falls OUTSIDE the
-   *  focused band. Its in-text anchor is hidden (`display:none`), so it can't
-   *  cascade inline; the omni view routes it into the collapsed "N outside
-   *  focus" bin instead of dropping it (which would read as data loss). Stamped
-   *  by the omni-host focus filter; unset/false otherwise. */
-  outsideFocus?: boolean;
   /** When set, this card NESTS under another omni card (its parent) — it
    *  stays a STANDALONE positioned card in the cascade (NOT a DOM child of
    *  the parent), but renders one indent step (16px, `ml-4`) to the right and

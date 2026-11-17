@@ -760,19 +760,15 @@ export function OmniHost(p: OmniHostProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorInstance, editorTick]);
 
-  // Focus view: when the band is LOCKED, a card whose anchor falls outside it
-  // has a hidden in-text anchor (the focusViewPlugin display:none's that block),
-  // so it can't cascade inline. Rather than DROP it (which silently hides
-  // user-created cards and reads as data loss), we STAMP `outsideFocus` and
-  // keep it — OmniViewPanel routes stamped cards into the collapsed "N outside
-  // focus" bin. Applies ONLY when locked; a mere focus selection
-  // (active && !locked) hides nothing (CHIP A), so no card is binned.
-  //
-  // Fold filter (pass 1) runs first: cards in a collapsed section are
-  // dropped outright, independent of focus.
+  // One rule: a card whose anchor block is hidden in-text leaves the cascade —
+  // whether a collapsed section hides it or a LOCKED focus band does (the
+  // focusViewPlugin display:none's out-of-band blocks; a mere focus selection
+  // hides nothing, CHIP A). The "N outside focus" bin that once caught the
+  // focus case was retired 2026-11-06 (601386b7), so the filter now DROPS both
+  // (task 1668) — a dropped card counts as no content on its side.
   const displayedItems: OmniItem[] = useMemo(() => {
     const doc = editorInstance?.state.doc ?? null;
-    // Two-pass fold/focus binning on the LIVE pos (resolvePos) — see
+    // Fold/focus filtering on the LIVE pos (resolvePos) — see
     // `filterOmniItemsByFoldAndFocus` (OMNI-F1-02). Pure + unit-tested.
     return filterOmniItemsByFoldAndFocus(nestedItems, doc, hiddenTopLevel, p.focusState, resolvePos);
   }, [nestedItems, hiddenTopLevel, p.focusState, editorInstance, resolvePos]);

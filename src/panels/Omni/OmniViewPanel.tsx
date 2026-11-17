@@ -752,16 +752,12 @@ function OmniViewPanel({
   );
   const resolvePos = useLivePosResolver(editor, cardPopKey, paragraphAnchors);
 
-  const { anchored, outsideFocus } = useMemo(() => {
+  // A card whose anchor block is hidden in-text (folded section, or outside a
+  // LOCKED focus band) never reaches here: `filterOmniItemsByFoldAndFocus`
+  // drops it upstream (task 1668), so every item below can render.
+  const anchored = useMemo(() => {
     const anchored: Array<OmniItem & { pos: number }> = [];
-    const outsideFocus: OmniItem[] = [];
     for (const item of visibleItems) {
-      // Cards outside the focus band have a hidden in-text anchor → bin them
-      // (checked before pos so they never try to cascade at a hidden anchor).
-      if (item.outsideFocus) {
-        outsideFocus.push(item);
-        continue;
-      }
       // Prefer the LIVE position (re-mapped every transaction) over the baked
       // `item.pos`, which goes stale as content shifts under plain typing. A
       // paragraph-anchored card whose anchor is still live resolves here; if its
@@ -777,7 +773,7 @@ function OmniViewPanel({
       anchored.push({ ...item, pos });
     }
     anchored.sort((a, b) => a.pos - b.pos);
-    return { anchored, outsideFocus };
+    return anchored;
   }, [visibleItems, resolvePos]);
 
   // The NO-ANCHOR set (task 544) — the gutter bin's input, and the ONE owner
@@ -817,7 +813,6 @@ function OmniViewPanel({
     const parked: OmniItem[] = [];
     if (!editor) return { free, orphaned, parked };
     for (const item of items) {
-      if (item.outsideFocus) continue;
       const cat = categoryOf(item);
       if (cat != null && !placedCategories.has(cat)) continue;
       const pos = resolvePos(item.id) ?? item.pos;
