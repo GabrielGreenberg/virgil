@@ -2820,6 +2820,17 @@ dialog's own `message`), and the Library's PDF-drop intro and "Cited only"
 filter. All three are browser controls inside a dialog or a filter row,
 unstyled by choice (the Library pair sets only `cursor`), and none is a glyph.
 If one ever wants the app's look it takes `CheckSquare`, not its own SVG.
+This list is ENFORCED, not prose: `checkbox-glyph-ssot.test.tsx`'s native-checkbox
+leg pins every production `<input type="checkbox">` to exactly these three files,
+so a fourth fails and names `CheckSquare` (task 2026-11-17-1667 — the tool
+gutter's two to-do lists had ticked a to-do with a native box nobody listed).
+
+**Every to-do done toggle is `TodoDoneToggle`** (`src/components/TodoDoneToggle.tsx`,
+a leaf beside `CheckSquare.tsx`): the card header, its float chrome and both
+tool-gutter lists render it, so a to-do looks the same wherever it is ticked. It
+owns the one label pair — "Mark done" / "Mark not done", naming the action — and
+the caller owns only placement (`className`). A style keyed on its state reads
+`[aria-checked="true"]`: it is a button, which has no `:checked`.
 
 **A plain labelled checkbox is `<Checkbox>`** (same leaf, task 903): glyph +
 visible label + `role="checkbox"`/`aria-checked`, one control. A toggle that must

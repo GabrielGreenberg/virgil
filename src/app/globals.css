@@ -7247,6 +7247,7 @@ body.perf-contain .static-borrowed-text {
 }
 /* A to-do's box sits in the marker column, over the row's first cell. */
 .gutter-list-check {
+  display: flex;
   position: absolute;
   left: 8px;
   top: 8px;
@@ -7678,8 +7679,11 @@ body.perf-contain .static-borrowed-text {
   color: var(--muted);
 }
 .tool-gutter-check {
-  /* aligns: the row text's 2px padding plus its first line's cap height, so the box sits on the text's baseline */
-  margin: 5px 0 0;
+  /* aligns: the row text's 2px padding plus its first line's cap height, so the box sits on the text's baseline.
+     The box is the shared TodoDoneToggle (a button around CheckSquare, task 1667) — flex so the SVG sits
+     on no inline baseline gap. */
+  display: flex;
+  margin: 4px 0 0;
 }
 .tool-gutter-row-text {
   min-width: 0;
@@ -7702,7 +7706,8 @@ body.perf-contain .static-borrowed-text {
 .tool-gutter-row[data-muted] .tool-gutter-row-text {
   text-decoration-line: none;
 }
-.tool-gutter-row[data-muted] .tool-gutter-check:checked + .tool-gutter-row-text {
+/* keyed on the toggle's aria-checked: it is a button, which has no :checked (task 1667) */
+.tool-gutter-row[data-muted] .tool-gutter-check[aria-checked="true"] + .tool-gutter-row-text {
   text-decoration: line-through;
 }
 .tool-gutter-marker {

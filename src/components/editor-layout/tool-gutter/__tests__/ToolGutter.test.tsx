@@ -7,6 +7,8 @@
  * a row click goes through the editor's own jump door and selects the card,
  * and a to-do's box ticks without a jump.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { FootnoteInfo } from "@/components/Editor";
@@ -72,14 +74,14 @@ const ALL: PanelKind[] = [
   "citations", "bibliography", "reports", "archive", "revisions", "cutter", "errors",
 ];
 
-function mount(visible: PanelKind[] = ALL, toggleTodo = vi.fn()) {
+function mount(visible: PanelKind[] = ALL, toggleTodo = vi.fn(), todoItems: TodoItem[] = todos) {
   render(
     <ToolGutter
       visiblePanels={visible}
       renderTool={(t) => <div data-testid="tool-body">{t} body</div>}
       footnotes={footnotes}
       examples={[]}
-      todoItems={todos}
+      todoItems={todoItems}
       toggleTodo={toggleTodo}
       noteCards={[]}
       citations={[]}
@@ -190,6 +192,31 @@ describe("ToolGutter", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Mark done" }));
     expect(toggleTodo).toHaveBeenCalledWith("t1");
     expect(jumpToCard).not.toHaveBeenCalled();
+  });
+
+  // Task 2026-11-17-1667 — the gutter's box IS the card's done toggle: the
+  // shared CheckSquare in a checkbox-role button, one label vocabulary, and the
+  // done row's line-through keyed on `aria-checked` (a button has no :checked).
+  it("a done to-do's box is the shared toggle, checked, and strikes its row", () => {
+    revealGutterSection("todo");
+    const { toggleTodo } = mount(ALL, vi.fn(), [{ ...todos[0], done: true }]);
+    const box = screen.getByRole("checkbox", { name: "Mark not done" });
+    expect(box.tagName).toBe("BUTTON");
+    expect(box.getAttribute("aria-checked")).toBe("true");
+    expect(box.querySelector('svg rect[rx="3"]')).not.toBeNull();
+    expect(box.querySelector("svg path")).not.toBeNull(); // the tick
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    const row = box.closest(".tool-gutter-row")!;
+    expect(row.hasAttribute("data-muted")).toBe(true);
+    expect(box.classList.contains("tool-gutter-check")).toBe(true);
+    expect(box.nextElementSibling!.classList.contains("tool-gutter-row-text")).toBe(true);
+    const css = readFileSync(path.resolve(__dirname, "../../../../app/globals.css"), "utf8");
+    expect(css).toContain(
+      '.tool-gutter-row[data-muted] .tool-gutter-check[aria-checked="true"] + .tool-gutter-row-text {',
+    );
+    expect(css).not.toContain(".tool-gutter-check:checked");
+    fireEvent.click(box);
+    expect(toggleTodo).toHaveBeenCalledWith("t1");
   });
 
   it("offers only what the host offers (the Reader's whitelist)", () => {

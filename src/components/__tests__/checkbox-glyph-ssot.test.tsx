@@ -374,6 +374,48 @@ describe("nobody re-authors the glyph (the leg with teeth)", () => {
     for (const rel of HOLDOUTS) expect(offenders, rel).toContain(rel);
   });
 
+  /* Task 2026-11-17-1667 — the native box no leg above could see. The tool
+   * gutter's two to-do lists ticked a to-do with `<input type="checkbox">`: it
+   * declares no role, so the role legs never looked at it, and the style
+   * guide's "the three native exceptions" was prose nothing enforced. This leg
+   * IS that list: every native checkbox in production source, pinned exactly.
+   * A new one fails here and names the fix — take `CheckSquare` (`Checkbox`,
+   * or `TodoDoneToggle` for a to-do), or add it to STYLE_GUIDE's exception
+   * paragraph AND this set together. */
+  it("native <input type=checkbox> occurs only at the style guide's stated exceptions", () => {
+    const NATIVE_EXCEPTIONS = [
+      "library/components/PdfDropIntroDialog.tsx", // PDF-drop intro's "don't show again"
+      "library/components/TabbedLibraryPanel.tsx", // the "Cited only" filter
+      "src/components/ConfirmDialog.tsx", // the confirm door's "Don't show this again"
+    ];
+    // Comments stripped (prose may name the retired shape); whitespace-blind
+    // across the element's attributes; any spelling of the type value.
+    const NATIVE = /<input\b[^>]*?\btype=\{?\s*["'`]checkbox["'`]/;
+    const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const offenders = files.filter((rel) => NATIVE.test(strip(readFileSync(path.join(ROOT, rel), "utf8"))));
+    expect(
+      offenders,
+      "an unlisted native checkbox — draw CheckSquare (Checkbox / checkboxSemantics / TodoDoneToggle), or list it in STYLE_GUIDE → \"The checkbox glyph\" and here",
+    ).toEqual(NATIVE_EXCEPTIONS);
+    // The needle is not vacuous: it sees each listed exception (an exception
+    // that migrates to CheckSquare must leave the list).
+    expect(NATIVE.test('<input\n  type="checkbox"\n  checked')).toBe(true);
+    expect(NATIVE.test('<input type="text" />')).toBe(false);
+  });
+
+  it("every to-do done toggle is the one leaf, with one label vocabulary", () => {
+    // The card header, its float chrome and both gutter lists render it…
+    expect(hits("<TodoDoneToggle").sort()).toEqual([
+      "src/cards/floats/index.tsx",
+      "src/components/editor-layout/tool-gutter/GutterList.tsx",
+      "src/components/editor-layout/tool-gutter/ToolGutter.tsx",
+      "src/panels/Todo/TodoRow.tsx",
+    ]);
+    // …and only the leaf spells its labels.
+    expect(hits('"Mark not done"')).toEqual(["src/components/TodoDoneToggle.tsx"]);
+    expect(hits('"Undo done"')).toEqual([]);
+  });
+
   it("none of the five retired literals survives in either glyph's file", () => {
     for (const rel of ["src/components/CheckSquare.tsx", "src/components/panel-primitives.tsx", "src/panels/Todo/TodoRow.tsx"]) {
       const src = readFileSync(path.join(ROOT, rel), "utf8");
@@ -475,7 +517,7 @@ describe("TodoRow renders the shared glyph", () => {
         onSelect={() => {}}
       />,
     );
-    const toggle = row.container.querySelector('[aria-label="Mark done"], [aria-label="Undo done"]');
+    const toggle = row.container.querySelector('[aria-label="Mark done"], [aria-label="Mark not done"]');
     expect(toggle, "the done-toggle button is not rendered").toBeTruthy();
     expect(canonical(toggle!.querySelector("svg")!)).toBe(expected);
   });

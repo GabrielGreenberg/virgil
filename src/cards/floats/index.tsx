@@ -32,7 +32,8 @@ import { NoteCard, HighlightCard } from "@/panels/Notes";
 import { FootnoteCard, UnanchoredFootnoteCard } from "@/panels/Footnotes";
 import { ArchiveCard } from "@/panels/Archive";
 import { CutterCommentCard, CutterSuggestionCard, CutterSuggestionTrailing } from "@/panels/Cutter";
-import { TodoRow, TodoDoneToggle } from "@/panels/Todo";
+import { TodoRow } from "@/panels/Todo";
+import { TodoDoneToggle } from "@/components/TodoDoneToggle";
 import { CitationCard } from "@/panels/Citations";
 import { citationCardDoors } from "@/panels/Citations/citation-card-doors";
 import {
@@ -537,7 +538,7 @@ registerCardFloatable("todo", (id, ctx: CardFloatCtx) => {
   if (!item) return null;
   const jump = cardJumpGate(item, ctx.resolveCardRows);
   return cardFloatable("todo", id, {
-    chromeSlots: { trailing: <TodoDoneToggle item={item} onToggle={ctx.toggleTodo} /> },
+    chromeSlots: { trailing: <TodoDoneToggle done={item.done} onToggle={() => ctx.toggleTodo(item.id)} hintPos="above" /> },
     jump,
     jumpToSource: () => ctx.editorRef.current?.jumpToCard(item, null),
     snapshotForStack: (source) => snapshotCard("todo", item, source),

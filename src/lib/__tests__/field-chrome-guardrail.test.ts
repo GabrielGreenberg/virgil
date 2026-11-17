@@ -170,8 +170,10 @@ describe("field-chrome census — the walk works", () => {
     // it, but high enough that a walk which stopped working can't pass.
     // (40 → 30 and 25 → 20 at task 1012, which moved ten library fields onto the primitive;
     // 20 → 18 at task 1593, which moved the math + figure popover textareas onto it;
-    // 30 → 26 at task 1653, which folded four hand-rolled sliders into one RangeField.)
-    expect(SITES.length).toBeGreaterThanOrEqual(26);
+    // 30 → 26 at task 1653, which folded four hand-rolled sliders into one RangeField;
+    // 26 → 25 at task 1667, which moved the tool gutter's native to-do boxes onto
+    // the shared TodoDoneToggle — a button, not a field.)
+    expect(SITES.length).toBeGreaterThanOrEqual(25);
     expect(TEXT_SITES.length).toBeGreaterThanOrEqual(18);
     expect(new Set(SITES.map((s) => s.rel.split("/")[0]))).toEqual(
       new Set(["src", "library"]),
