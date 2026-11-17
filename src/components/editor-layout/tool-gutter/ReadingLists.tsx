@@ -43,6 +43,7 @@ import { useCardCreationContext } from "../contexts/card-creation";
 import { GutterList } from "./GutterList";
 import { readReadingSnapshot, type ReadingSnapshot } from "./reading-snapshot";
 import { BibOpenView } from "./BibOpenView";
+import { jumpOccurrence } from "@/lib/citation-occurrence";
 import {
   bibliographyGroups,
   citationsByKey,
@@ -234,8 +235,7 @@ export function ReadingList({
       if (row.bibKey) {
         sel.setSelectedBibKey(row.bibKey);
         const ids = byKey.get(row.bibKey) ?? [];
-        const cur = occurrence[row.bibKey];
-        data.onActiveCitation?.(cur !== undefined && ids.includes(cur) ? cur : (ids[0] ?? null));
+        data.onActiveCitation?.(jumpOccurrence(ids, occurrence[row.bibKey]));
         return;
       }
       if (!c) return;

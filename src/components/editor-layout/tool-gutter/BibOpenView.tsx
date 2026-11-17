@@ -27,6 +27,7 @@ import { useLibraryItems } from "@/hooks/useLibrary";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
 import { openLibraryPdf, type OpenPdfResult } from "@/lib/library/open-library-pdf";
 import { richJsonToPlainText } from "@/lib/footnote-content";
+import { occurrenceAt, stepOccurrence } from "@/lib/citation-occurrence";
 import { useCitationDisplayContextOrNull } from "../contexts/citation-display";
 import { LeadingClose, Snippet } from "./GutterList";
 import { readableInline } from "./gutter-rows";
@@ -102,11 +103,10 @@ export function BibOpenView(p: BibOpenViewProps) {
 
   const n = p.citationIds.length;
   // −1 when nothing is current OR the current citation has since been deleted.
-  const at = p.current === null ? -1 : p.citationIds.indexOf(p.current);
+  const at = occurrenceAt(p.citationIds, p.current);
   const step = (delta: 1 | -1, el: HTMLElement | null) => {
-    if (n === 0) return;
-    const next = (((Math.max(at, delta === 1 ? -1 : 0) + delta) % n) + n) % n;
-    p.goTo(p.citationIds[next], el);
+    const next = stepOccurrence(p.citationIds, p.current, delta);
+    if (next !== null) p.goTo(next, el);
   };
 
   const openPdf = async () => {

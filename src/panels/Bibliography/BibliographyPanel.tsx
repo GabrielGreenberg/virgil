@@ -44,6 +44,7 @@ import {
   type RegistryPrefs,
 } from "@/lib/view-prefs/registry";
 import { isCancelEscape } from "@/lib/key-intent";
+import { jumpOccurrence, occurrenceAt, stepOccurrence } from "@/lib/citation-occurrence";
 import { CloseIcon } from "@/components/icons/CloseIcon";
 
 
@@ -120,10 +121,12 @@ function BibliographyPanel({
   // arrows currently point at). Keyed on the entry's durable `uid`, NOT its
   // renameable citekey (BIB-A2-03 / BIB-F2-01): a rename mid-session must keep
   // the cursor where the user left it. Falls back to citekey for an entry with
-  // no uid (legacy in-memory literal). Read with a clamp against the live
-  // occurrence count so a citation deleted out from under the cursor can never
-  // surface a stale "3 / 2" (BIB-F3-02).
-  const [occurrenceIdxByUid, setOccurrenceIdxByUid] = useState<Record<string, number>>({});
+  // no uid (legacy in-memory literal). The VALUE is the current citation's
+  // IDENTITY, never an index (task 1662, the gutter's 1573 twin): an index
+  // silently names another citation once an earlier cite is deleted. Its
+  // position is derived from the live list (`citation-occurrence.ts`); a
+  // deleted current reads "–", never a stale or re-pointed "N / M".
+  const [currentCitationByUid, setCurrentCitationByUid] = useState<Record<string, string>>({});
   // Bug 3: the "Cited only / Full" filter now persists per-window via
   // useViewPrefs (threaded in as `bibFilter`/`onSetBibFilter`). The local
   // `useState` is retained ONLY as the Reader-path fallback (no `viewPrefs`
@@ -169,33 +172,31 @@ function BibliographyPanel({
     [bibEntries],
   );
 
-  // Clamped read of the occurrence cursor: the stored index is wrapped into the
-  // live `[0, count)` range so a citation removed out from under the cursor can
-  // never produce an out-of-range "N / M" (BIB-F3-02). Returns 0 when nothing
-  // is stored or the entry is no longer cited.
-  const clampedOccurrenceIdx = useCallback(
-    (key: string, count: number): number => {
-      if (count <= 0) return 0;
-      const raw = occurrenceIdxByUid[uidForKey(key)] || 0;
-      return ((raw % count) + count) % count;
+  const currentCitation = useCallback(
+    (key: string): string | undefined => currentCitationByUid[uidForKey(key)],
+    [currentCitationByUid, uidForKey],
+  );
+
+  const setCurrentCitation = useCallback(
+    (key: string, id: string) => {
+      const uid = uidForKey(key);
+      setCurrentCitationByUid((prev) => (prev[uid] === id ? prev : { ...prev, [uid]: id }));
     },
-    [occurrenceIdxByUid, uidForKey],
+    [uidForKey],
   );
 
   const cycleOccurrence = useCallback(
-    (key: string, delta: number) => {
+    (key: string, delta: 1 | -1) => {
       const ids = keyToCitationIds()[key] || [];
       if (ids.length <= 1) return;
-      const cur = clampedOccurrenceIdx(key, ids.length);
-      const next = (cur + delta + ids.length) % ids.length;
-      setOccurrenceIdxByUid((prev) => ({ ...prev, [uidForKey(key)]: next }));
-      const targetId = ids[next];
+      const targetId = stepOccurrence(ids, currentCitation(key), delta);
       if (targetId) {
+        setCurrentCitation(key, targetId);
         onScrollToCitation?.(targetId);
         onActiveCitationChange?.(targetId);
       }
     },
-    [keyToCitationIds, clampedOccurrenceIdx, uidForKey, onScrollToCitation, onActiveCitationChange],
+    [keyToCitationIds, currentCitation, setCurrentCitation, onScrollToCitation, onActiveCitationChange],
   );
 
   const handleSelectBibKey = useCallback(
@@ -203,8 +204,7 @@ function BibliographyPanel({
       onSelectBibKey(key);
       if (key) {
         const ids = keyToCitationIds()[key] || [];
-        const idx = clampedOccurrenceIdx(key, ids.length);
-        const targetId = ids[idx] || ids[0];
+        const targetId = jumpOccurrence(ids, currentCitation(key));
         if (targetId) {
           onActiveCitationChange?.(targetId);
         }
@@ -212,20 +212,20 @@ function BibliographyPanel({
         onActiveCitationChange?.(null);
       }
     },
-    [onSelectBibKey, keyToCitationIds, clampedOccurrenceIdx, onActiveCitationChange],
+    [onSelectBibKey, keyToCitationIds, currentCitation, onActiveCitationChange],
   );
 
   const handleJumpToBibKey = useCallback(
     (key: string, sourceEl?: HTMLElement | null) => {
       const ids = keyToCitationIds()[key] || [];
-      const idx = clampedOccurrenceIdx(key, ids.length);
-      const targetId = ids[idx] || ids[0];
+      const targetId = jumpOccurrence(ids, currentCitation(key));
       if (targetId) {
+        setCurrentCitation(key, targetId);
         onScrollToCitation?.(targetId, sourceEl);
         onActiveCitationChange?.(targetId);
       }
     },
-    [keyToCitationIds, clampedOccurrenceIdx, onScrollToCitation, onActiveCitationChange],
+    [keyToCitationIds, currentCitation, setCurrentCitation, onScrollToCitation, onActiveCitationChange],
   );
 
   const citedKeys = useMemo(() => {
@@ -587,7 +587,7 @@ function BibliographyPanel({
       listTrailing={listTrailing}
       renderCard={(entry, { selected }) => {
         const ids = keyToCitationIds()[entry.key] || [];
-        const idx = clampedOccurrenceIdx(entry.key, ids.length);
+        const idx = occurrenceAt(ids, currentCitation(entry.key));
         const isCited = citedKeys.has(entry.key);
         // `isCited` (persisted `citations`) answers the filter/label question —
         // it includes keys referenced only by an unanchored/archived citation

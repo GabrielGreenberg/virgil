@@ -77,7 +77,9 @@ export interface BibEntryCardProps {
    * field edits silently. There is one door now, so it cannot.
    */
   onSaveBibEntry: SaveBibEntry;
-  occurrenceInfo?: { total: number; current: number; onCycle: (delta: number) => void };
+  /** `current` is the current citation's position in the live list, −1 when
+   *  none is current or it was deleted (shown as "–"; task 1662). */
+  occurrenceInfo?: { total: number; current: number; onCycle: (delta: 1 | -1) => void };
   /** Bib entries list — needed for formatMinimalCitation in drag ghost. */
   bibEntries?: BibEntry[];
   /** Whether this entry is cited in the document. */
@@ -864,7 +866,7 @@ export default function BibEntryCard({
               <polyline points="15 18 9 12 15 6" />
             </svg>
           </button>
-          <span className="card-mono tabular-nums">{occurrenceInfo!.current + 1}/{occurrenceInfo!.total}</span>
+          <span className="card-mono tabular-nums">{occurrenceInfo!.current >= 0 ? occurrenceInfo!.current + 1 : "–"}/{occurrenceInfo!.total}</span>
           <button
             data-iconbtn-exempt="inline text glyph sized by its text line, not a box"
             onClick={(e) => { e.stopPropagation(); occurrenceInfo!.onCycle(1); }}
