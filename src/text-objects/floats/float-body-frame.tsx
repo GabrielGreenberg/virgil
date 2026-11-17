@@ -25,7 +25,7 @@
  * spelling the wrapper or the editor class literally again.
  */
 
-import { type CSSProperties, type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import type { Editor } from "@tiptap/react";
 import { usePoppedCards } from "@/hooks/usePoppedCards";
 import { useEditorChrome } from "@/components/editor-layout/chrome-context";
@@ -59,7 +59,6 @@ export function FloatBodyFrame({
   sourceMissing,
   writeRefusal = null,
   notice = null,
-  style,
   children,
 }: {
   /** The popped-card key — the source-missing strip's Close closes it. */
@@ -73,8 +72,6 @@ export function FloatBodyFrame({
    *  shown while the source is missing, which already says the float is
    *  disconnected. */
   notice?: ReactNode;
-  /** Per-kind layout vars on the scroll body (e.g. expex column widths). */
-  style?: CSSProperties;
   children: ReactNode;
 }) {
   const popped = usePoppedCards();
@@ -92,7 +89,6 @@ export function FloatBodyFrame({
       <WriteRefusedBanner message={writeRefusal} />
       <div
         className={`${FLOAT_BODY_CLASS} ${viewToggleClasses(chrome.menuBar)}`}
-        style={style}
       >
         {children}
       </div>

@@ -35,7 +35,7 @@ import { useMainEditable } from "@/components/editor-layout/contexts/use-main-ed
 import { useDocWriteHandleOrNull } from "@/components/editor-layout/DocPipeline";
 import { buildEditorExtensions } from "@/lib/editor-extensions";
 import { useSpellcheckPortRef } from "@/lib/spell/spellcheck-context";
-import { applyExpexWidthVars, computeExpexWidths } from "@/lib/tiptap/expex";
+import { applyExpexWidthVars, getExpexColumnWidths } from "@/lib/tiptap/expex";
 import {
   landFloatWrite,
   nextWriteRefusal,
@@ -97,8 +97,9 @@ const EMPTY_BLOCK: JSONContent = {
  * example float (`text-objects/floats/example-block-body.tsx`) uses, seeded
  * from the live `exampleBlock` JSON. The number `(N)` and sub-item markers
  * `a./b./c.` ride in via the synced node attrs and render through the real
- * `ExampleBlock` / `ExampleItem` NodeViews + expex CSS grid — so the card
- * renders IDENTICALLY to main text (no hand-built mono span, no flex row).
+ * `ExampleBlock` / `ExampleItem` NodeViews + expex CSS grid, with the MAIN
+ * editor's doc-wide column widths (task 1666) — so the card renders
+ * IDENTICALLY to main text (no hand-built mono span, no flex row).
  * Glosses + nested xlists round-trip because the WHOLE block JSON is seeded
  * and written back (the old `BorrowedMainText` projection dropped them).
  *
@@ -383,23 +384,25 @@ function ExampleCardEditor({
     /* eslint-enable react-hooks/immutability */
   }, [editor, bodyStyle]);
 
-  // Doc-adaptive expex column widths (backlog #25/#53b). Like the example
-  // FLOAT body, this embedded editor OMITS `ExpexNumbering` (surface:"float"),
-  // so it never gets the `--expex-num-width` / `--expex-marker-width` vars the
-  // main plugin maintains — and `.expex-block`'s `grid-template-columns`
-  // falls back to the 1.5em default, wrapping a 2-digit `(13)` in BOTH the
-  // collapsed preview AND the expanded card body. Derive the widths from this
-  // card's OWN seeded block (one exampleBlock) and apply them via the shared
-  // `applyExpexWidthVars` helper — the SAME apply the plugin uses, so all three
-  // surfaces stay in lockstep. Re-runs only on a re-seed (`rev.examples` /
-  // `contentRev`), never per keystroke, so a renumber `(9)`→`(10)` re-widens.
+  // Doc-adaptive expex column widths (backlog #25/#53b, task 1666). This
+  // embedded editor OMITS `ExpexNumbering` (surface:"float"), so nothing sets
+  // `--expex-num-width` / `--expex-marker-width` on it and `.expex-block`'s
+  // grid would fall back to the 1.5em default. The widths are DOC-WIDE (every
+  // example aligned), so the card reads the MAIN editor's plugin state through
+  // `getExpexColumnWidths` — not its own one-block doc, which would give (3) a
+  // 1.5em column in a paper whose main text uses 4ch — and applies them with
+  // the shared `applyExpexWidthVars`, the SAME apply the plugin uses. A width
+  // change only follows a renumber / item change, which bumps `rev.examples`
+  // (or this block's `contentRev`), so this never runs per keystroke.
   useEffect(() => {
     if (!editor) return;
     applyExpexWidthVars(
       editor.view.dom as HTMLElement,
-      computeExpexWidths(editor.state.doc),
+      mainEditor
+        ? getExpexColumnWidths(mainEditor.state)
+        : { numWidth: null, markerWidth: null },
     );
-  }, [editor, rev.examples, contentRev]);
+  }, [editor, mainEditor, rev.examples, contentRev]);
 
   const content = <EditorContent editor={editor} />;
   if (clampLines) {
@@ -435,10 +438,6 @@ function ExampleCardEditor({
   );
 }
 
-/** Panel card for a single `\ex` / `\pex` block. The body mounts the real
- *  expex editor (directly editable, identical to main text) when an editor
- *  context is available; in bare contexts (tests / no provider) it falls
- *  back to a read-only projection. */
 /** The collapsed preview's one line: the body (or first item) flattened to a
  *  single whitespace-normalized line, `""` when empty. Shared by the static
  *  far tier and the bare-mount fallback. */
@@ -447,6 +446,10 @@ function firstBodyLine(example: ExampleInfo): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
+/** Panel card for a single `\ex` / `\pex` block. The body mounts the real
+ *  expex editor (directly editable, identical to main text) when an editor
+ *  context is available; in bare contexts (tests / no provider) it falls
+ *  back to a read-only projection. */
 export function ExampleCard({
   example,
   isSelected,
@@ -510,13 +513,14 @@ export function ExampleCard({
            No onClick stopPropagation: the preview editor is read-only, so an
            expand click must bubble to the card's own onClick. */
         <div className="px-3 py-1.5 text-ink-body example-card-body">
-          {/* Mount-footprint note (#43): the collapsed preview now mounts a
-              FULL (read-only) expex editor per collapsed card, not a static
-              string — so the Examples panel / omni holds N embedded editors
-              when N example cards are collapsed. This is NOT a keystroke-
-              sanctity concern (the editor re-seeds only on the rev.examples /
-              contentRev STRUCTURAL counters, never per keystroke), but it
-              informs any future panel/omni virtualization decision. */}
+          {/* Mount-footprint note (#43): since perf Wave 3 the collapsed
+              preview is TIER-GATED (`useCardTier("near-live")` →
+              `collapsedTier`, behind `virgil:card-tiers`): with the flag on,
+              only a card near the viewport mounts the
+              read-only expex editor (tier ≥ 2); a far card renders the static
+              `firstBodyLine` instead. A mounted preview re-seeds only on the
+              rev.examples / contentRev STRUCTURAL counters, never per
+              keystroke. */}
           {canEdit && collapsedTier >= 2 ? (
             <div style={bodyStyle}>
               <ExampleCardEditor

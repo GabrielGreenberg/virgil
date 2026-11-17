@@ -30,18 +30,15 @@
 
 import { scrollWithinOwnBox } from "@/lib/tiptap/contained-scroll";
 import type { LabelRenameConfirm } from "@/lib/tiptap/label-rename";
-import { type RefObject, useCallback, useMemo, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 import { useEditor, EditorContent, type JSONContent } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorHandle } from "@/components/Editor";
 import { buildEditorExtensions } from "@/lib/editor-extensions";
 import { useSpellcheckPortRef } from "@/lib/spell/spellcheck-context";
 import { findSourceNodeByUuid } from "@/lib/float-source-range";
-import {
-  computeExpexWidths,
-  expexWidthStyle,
-  type ExpexColumnWidths,
-} from "@/lib/tiptap/expex";
+import { applyExpexWidthVars, getExpexColumnWidths } from "@/lib/tiptap/expex";
+import { useStructuralRevisions } from "@/hooks/useStructuralRevisions";
 import { useDocWriteHandleOrNull } from "@/components/editor-layout/DocPipeline";
 import {
   useFloatEditable,
@@ -82,19 +79,10 @@ export function ExampleBlockBody({
 
   const initial = useMemo(() => {
     let blockJson: JSONContent | null = null;
-    // Doc-adaptive column widths (backlog #25). The float omits ExpexNumbering
-    // (so it never writes the var via the main plugin) and is portaled outside
-    // the main editor's DOM, so it can't inherit the main container's var.
-    // Derive the widths from the popped example's OWN number/markers and apply
-    // them inline on the float body, so a popped `(10)`/wide-roman item doesn't
-    // wrap. Re-derived each render, which already tracks main-doc renumbers.
-    // Null widths → the 1.5em CSS default holds (1-digit / short markers).
-    let floatWidths: ExpexColumnWidths = { numWidth: null, markerWidth: null };
     if (mainEditor) {
       const src = findExampleBlockByUuid(mainEditor.state.doc, uuid);
       if (src) {
         blockJson = src.node.toJSON() as JSONContent;
-        floatWidths = computeExpexWidths(src.node);
       }
     }
     const fallback: JSONContent = {
@@ -113,7 +101,6 @@ export function ExampleBlockBody({
     };
     return {
       doc: { type: "doc", content: [blockJson ?? fallback] } as JSONContent,
-      widths: floatWidths,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uuid, mainEditor]);
@@ -260,13 +247,33 @@ export function ExampleBlockBody({
   });
 
 
+  // Doc-adaptive column widths (backlog #25, task 1666). The float omits
+  // ExpexNumbering and is portaled outside the main editor's DOM, so it can't
+  // inherit the main container's vars. The widths are DOC-WIDE, so read the
+  // MAIN editor's plugin state (`getExpexColumnWidths`) — never this block's
+  // own number, which misaligns with main text — and apply them with the ONE
+  // `applyExpexWidthVars` door on the float editor's DOM. Re-applied on
+  // `rev.examples`: a renumber `(9)`→`(10)` or a sub-item add (a long roman)
+  // is a structural example change, so a popped `(10)` re-widens instead of
+  // wrapping. Never per keystroke (an O(1) plugin-state read on a structural
+  // signal).
+  const rev = useStructuralRevisions(mainEditor);
+  useEffect(() => {
+    if (!floatEditor) return;
+    applyExpexWidthVars(
+      floatEditor.view.dom as HTMLElement,
+      mainEditor
+        ? getExpexColumnWidths(mainEditor.state)
+        : { numWidth: null, markerWidth: null },
+    );
+  }, [floatEditor, mainEditor, rev.examples]);
+
   return (
     <FloatBodyFrame
       cardKey={cardKey}
       sourceKind="example"
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
-      style={expexWidthStyle(initial.widths)}
     >
       <EditorContent editor={floatEditor} />
     </FloatBodyFrame>
