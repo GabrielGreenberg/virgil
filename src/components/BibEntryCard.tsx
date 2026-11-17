@@ -344,7 +344,15 @@ export default function BibEntryCard({
     );
   }, [editingBib, editBibKey, editBibType, bibEntries, entry]);
 
+  // The SEED belongs to the edit SESSION (task 1661), not to whichever
+  // surface asked for the editor: a session already open is never re-seeded,
+  // because its fields are the ONLY copy of what the user typed (task 1158).
+  // It ends only through its own endings — Save landed, or Cancel/Escape.
+  // The gutter's compact view used to re-seed on every return to its "Edit
+  // entry" section while the draft sat hidden, silently reverting each field
+  // and wiping a save refusal the user had not seen.
   const startEditBib = () => {
+    if (editingBib) return;
     setEditingBib(true);
     setEditBibFields({ ...entry.fields });
     setEditBibType(entry.type);
@@ -637,11 +645,12 @@ export default function BibEntryCard({
           </div>
   );
 
-  // "Edit entry" in the compact view opens straight into the editor.
+  // "Edit entry" in the compact view opens straight into the editor — a NEW
+  // session when none is open; returning to the section re-shows the one
+  // still open (`startEditBib` never re-seeds a live session, task 1661).
   const editOnOpen = section === "fields" && !!writes?.save;
   useEffect(() => {
     if (editOnOpen) startEditBib();
-    // Once, when the section opens: re-seeding mid-edit would drop the user's changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editOnOpen]);
   const reviewInner = writes?.requestReview ? (

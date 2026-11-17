@@ -160,7 +160,10 @@ describe("BibOpenView", () => {
     fireEvent.click(screen.getByText("Check with Claude"));
     expect(screen.getByTestId("section").textContent).toBe("review");
     fireEvent.click(screen.getByText("Check with Claude"));
-    expect(screen.queryByTestId("section")).toBeNull();
+    // Closed = HIDDEN, not unmounted (task 1661): the part keeps its state.
+    expect(screen.getByTestId("section").closest(".gutter-bib-section")!.hasAttribute("hidden")).toBe(true);
+    fireEvent.click(screen.getByText("Check with Claude"));
+    expect(screen.getByTestId("section").closest(".gutter-bib-section")!.hasAttribute("hidden")).toBe(false);
   });
 
   it("its ⌄ closes the view", () => {

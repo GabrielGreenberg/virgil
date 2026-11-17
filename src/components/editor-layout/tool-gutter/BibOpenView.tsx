@@ -81,6 +81,11 @@ export function BibOpenView(p: BibOpenViewProps) {
   const hasPdf = !!lib && lib.indexTier !== undefined && lib.indexTier !== "bib-only";
   const { copied, copy } = useCopyFlash();
   const [section, setSection] = useState<Section | null>(null);
+  // The part last opened stays MOUNTED, hidden, once the foot closes it (task
+  // 1661): the entry card holds its edit draft in its own state, so
+  // unmounting it on a close silently discarded every unsaved field. Closing
+  // a section HIDES it; only the draft's own endings (Save / Cancel) end it.
+  const [kept, setKept] = useState<Section | null>(null);
   const [pdfProblem, setPdfProblem] = useState<string | null>(null);
 
   const lines = useMemo(() => {
@@ -209,13 +214,20 @@ export function BibOpenView(p: BibOpenViewProps) {
             size="sm"
             aria-pressed={section === s}
             data-bib-foot={s}
-            onClick={() => setSection((cur) => (cur === s ? null : s))}
+            onClick={() => {
+              setSection((cur) => (cur === s ? null : s));
+              setKept(s);
+            }}
           >
             {SECTION_LABEL[s]}
           </Button>
         ))}
       </div>
-      {section && <div className="gutter-bib-section">{p.renderSection({ kind: "bib", key: p.bibKey, section })}</div>}
+      {kept && (
+        <div className="gutter-bib-section" hidden={!section}>
+          {p.renderSection({ kind: "bib", key: p.bibKey, section: section ?? kept })}
+        </div>
+      )}
     </div>
   );
 }
