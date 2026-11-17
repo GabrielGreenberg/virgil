@@ -1,6 +1,7 @@
 "use client";
 
 import { localPackagesFor } from "@/lib/local-packages";
+import { FONT_MONO } from "@/lib/font-stacks";
 import { useState, useEffect, useMemo, useRef } from "react";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { virgilLatex } from "@/lib/codemirror/virgil-cm-language";
@@ -45,13 +46,13 @@ const virgilTheme = EditorView.theme(
         // Button md (13px) and the editor prose on purpose — a stated
         // exemption in type-size-census.test.ts (task 1414).
         fontSize: "13.5px",
-        fontFamily: "var(--font-mono), 'SF Mono', 'Fira Code', monospace",
+        fontFamily: FONT_MONO,
         backgroundColor: "var(--background)",
       },
       ".cm-content": { padding: "16px 0" },
       ".cm-line": { padding: "0 24px" },
       ".cm-gutters": {
-        fontFamily: "var(--font-mono), 'SF Mono', monospace",
+        fontFamily: FONT_MONO,
         fontSize: "12px",
       },
       ".cm-virgil-band": { backgroundColor: CM_CURSOR_BAND_BG },
