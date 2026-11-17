@@ -7,8 +7,6 @@ import {
   PanelCard,
   CardTitleInput,
   AiRequestRow,
-  CheckSquare,
-  checkboxSemantics,
   usePanelCardTryDelete,
   cardBodyScroll,
 } from "@/components/panel-primitives";
@@ -19,39 +17,9 @@ import { usePanelBodyStyle } from "@/hooks/usePanelTypography";
 import { useTabIndent } from "@/hooks/useTabIndent";
 import { cardBodyPlaceholder, cardTypeLabel } from "@/panels/panel-registry";
 import { useAnchoredCardShell } from "@/panels/_shared/useAnchoredCardShell";
-import { iconHint } from "@/components/Hint";
-
-/** The done/undone checkbox shown in a Todo's header (docked) and its float
- *  chrome trailing slot. Exported so the `toFloatable` factory can place the
- *  same control in `FloatChrome` without duplicating the SVG.
- *
- *  The glyph is the shared {@link CheckSquare} — this component owns only the
- *  BUTTON (its hint, its stop-propagation, its focus ring). The square and tick
- *  used to be authored here a second time, five raw hex literals between the two
- *  copies (task 2026-08-02-287). */
-export function TodoDoneToggle({
-  item,
-  onToggle,
-}: {
-  item: TodoItem;
-  onToggle: (id: string) => void;
-}) {
-  return (
-    <button
-      data-iconbtn-exempt="checkbox glyph: its checked/unchecked art is the affordance"
-      {...checkboxSemantics(item.done)}
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle(item.id);
-      }}
-      onMouseDown={(e) => e.stopPropagation()}
-      className="shrink-0 bg-transparent p-0 focus-ring"
-      {...iconHint({ label: item.done ? "Undo done" : "Mark done", pos: "above" })}
-    >
-      <CheckSquare variant="done" checked={item.done} />
-    </button>
-  );
-}
+// The done toggle is its own leaf (task 2026-11-17-1667) so the tool gutter's
+// to-do rows draw the same control as this card.
+import { TodoDoneToggle } from "@/components/TodoDoneToggle";
 
 export function TodoRow({
   item,
@@ -166,7 +134,7 @@ export function TodoRow({
       cardId={item.id}
       extraCardClass=""
       kind="todo"
-      headerTrailing={<TodoDoneToggle item={item} onToggle={onToggle} />}
+      headerTrailing={<TodoDoneToggle done={item.done} onToggle={() => onToggle(item.id)} hintPos="above" />}
     >
       <div className={`${PANEL.cardBody} ${cardBodyScroll(isPoppedOut)}${isPoppedOut ? " flex flex-col" : ""}`}>
         <CardTitleInput

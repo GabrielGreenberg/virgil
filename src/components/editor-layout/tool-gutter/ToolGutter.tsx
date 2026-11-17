@@ -28,6 +28,7 @@
 
 import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import type { FootnoteInfo, ExampleInfo } from "@/components/Editor";
+import { TodoDoneToggle } from "@/components/TodoDoneToggle";
 import type {
   ArchivedSnippet,
   BibEntry,
@@ -465,12 +466,10 @@ function GutterSectionView({
               data-selected={selectedIds.has(rowEntityId(r)) ? "" : undefined}
             >
               {r.todo ? (
-                <input
-                  type="checkbox"
+                <TodoDoneToggle
                   className="tool-gutter-check"
-                  checked={r.todo.done}
-                  onChange={() => onToggleTodo(r.todo!.id)}
-                  aria-label={r.todo.done ? "Mark not done" : "Mark done"}
+                  done={r.todo.done}
+                  onToggle={() => onToggleTodo(r.todo!.id)}
                 />
               ) : marked ? (
                 <span className="tool-gutter-marker" aria-hidden={r.marker ? undefined : true}>

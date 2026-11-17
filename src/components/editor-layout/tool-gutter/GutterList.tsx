@@ -23,6 +23,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { StaticBorrowedText } from "@/components/StaticBorrowedText";
 import { iconHint } from "@/components/Hint";
+import { TodoDoneToggle } from "@/components/TodoDoneToggle";
 import { StepCaret } from "@/components/icons/StepCaret";
 import { useViewLifetime } from "@/hooks/useViewLifetime";
 import { isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
@@ -272,13 +273,11 @@ function Row({
         </button>
       )}
       {r.todo && (
-        <input
-          type="checkbox"
-          className="gutter-list-check"
-          checked={r.todo.done}
-          onChange={() => onToggleTodo?.(r.todo!.id)}
-          aria-label={r.todo.done ? "Mark not done" : "Mark done"}
-        />
+        <TodoDoneToggle
+                  className="gutter-list-check"
+                  done={r.todo.done}
+                  onToggle={() => onToggleTodo?.(r.todo!.id)}
+                />
       )}
       <button
         type="button"
