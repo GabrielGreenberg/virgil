@@ -1,4 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/react";
+import { FONT_MONO } from "@/lib/font-stacks";
 import { NodeSelection, TextSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { UUID_ATTR_SPEC, stampTextObjectAttrs } from "./uuid-attr";
 import { chromeOnly } from "@/lib/view-only-chrome";
@@ -339,7 +340,7 @@ export const LatexComment = Node.create<LatexCommentOptions>({
         dom.className = "latex-comment latex-comment-card";
         dom.contentEditable = "false";
         dom.style.color = "var(--ink-muted)";
-        dom.style.fontFamily = "var(--font-mono), 'SF Mono', 'Fira Code', monospace";
+        dom.style.fontFamily = FONT_MONO;
         dom.style.fontSize = "12px";
         dom.style.padding = "2px 0";
         dom.textContent = `%${node.textContent}`;

@@ -984,11 +984,16 @@ Named non-captions: `PanelHeader` (the 11px/600 header scale) and chips (11px,
 hand-type the caption's size and weight. Census:
 `section-caption-census.test.ts`.
 
-Mono inside cards always routes through the override-first stack
-`var(--font-mono-override, var(--font-mono)), monospace` — the `.card-mono`
-class (Tailwind's `font-mono` skips the user's mono override pref; apply
-`.card-mono` directly and set the size alongside it). CODE/key mono sits on
-the META tier (11px).
+Mono routes through the override-first stack
+`var(--font-mono-override, var(--font-mono)), monospace` EVERYWHERE, not only
+in cards (task 1665). Tailwind's `font-mono` and preflight's `<code>`/`<kbd>`/
+`<pre>` default ARE that chain (both mapped in `@theme inline`), so a class or a
+bare `<code>` honors the user's Monospace pref; inside cards `.card-mono` is the
+card dialect (set the size alongside it); a `.ts`/`.tsx` style imports
+`FONT_MONO`; a stylesheet spells the chain. The code editors, source pod and
+label-ref popover follow the same pref — the pref is described as "Code, math,
+and fixed-width text". CODE/key mono sits on the META tier (11px). Census:
+`mono-font-chain-census.test.ts`.
 
 **The Library list keeps its columns honest.** A column that does not fit steps
 aside whole (`fitColumns`: citekey, then status, then year) rather than clip to a

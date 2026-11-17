@@ -33,6 +33,7 @@
  */
 
 import { useCallback, useMemo, useRef, useState } from "react";
+import { FONT_MONO } from "@/lib/font-stacks";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { virgilLatex } from "@/lib/codemirror/virgil-cm-language";
 import { EditorState } from "@codemirror/state";
@@ -60,13 +61,13 @@ const editorTheme = EditorView.theme(
     {
       "&": {
         fontSize: "13px",
-        fontFamily: "var(--font-mono), 'SF Mono', monospace",
+        fontFamily: FONT_MONO,
         backgroundColor: "var(--background)",
       },
       ".cm-content": { padding: "12px 0" },
       ".cm-line": { padding: "0 16px" },
       ".cm-gutters": {
-        fontFamily: "var(--font-mono), monospace",
+        fontFamily: FONT_MONO,
         fontSize: "11px",
       },
     },

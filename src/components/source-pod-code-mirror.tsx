@@ -51,6 +51,7 @@
  */
 
 import { useCallback, useEffect, useRef } from "react";
+import { FONT_MONO } from "@/lib/font-stacks";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { virgilLatex } from "@/lib/codemirror/virgil-cm-language";
 import { EditorState } from "@codemirror/state";
@@ -81,7 +82,7 @@ const sourcePodTheme = EditorView.theme(
     {
       "&": {
         fontSize: "13px",
-        fontFamily: "var(--font-mono), 'SF Mono', 'Fira Code', monospace",
+        fontFamily: FONT_MONO,
         backgroundColor: "var(--code-block-bg)",
         borderRadius: "var(--pod-radius)",
         border: "1px solid var(--heading-annotation-border)",

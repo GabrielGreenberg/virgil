@@ -8,7 +8,8 @@
 //      (`withDragCursor`); a kind passing it through `extraCardClass` is how a
 //      draft citation showed a grab cursor it could not honour;
 //   2. MONO inside a card — `.card-mono` (the override-first font stack);
-//      Tailwind's `font-mono` skips the user's mono preference;
+//      the card dialect (Tailwind `font-mono` is the same chain since task 1665 —
+//      mono-font-chain-census.test.ts guards it app-wide);
 //   3. the AI-REQUEST ROW — `EditableCard`'s `aiRequest` prop / `AiRequestRow`,
 //      never a hand-copied wrapper around `AiRequestCheckbox`;
 //   4. the EMPTY-BODY PLACEHOLDER — `cardBodyPlaceholder(kind)`, with a
