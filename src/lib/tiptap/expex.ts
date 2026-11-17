@@ -363,11 +363,36 @@ export interface ExpexColumnWidths {
 }
 
 /**
+ * The ONE plugin key of `ExpexNumbering`'s width state (module-level so a
+ * reader outside the plugin can address it). Every editor state holds at most
+ * one instance, so sharing the key across editors is the standard PM pattern.
+ */
+const expexWidthsKey = new PluginKey<ExpexColumnWidths>("expexNumbering");
+
+/**
+ * The doc-wide expex column widths, read from a MAIN editor state's
+ * `ExpexNumbering` plugin state — the SINGLE source of the widths for every
+ * surface (task 1666). The embedded expex surfaces (the Examples-panel card,
+ * the popped-out example float) omit the plugin, so they must read the MAIN
+ * editor's widths through this reader rather than derive their own from one
+ * block: a per-block derivation gives example (3) a 1.5em column in a paper
+ * whose main text uses 4ch, and goes stale on a renumber. O(1) — a plugin-state
+ * read. Null/null (the 1.5em CSS default) when the state carries no plugin.
+ */
+export function getExpexColumnWidths(state: EditorState): ExpexColumnWidths {
+  return (
+    expexWidthsKey.getState(state) ?? { numWidth: null, markerWidth: null }
+  );
+}
+
+/**
  * Walk a doc and derive the shared `--expex-num-width` / `--expex-marker-width`
  * values from its widest displayed example number and item marker. This is a
  * full doc walk, so it must only run on structural change (the ExpexNumbering
  * appendTransaction is already gated) or once at load (plugin-state `init`) —
- * NEVER per keystroke.
+ * NEVER per keystroke. It is the PLUGIN's derivation: an embedded surface reads
+ * the main editor's result via {@link getExpexColumnWidths}, never re-derives
+ * from its own block (task 1666; census `expex-widths-one-source.test.ts`).
  */
 export function computeExpexWidths(
   doc: import("@tiptap/pm/model").Node,
@@ -400,10 +425,12 @@ export function computeExpexWidths(
 /**
  * Apply the doc-adaptive expex column widths to a host element's inline style
  * (sets `--expex-num-width` / `--expex-marker-width` when non-null, removes
- * them otherwise so the 1.5em CSS default holds). The SINGLE imperative apply
- * for the var pair — consumed by the main editor's `ExpexNumbering` plugin view
- * AND by every embedded expex surface that omits that plugin (the example card
- * editor, collapsed + expanded), so the var is set the same way everywhere and
+ * them otherwise so the 1.5em CSS default holds). The SINGLE apply for the var
+ * pair — consumed by the main editor's `ExpexNumbering` plugin view AND by every
+ * embedded expex surface that omits that plugin (the example card editor,
+ * collapsed + expanded, and the popped-out example float), each applying the
+ * MAIN editor's widths ({@link getExpexColumnWidths}), so the var is set the
+ * same way everywhere and
  * a 2-digit `(13)` never wraps in a card/preview (backlog #49/#53b — kills the
  * "applied by hand in 3 surfaces" drift class). O(1): two property writes.
  */
@@ -416,23 +443,6 @@ export function applyExpexWidthVars(
   if (widths.markerWidth)
     dom.style.setProperty("--expex-marker-width", widths.markerWidth);
   else dom.style.removeProperty("--expex-marker-width");
-}
-
-/**
- * The doc-adaptive expex column widths as a React inline-style object (the
- * declarative twin of {@link applyExpexWidthVars}). For surfaces that set the
- * vars on a JSX wrapper rather than mutating the live editor DOM — the example
- * float body. Null widths contribute no key, so the 1.5em CSS default holds.
- */
-export function expexWidthStyle(
-  widths: ExpexColumnWidths,
-): import("react").CSSProperties {
-  return {
-    ...(widths.numWidth ? { "--expex-num-width": widths.numWidth } : {}),
-    ...(widths.markerWidth
-      ? { "--expex-marker-width": widths.markerWidth }
-      : {}),
-  } as import("react").CSSProperties;
 }
 
 // ---------------------------------------------------------------------------
@@ -1785,7 +1795,7 @@ export const ExpexNumbering = Extension.create({
     // structurally-null keystroke (appendTransaction is gated below, and the
     // meta is only attached when a width actually differs).
     type WidthState = ExpexColumnWidths;
-    const expexKey = new PluginKey<WidthState>("expexNumbering");
+    const expexKey = expexWidthsKey;
     const WIDTH_META = "expexColumnWidths";
 
     return [

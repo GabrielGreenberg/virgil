@@ -37,7 +37,6 @@ import {
   expexMarkerWidth,
   computeExpexWidths,
   applyExpexWidthVars,
-  expexWidthStyle,
 } from "@/lib/tiptap/expex";
 
 function mainCtx(): EditorExtensionsCtx {
@@ -140,11 +139,11 @@ describe("computeExpexWidths — walks a doc (or a bare exampleBlock)", () => {
   });
 });
 
-describe("applyExpexWidthVars / expexWidthStyle — the shared apply (backlog #53b)", () => {
+describe("applyExpexWidthVars — the ONE shared apply (backlog #53b, task 1666)", () => {
   // The drift class #53b fixes: `--expex-num-width` was applied by hand in 3
-  // surfaces (main plugin, float body, card editor). These helpers are the SSOT
-  // both the imperative (plugin / card editor) and declarative (float) surfaces
-  // consume, so a 2-digit `(13)` widens the same way everywhere.
+  // surfaces (main plugin, float body, card editor). This helper is the ONE
+  // apply all three consume (the declarative float twin was retired in task
+  // 1666), so a 2-digit `(13)` widens the same way everywhere.
 
   it("applyExpexWidthVars sets both vars when non-null", () => {
     const el = document.createElement("div");
@@ -162,7 +161,7 @@ describe("applyExpexWidthVars / expexWidthStyle — the shared apply (backlog #5
     expect(el.style.getPropertyValue("--expex-marker-width")).toBe("");
   });
 
-  it("applyExpexWidthVars(computeExpexWidths(2-digit block)) widens the card editor (#53b)", () => {
+  it("applyExpexWidthVars(computeExpexWidths(2-digit block)) widens a host (#53b)", () => {
     // The exact #53b scenario: a collapsed/expanded example CARD mounts a
     // standalone editor with NO ExpexNumbering plugin, so it relies on this
     // helper. A `(13)` block must yield a widened --expex-num-width.
@@ -174,16 +173,6 @@ describe("applyExpexWidthVars / expexWidthStyle — the shared apply (backlog #5
     const el = document.createElement("div");
     applyExpexWidthVars(el, computeExpexWidths(block));
     expect(el.style.getPropertyValue("--expex-num-width")).toBe("4ch"); // 2 digits
-  });
-
-  it("expexWidthStyle returns only the non-null vars as a style object", () => {
-    expect(expexWidthStyle({ numWidth: "5ch", markerWidth: null })).toEqual({
-      "--expex-num-width": "5ch",
-    });
-    expect(expexWidthStyle({ numWidth: null, markerWidth: "6.5ch" })).toEqual({
-      "--expex-marker-width": "6.5ch",
-    });
-    expect(expexWidthStyle({ numWidth: null, markerWidth: null })).toEqual({});
   });
 });
 
