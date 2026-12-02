@@ -9,10 +9,12 @@
  * N identical buttons over each other and an evicted pane's cleanup nulled the
  * one global rect — see `@/lib/stack/stack-terminal` for the full account.
  *
- * So this host is mounted ONCE, above the keep-alive slots (EditorLayout), and
- * the one per-pane fact its chrome needs — does any pane want it at all — is
- * read as an ANY over the panes' registered chrome gates. Consequences worth
- * naming:
+ * So this host is mounted ONCE, above the keep-alive slots (EditorLayout). It
+ * renders on EVERY surface — a paper, the Library, a Library Reader, a library
+ * paper tab, the home screen — at one viewport-fixed spot, whether or not any
+ * paper pane is mounted (it used to ask the panes, so it vanished with no paper
+ * open). `hidden` is the one suppression: Zen on the doc surface, decided by
+ * EditorLayout. Consequences worth naming:
  *
  *   - exactly one `[data-stack-icon-hit]` and at most one `[data-stack-strip]`
  *     exist in the DOM, however many panes are warm;
@@ -36,7 +38,7 @@
  * press time (O(1); no per-frame subscription).
  */
 
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useRef } from "react";
 import { StackIcon } from "./StackIcon";
 import { StackStrip } from "./StackStrip";
 import { useStack } from "@/hooks/useStack";
@@ -44,22 +46,19 @@ import { useMenuDismiss } from "@/components/menu/useMenuDismiss";
 import { getDropSession } from "@/components/drop-mode/controller";
 import {
   setStackStripOpen,
-  someStackPaneWantsChrome,
-  subscribeStackChromeGates,
   toggleStackStrip,
   useStackStripOpen,
 } from "@/lib/stack/stack-terminal";
 
-export function StackChromeHost() {
+export interface StackChromeHostProps {
+  /** Suppress the chrome (Zen on the doc surface). Every other surface shows
+   *  the Stack at the same spot. */
+  hidden?: boolean;
+}
+
+export function StackChromeHost({ hidden = false }: StackChromeHostProps) {
   const stack = useStack();
   const open = useStackStripOpen();
-  // Membership/gate snapshot. Emits only when a pane mounts, unmounts, or
-  // flips its zen gate — never per keystroke, never per frame.
-  const wantsChrome = useSyncExternalStore(
-    subscribeStackChromeGates,
-    someStackPaneWantsChrome,
-    () => false,
-  );
 
   const stripRef = useRef<HTMLDivElement | null>(null);
   const iconRef = useRef<HTMLButtonElement | null>(null);
@@ -68,14 +67,14 @@ export function StackChromeHost() {
   // Consume (without closing) while a drag owns the key — see the header.
   const yieldToDrag = useCallback(() => getDropSession() !== null, []);
   useMenuDismiss({
-    open,
+    open: open && !hidden,
     containerRef: stripRef,
     getExcludes,
     onClose: close,
     escape: { onEscape: yieldToDrag },
   });
 
-  if (!wantsChrome) return null;
+  if (hidden) return null;
 
   return (
     <>
