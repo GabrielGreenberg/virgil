@@ -2679,6 +2679,82 @@ export async function openExistingDocFromPicker(): Promise<FsaDocMeta> {
   return registerDocInFolder(handle, texFilename);
 }
 
+// ---------------------------------------------------------------------------
+// Opening a paper from a .tex FILE (Finder "Open With", a drop on the Dock
+// icon or on the window). A file handle does not reach its folder, and the
+// folder is what Virgil opens, so these two questions bridge the gap.
+// ---------------------------------------------------------------------------
+
+/** Where `file` sits under `dir`: its path segments, or null when it is not
+ *  inside `dir` (or the engine can't say). `resolve` needs no permission. */
+async function pathUnder(
+  dir: FileSystemDirectoryHandle,
+  file: FileSystemFileHandle,
+): Promise<string[] | null> {
+  const r = (dir as unknown as {
+    resolve?: (h: FileSystemHandle) => Promise<string[] | null>;
+  }).resolve;
+  if (typeof r !== "function") return null;
+  try {
+    return await r.call(dir, file);
+  } catch {
+    return null;
+  }
+}
+
+/** Does `dir` hold `file` DIRECTLY (not in a subfolder)? A paper's .tex
+ *  is named relative to its folder, so only a direct child can be opened. */
+export async function folderHoldsTexFile(
+  dir: FileSystemDirectoryHandle,
+  file: FileSystemFileHandle,
+): Promise<boolean> {
+  const path = await pathUnder(dir, file);
+  return path !== null && path.length === 1 && path[0] === file.name;
+}
+
+/**
+ * "Is this .tex file a paper I already know?" — the file-handle sibling of
+ * `findKnownDoc`. Matches a row whose stored folder directly holds the very
+ * file entry (`resolve`, not the basename). A miss is not a verdict: the
+ * caller falls back to the folder picker, and `registerDocInFolder` then
+ * re-confirms identity with `isSameEntry` and reuses the row.
+ */
+export async function findKnownDocForTexFile(
+  file: FileSystemFileHandle,
+): Promise<FsaDocMeta | undefined> {
+  const { docs } = await readIndex();
+  for (const d of docs) {
+    if (d.texFilename !== file.name) continue;
+    const stored = await getDocHandle(d.id);
+    if (stored && (await folderHoldsTexFile(stored, file))) return d;
+  }
+  return undefined;
+}
+
+/** Folder picker opened AT the file's own folder (`startIn` with a file
+ *  handle starts in its parent). Must be called from a user gesture. */
+export async function pickFolderForTexFile(
+  file: FileSystemFileHandle,
+): Promise<FileSystemDirectoryHandle> {
+  // `startIn` accepts a handle per spec; the DOM lib types lag behind.
+  const pick = window.showDirectoryPicker as unknown as (opts: {
+    mode: "readwrite";
+    startIn: FileSystemHandle;
+  }) => Promise<FileSystemDirectoryHandle>;
+  return pick.call(window, { mode: "readwrite", startIn: file });
+}
+
+/** The .tex files directly inside `dir`, sorted. */
+export async function listTexFiles(
+  dir: FileSystemDirectoryHandle,
+): Promise<string[]> {
+  const out: string[] = [];
+  for await (const entry of dir.values()) {
+    if (entry.kind === "file" && entry.name.endsWith(".tex")) out.push(entry.name);
+  }
+  return out.sort();
+}
+
 export async function listDocs(): Promise<FsaDocMeta[]> {
   const idx = await readIndex();
   return idx.docs;

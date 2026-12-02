@@ -1426,6 +1426,31 @@ export async function registerDocInFolder(
   throw new Error("registerDocInFolder is not available in dev storage mode");
 }
 
+export async function folderHoldsTexFile(
+  _dir: FileSystemDirectoryHandle,
+  _file: FileSystemFileHandle,
+): Promise<boolean> {
+  return false;
+}
+
+export async function findKnownDocForTexFile(
+  _file: FileSystemFileHandle,
+): Promise<FsaDocMeta | undefined> {
+  return undefined;
+}
+
+export async function pickFolderForTexFile(
+  _file: FileSystemFileHandle,
+): Promise<FileSystemDirectoryHandle> {
+  throw new Error("pickFolderForTexFile is not available in dev storage mode");
+}
+
+export async function listTexFiles(
+  _dir: FileSystemDirectoryHandle,
+): Promise<string[]> {
+  return [];
+}
+
 export async function openExistingDocFromPicker(): Promise<FsaDocMeta> {
   throw new Error("openExistingDocFromPicker is not available in dev storage mode");
 }

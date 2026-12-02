@@ -8,6 +8,10 @@ import {
   drainDoc,
   pickProjectFolder,
   registerDocInFolder,
+  findKnownDocForTexFile,
+  folderHoldsTexFile,
+  pickFolderForTexFile,
+  listTexFiles,
   renameDoc as renameDocStorage,
   deleteDocFromIndex,
   type FolderPickResult,
@@ -51,6 +55,11 @@ import { subscribe, type BusEvent } from "@/lib/multi-window/bus";
 import { hasUnlandedWork } from "@/lib/emergency-mirror";
 import { onTabReturn } from "@/lib/tab-hidden";
 import { useSystemDialog } from "@/components/system-dialog-host";
+import {
+  installLaunchQueueConsumer,
+  subscribeOsFileOpens,
+  type OsOpenHandle,
+} from "@/lib/os-file-open";
 
 /** A surfaced skill-bundle sync failure for the open paper folder. Drives
  *  a dismissible top-bar banner (see SkillSyncControls) so a failed sync
@@ -960,6 +969,88 @@ export function useFiles() {
       throw err;
     }
   }, [pendingFolderPick, activateDoc]);
+
+  /**
+   * Open papers the OS handed us — Finder "Open With", a drop on the Dock
+   * icon or on the window (`@/lib/os-file-open`). A folder opens like
+   * "Open folder…". A `.tex` file opens its known paper directly; an unknown
+   * one needs its FOLDER, which a file handle can't reach, so the user
+   * confirms and the folder picker opens already inside that folder. The
+   * confirm's click is the user gesture the picker and `requestPermission`
+   * need (a launch or a drop is not one).
+   */
+  const openOsHandle = useCallback(
+    async (h: OsOpenHandle) => {
+      if (h.kind === "directory") {
+        const texFiles = await listTexFiles(h);
+        if (texFiles.length === 0) {
+          await dialog.alert({
+            title: "No paper in this folder",
+            message: `“${h.name}” has no .tex file at its top level.`,
+          });
+          return;
+        }
+        if ((await queryRW(h)) !== "granted") {
+          const ok = await dialog.confirm({
+            title: `Open “${h.name}”?`,
+            message: "Virgil needs permission to edit the files in this folder.",
+            confirmLabel: "Allow…",
+          });
+          if (!ok || !(await ensureRW(h))) return;
+        }
+        if (texFiles.length === 1) {
+          await activateDoc(await registerDocInFolder(h, texFiles[0]));
+        } else {
+          setPendingFolderPick({ handle: h, texFiles, folderName: h.name });
+        }
+        return;
+      }
+
+      const known = await findKnownDocForTexFile(h);
+      if (known) {
+        await activateDoc(known);
+        return;
+      }
+      const ok = await dialog.confirm({
+        title: `Open “${h.name}”?`,
+        message:
+          "Virgil opens a paper together with its folder, where it keeps the paper’s notes and bibliography. Choose the folder that holds this file. The picker starts there.",
+        confirmLabel: "Choose folder…",
+      });
+      if (!ok) return;
+      let dir: FileSystemDirectoryHandle;
+      try {
+        dir = await pickFolderForTexFile(h);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        throw err;
+      }
+      if (!(await folderHoldsTexFile(dir, h))) {
+        await dialog.alert({
+          title: "That folder doesn’t hold the file",
+          message: `Choose the folder that directly contains “${h.name}”.`,
+        });
+        return;
+      }
+      await activateDoc(await registerDocInFolder(dir, h.name));
+    },
+    [dialog, activateDoc],
+  );
+
+  // One subscriber for OS opens, live once the initial restore has settled
+  // (a launch's files are buffered until then).
+  useEffect(() => {
+    if (loading) return;
+    installLaunchQueueConsumer();
+    let chain = Promise.resolve();
+    return subscribeOsFileOpens((handles) => {
+      for (const h of handles) {
+        chain = chain
+          .then(() => openOsHandle(h))
+          .catch((err) => console.error("Failed to open from Finder:", err));
+      }
+    });
+  }, [loading, openOsHandle]);
 
   /** Cancel a pending folder pick. */
   const cancelFolderPick = useCallback(() => {

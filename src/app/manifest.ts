@@ -29,6 +29,19 @@ export default function manifest(): MetadataRoute.Manifest {
     // launcher) creates a fresh window instead of focusing the
     // existing one. In-app "New Window" uses window.open separately.
     launch_handler: { client_mode: "navigate-new" },
+    // Register the installed app for .tex files: this is what lists Virgil
+    // under Finder's "Open With" and lets its Dock icon take a dropped
+    // .tex. Chrome delivers the file to `window.launchQueue`, consumed in
+    // `@/lib/os-file-open` (the paper then opens through `useFiles`).
+    file_handlers: [
+      {
+        action: appRoot,
+        accept: {
+          "application/x-tex": [".tex"],
+          "text/x-tex": [".tex"],
+        },
+      },
+    ],
     // The shipped page canvas (task 1417), same derivation as theme_color.
     background_color: DEFAULT_CANVAS_COLOR,
     // The shipped top-bar colour (task 1274). The manifest is static and shared

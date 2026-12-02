@@ -38,6 +38,7 @@ import {
 import { Editor } from "@tiptap/react";
 import { type SectionPathEntry, extractHeadings } from "@/panels/Outline";
 import { useFiles } from "@/hooks/useFiles";
+import { usePaperDrop } from "@/hooks/usePaperDrop";
 import { getBus } from "@/lib/tiptap/doc-structure";
 import { TITLED_NODE_TYPES } from "@/lib/node-attr-sets";
 import { DOC_START_BLOCK_INDEX } from "@/lib/tiptap/block-address";
@@ -303,6 +304,9 @@ export default function EditorLayout() {
     dismissSkillSyncNotice,
     noteDocAccessGranted,
   } = useFiles();
+  // A .tex file or paper folder dropped from Finder opens it (useFiles owns
+  // the open; this only claims the drop).
+  usePaperDrop();
   const libraryRegistry = useLibraryRegistry();
   const { myPaperIds, addMyPaper, removeMyPaper } = useMyPapers();
 
