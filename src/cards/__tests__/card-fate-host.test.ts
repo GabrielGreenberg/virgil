@@ -201,9 +201,9 @@ describe("1558 unit 2 — the host settles each fate", () => {
 
     log.length = 0;
     redo(ed.state, ed.view.dispatch);
-    // (The redone delete's TEXT is task 1673's: `MarginaliaAnchorGuard` still
-    // plants a blank husk on a history replay. The card side is this task's.)
-    expect(texts(ed)[0]).toBe("Al");
+    // The redone delete leaves no blank husk (task 1673: the resurrection
+    // guard stands down on a history replay).
+    expect(texts(ed)).toEqual(["Almma three."]);
     expect(log).toEqual(["unanchor n1 bbbb", "reanchor n1 aaaa"]);
   });
 

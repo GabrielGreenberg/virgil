@@ -97,6 +97,7 @@ const EXPECTED_MAIN_ORDER = [
   "labelHandler",
   "emptyParagraphTitleCleaner",
   "marginaliaAnchorGuard",
+  "cardFateGate",
   "tabIndent",
   "pgmarkChip",
   "transientHighlightDecorator",
@@ -287,7 +288,7 @@ describe("buildEditorExtensions (FCU factory)", () => {
     const names = buildEditorExtensions(mainCtx(false)).map((e) => e.name);
     expect(names).not.toContain("marginaliaAnchorGuard");
     expect(names).toEqual(
-      EXPECTED_MAIN_ORDER.filter((n) => n !== "marginaliaAnchorGuard"),
+      EXPECTED_MAIN_ORDER.filter((n) => n !== "marginaliaAnchorGuard" && n !== "cardFateGate"),
     );
   });
 

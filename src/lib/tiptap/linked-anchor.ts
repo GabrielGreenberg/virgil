@@ -19,6 +19,7 @@ import {
   type HoldingsScope,
 } from "@/lib/tiptap/archive-holdings";
 import { historyCompanionTracker } from "@/lib/tiptap/history-companions";
+import { isHistoryReplay } from "@/lib/tiptap/history-replay";
 import { hasLiveAnchor, hasLiveBlock, readDiffFor } from "@/lib/tiptap/doc-structure";
 import {
   classifyBlockDepartures,
@@ -655,6 +656,14 @@ export const MarginaliaAnchorGuard = Extension.create<{
           if (transactions.some((t) => t.getMeta(CARD_FATE_META))) {
             return null;
           }
+          // EXCEPTION 7 (task 1673) — a HISTORY REPLAY. Undo / Redo is the
+          // user walking through their own past; a stand-in planted here
+          // rewrites it (Undo of inserting an anchored paragraph left a blank
+          // same-uuid line — Undo visibly did nothing). A stand-in the
+          // ORIGINAL removal earned is in that removal's history event and
+          // replays with it; the card side of a replayed departure parks in a
+          // `departed:` history holding (task 1672). O(1) meta reads.
+          if (isHistoryReplay(transactions)) return null;
 
           // Consume the typed diff already computed by
           // DocStructureObserver — no doc walks needed.

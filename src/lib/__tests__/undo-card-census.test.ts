@@ -604,9 +604,9 @@ describe("row: Undo of inserting a paragraph that a margin card is anchored to",
     expect(text(ed)).not.toContain("new.");
   });
 
-  // 1673 — `MarginaliaAnchorGuard` does not read history meta, so it plants a
-  // same-uuid empty stand-in on the Undo itself: Undo leaves a blank line.
-  it.fails("Undo leaves no blank husk carrying the anchored uuid [1673]", async () => {
+  // 1673 — `MarginaliaAnchorGuard` stands down on a history replay (it used to
+  // plant a same-uuid empty stand-in on the Undo itself: a blank line).
+  it("Undo leaves no blank husk carrying the anchored uuid [1673]", async () => {
     const ed = mount([P("p1", T("first.")), P("p3", T("last."))], ["p2"]);
     insertP2(ed);
     await flush();
@@ -622,6 +622,61 @@ describe("row: Undo of inserting a paragraph that a margin card is anchored to",
     await redo(ed);
     expect(text(ed)).toContain("new.");
     expect(uuids(ed).filter((u) => u === "p2")).toHaveLength(1);
+  });
+
+  it("the card rides the replay: parked on Undo, anchored again on Redo [1673 × 1672]", async () => {
+    const ed = mount([P("p1", T("first.")), P("p3", T("last."))], ["p2"]);
+    insertP2(ed);
+    store.add(noteOnBlock("n2", "p2"));
+    await flush();
+    await undo(ed);
+    expect(uuids(ed)).not.toContain("p2");
+    expect(store.get("n2")).toBeDefined();
+    await redo(ed);
+    expect(getLinkedTextObjectIds(store.get("n2")!)).toEqual(["p2"]);
+  });
+
+  it("an ordinary delete of the anchored paragraph still leaves its stand-in (the guard is unchanged off history)", async () => {
+    const ed = mount([P("p1", T("first.")), P("p2", T("new.")), P("p3", T("last."))], ["p2"]);
+    userDelete(ed, blockRange(ed, "p2"));
+    await flush();
+    expect(uuids(ed)).toContain("p2");
+    expect(text(ed)).not.toContain("new.");
+  });
+});
+
+// 1673 (same shape) — `EmptyParagraphTitleCleaner` strips a titled EMPTY
+// paragraph's title + uuid. On an Undo that faithfully restores one, that is a
+// rewrite of the user's past: it stands down on history replays.
+describe("row: Undo restores a titled empty paragraph", () => {
+  it("the title and uuid survive the Undo [1673]", async () => {
+    const ed = mount([
+      P("p1", T("first.")),
+      { type: "paragraph", attrs: { uuid: "pt", parTitle: "Aside" } },
+      P("p3", T("last.")),
+    ]);
+    const at = blockRange(ed, "pt").from + 1;
+    ed.view.dispatch(ed.state.tr.insertText("typed", at));
+    await flush();
+    await undo(ed);
+    let found: Record<string, unknown> | null = null;
+    ed.state.doc.forEach((n) => {
+      if (n.attrs.uuid === "pt") found = n.attrs as Record<string, unknown>;
+    });
+    expect(found).not.toBeNull();
+    expect((found as unknown as { parTitle: string }).parTitle).toBe("Aside");
+  });
+
+  it("an ordinary edit that empties a titled paragraph still clears its title", async () => {
+    const ed = mount([P("p1", T("first.")), { type: "paragraph", attrs: { uuid: "pt", parTitle: "Aside" }, content: [T("x")] }]);
+    const r = blockRange(ed, "pt");
+    ed.view.dispatch(ed.state.tr.delete(r.from + 1, r.to - 1));
+    await flush();
+    let title: unknown = "unset";
+    ed.state.doc.forEach((n) => {
+      if (n.type.name === "paragraph" && n.textContent === "") title = n.attrs.parTitle;
+    });
+    expect(title).toBeNull();
   });
 });
 

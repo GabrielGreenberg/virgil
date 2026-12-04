@@ -1052,7 +1052,10 @@ describe("task 1269 — Redo of an Archive leaves the cards dormant, not strippe
         ),
       })),
     );
-    on(TEXTOBJECT_ORPHANED_EVENT, (d: { uuid: string }) => each((c) => removeTextObjectLink(c, d.uuid)));
+    // Parked, not stripped — the production hooks' answer since task 1672.
+    on(TEXTOBJECT_ORPHANED_EVENT, (d: { uuid: string; holding?: string | null }) =>
+      each((c) => removeTextObjectLink(c, d.uuid, d.holding)),
+    );
   }
 
   const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -1149,7 +1152,7 @@ describe("task 1269 — Redo of an Archive leaves the cards dormant, not strippe
     return box;
   }
 
-  it("paste P → Archive → Undo → Undo (of the PASTE): not the archive — placeholder + orphan, nothing dormant (task 1302)", async () => {
+  it("paste P → Archive → Undo → Undo (of the PASTE): not the archive — no placeholder, orphan, nothing dormant (tasks 1302, 1673)", async () => {
     const editor = mountDoc(doc(), {
       docIdRef: { current: DOC },
       anchoredUuidsRef: { current: new Set(["p-target"]) },
@@ -1194,8 +1197,10 @@ describe("task 1269 — Redo of an Archive leaves the cards dormant, not strippe
     editor.commands.undo(); // the paste — removes P, but is NOT the archive
     await flush();
     expect(archived.n).toBe(0);
-    // Exactly as with nothing archived: the anchor guard resurrects…
-    expect(uuidsInOrder(editor)).toContain("p-target");
+    // Exactly as with nothing archived. The paragraph simply goes — an Undo is
+    // a history replay, and the resurrection guard stands down on one (task
+    // 1673: no blank same-uuid placeholder)…
+    expect(uuidsInOrder(editor)).toEqual(["p-before", "p-after"]);
     for (const id of ["m1", "h1", "n1"]) {
       const c = store.byId(id);
       expect(dormantSnippetOf(c), id).toBeNull();
@@ -1210,6 +1215,10 @@ describe("task 1269 — Redo of an Archive leaves the cards dormant, not strippe
     editor.commands.redo();
     await flush();
     expect(archived.n).toBe(0);
+    // The Redo of the paste brings P back; the reviver wakes what its Undo
+    // parked in a `departed:` history holding (task 1672) — with no stand-in
+    // there was nothing to keep the anchors live in between (task 1673).
+    store.revive(editor);
     editor.commands.redo();
     await flush();
     expect(archived.n).toBeGreaterThan(0);

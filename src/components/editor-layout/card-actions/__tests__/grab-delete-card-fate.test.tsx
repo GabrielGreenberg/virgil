@@ -222,9 +222,9 @@ describe("task 1558 unit 3 — the grab-handle Delete asks the card-fate questio
     expect(hasTarget(editor)).toBe(true);
     expect(undo).toHaveBeenCalledTimes(1);
     editor.commands.redo();
-    // The words go again. (A blank same-uuid husk may remain on Redo — that
-    // is task 1673's: the resurrection guard does not exempt history replays.)
+    // The words go again, and no blank same-uuid husk is left (task 1673).
     expect(editor.state.doc.textContent).not.toContain("spanned words");
+    expect(hasTarget(editor)).toBe(false);
     expect(redo).toHaveBeenCalledTimes(1);
   });
 

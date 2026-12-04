@@ -277,9 +277,29 @@ attach → the displaced-anchor retarget (task 491); unanchor → the orphan gua
 `departed:` holding (task 1672); delete → a `deleted:` holding shared with the
 range's contained cards (task 1672). The card side's companion rides the delete's
 history event, so one Undo returns text and cards together. No host = no
-question (fail open). Residual: a Redo of a fated delete still meets the guard's
-stand-in (history replays are not exempt) — task 1673.
+question (fail open). A Redo of a fated delete no longer meets the guard's
+stand-in: history replays are exempt (task 1673, the replay half below).
 
 **CI:** `card-fate.test.ts` (the gate), `card-fate-host.test.ts` (the fates),
 `grab-delete-card-fate.test.tsx` (the grab-handle door). **Owed:** a real-PWA
 eyeball (FSA-masked anchor class).
+
+### The replay half: an Undo or Redo is the user's own past — a guard stands down
+
+Task 1673. A history replay restores a document the user already had. A stand-in
+the ORIGINAL removal earned is in that removal's history event (the undo half)
+and replays with it; a stand-in planted ON the replay rewrites the user's past —
+Undo of inserting an anchored paragraph removed it and `MarginaliaAnchorGuard`
+put an empty same-uuid paragraph straight back (Undo visibly did nothing but
+blank the line). So **an appendTransaction that REPAIRS the document stands down
+on a history replay**, asked through ONE door, `isHistoryReplay(transactions)`
+([src/lib/tiptap/history-replay.ts](../../../src/lib/tiptap/history-replay.ts)):
+`MarginaliaAnchorGuard` (EXCEPTION 7), `EmptyParagraphTitleCleaner` (a titled
+empty paragraph an Undo restores is the user's), the latex-carrier normaliser.
+DERIVERS (numbering, uuid backfill) are not repairs and keep running. The card
+side of a replayed departure is not the guard's: it parks in a `departed:`
+history holding and the reviver wakes it on Redo (task 1672).
+
+**CI:** `undo-card-census.test.ts` rows 6 + "titled empty paragraph" (the `[1673]`
+cells), `card-fate-host.test.ts` (Redo of a card-fate delete leaves no husk),
+`archive-carries-cards.test.tsx` (Undo of the paste under an archive).

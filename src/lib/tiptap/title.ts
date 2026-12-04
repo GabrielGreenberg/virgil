@@ -4,6 +4,7 @@ import { UUID_ATTR_SPEC, stampTextObjectAttrs } from "./uuid-attr";
 import { setTextIfChanged } from "./idempotent-dom";
 import { chromeOnly } from "@/lib/view-only-chrome";
 import { readDiffFor, touchedBlockPositions } from "./doc-structure";
+import { isHistoryReplay } from "./history-replay";
 
 /**
  * Clears parTitle (and uuid) from empty paragraphs.
@@ -33,6 +34,10 @@ export const EmptyParagraphTitleCleaner = Extension.create({
         key: new PluginKey("emptyParagraphTitleCleaner"),
         appendTransaction(transactions, _oldState, newState) {
           if (!transactions.some((tr) => tr.docChanged)) return null;
+          // Task 1673: an Undo / Redo restores a state the user had — a
+          // titled empty paragraph it brings back is theirs, not a stranded
+          // split. A repair stands down on a history replay.
+          if (isHistoryReplay(transactions)) return null;
 
           const pending = readDiffFor(transactions, newState);
           if (!pending) return null;
