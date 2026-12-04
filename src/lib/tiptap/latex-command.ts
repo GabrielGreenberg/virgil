@@ -4,7 +4,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { Mapping } from "@tiptap/pm/transform";
-import { isHistoryTransaction } from "@tiptap/pm/history";
+import { isHistoryReplay } from "./history-replay";
 import { commitSlashCommand } from "./commands";
 import {
   CARRIER_MARK_NAMES,
@@ -765,7 +765,7 @@ export const LatexCommandMark = Mark.create({
         key: latexCarrierPluginKey,
         appendTransaction(trs, oldState, newState) {
           if (!trs.some((t) => t.docChanged)) return null;
-          if (trs.some((t) => replacesWholeDoc(t) || isHistoryTransaction(t)))
+          if (isHistoryReplay(trs) || trs.some(replacesWholeDoc))
             return null;
 
           const ranges = contentChangedRanges(trs);
