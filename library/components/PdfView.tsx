@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import PdfViewer from "@/components/PdfViewer";
 import { readFile } from "@library/lib/library-storage";
+import { libraryPdfPath } from "@library/lib/catalog";
 import type { PdfPageState } from "@library/lib/pdf-pgmark-adapter";
 
 interface Props {
@@ -58,7 +59,7 @@ export default function PdfView({ handle, citekey, onPdfPageStateChange }: Props
       let file: File | undefined;
       let kind: "missing" | "failed" = "missing";
       try {
-        file = await readFile(handle, `papers/${citekey}/${citekey}.pdf`);
+        file = await readFile(handle, libraryPdfPath(citekey));
       } catch (e) {
         // The read door rejects only on a real failure; absence is `undefined`.
         console.warn(`[PdfView] couldn't read the PDF for ${citekey}:`, e);

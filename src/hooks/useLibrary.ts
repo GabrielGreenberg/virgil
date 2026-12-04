@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import type { CatalogEntry, IndexedState } from "@library/lib/catalog";
+import { hasPdfSource, type CatalogEntry, type IndexedState } from "@library/lib/catalog";
 import { useCatalogItems } from "@library/lib/catalog-store";
 import { getLibraryHandle } from "@library/lib/library-folder";
 import { useMasterBib } from "@library/hooks/useMasterBib";
@@ -56,6 +56,7 @@ function entryToItem(e: CatalogEntry): LibraryIndexItem | null {
     updatedAt: e.updatedAt,
     bibState: e.bib?.state,
     indexTier: indexStateTier(e.indexed.state),
+    hasPdf: hasPdfSource(e),
   };
 }
 

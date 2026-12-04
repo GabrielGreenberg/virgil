@@ -65,6 +65,24 @@ export interface PdfStatus {
   alternates?: string[];
 }
 
+/** THE answer to "is there a PDF of this paper on disk?" — the catalog's own
+ *  PDF record, never a proxy (task 1670: the bibliography's "PDF ↗" button
+ *  read the INDEX tier, which says how far extraction got, not whether a PDF
+ *  exists). True when a source is present and it is the PDF itself, or a .docx
+ *  /.tex superseded it and the PDF was kept as an alternate. */
+export function hasPdfSource(entry: { pdf: PdfStatus }): boolean {
+  if (!entry.pdf.present) return false;
+  const fmt = entry.pdf.format ?? "pdf";
+  if (fmt === "pdf") return true;
+  return !!entry.pdf.alternates?.some((f) => f.toLowerCase().endsWith(".pdf"));
+}
+
+/** Where a paper's PDF lives, relative to the library root — spelled once,
+ *  for the Library's PdfView and the bibliography's open-in-window door. */
+export function libraryPdfPath(citekey: string): string {
+  return `papers/${citekey}/${citekey}.pdf`;
+}
+
 export interface IndexedStatus {
   state: IndexedState;
   lastIndexedAt?: string;
