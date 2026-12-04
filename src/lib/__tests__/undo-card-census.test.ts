@@ -37,11 +37,16 @@
 //          HISTORY COMPANION of its text edit (`history-companions.ts`) — Undo
 //          of the edit puts the card back, Redo re-applies it.
 //          Was: pending-AI-change card state is forward-only under Undo.
-//   1675 — inline-atom sidecars (footnote orphan record) are not liveness-
-//          derived while `virgil:inline-atom-lifecycle` is OFF.
+//   1675 — FIXED for the orphan record (its cells are plain `it`): flag-OFF
+//          the record is now DERIVED from atom liveness (`FOOTNOTE_LIVE_EVENT`),
+//          the rule the flag-ON reconciler already applied. Was: Undo of a
+//          footnote delete left the orphan record beside the restored atom.
+//          Its other two sidecars (the AI-request row, the body's history
+//          owner) are card-ACTION undo questions → pinned under 1677.
 //   1676 — external Reload may not reach the live editor (verify first).
 //   1677 — RULING (blocked/): should card actions be undoable with Cmd-Z?
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
 
 vi.mock("@/lib/storage", async () =>
   (await import("@/lib/__tests__/_mock-storage")).mockStorageModule(),
@@ -88,6 +93,8 @@ import {
   __resetArchiveHoldingsForTests,
   publishArchiveHoldings,
 } from "@/lib/tiptap/archive-holdings";
+import type { OrphanedFootnote } from "@/lib/types";
+import { useFootnoteOrphanBridges } from "@/components/editor-layout/event-bridges/footnote-sync";
 
 const DOC = "doc-undo-census";
 
@@ -925,6 +932,120 @@ describe("row: pending AI change — Apply / Keep / Dismiss, then Undo [1674]", 
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// ═════════════════════════════════════════════════════════════════════════════
+// ROW — delete a footnote atom, then Undo (task 1675)
+// ═════════════════════════════════════════════════════════════════════════════
+//
+// The footnote BODY lives in the atom, so the history restores it for free. Its
+// sidecar is the ORPHAN RECORD the per-pane bridge keeps (flag-OFF default —
+// `virgil:inline-atom-lifecycle` OFF), driven here through the REAL bridge hook.
+
+function fnDoc(id: string): JSONContent[] {
+  return [
+    P("p1", T("before "), {
+      type: "footnote",
+      attrs: {
+        footnoteId: id,
+        number: 1,
+        content: { type: "doc", content: [{ type: "paragraph", content: [T(`body of ${id}`)] }] },
+      },
+    }, T(" after.")),
+  ];
+}
+function footnoteRange(ed: Editor, id: string): { from: number; to: number } {
+  let r: { from: number; to: number } | null = null;
+  ed.state.doc.descendants((n, pos) => {
+    if (r) return false;
+    if (n.type.name === "footnote" && n.attrs.footnoteId === id) r = { from: pos, to: pos + n.nodeSize };
+    return !r;
+  });
+  if (!r) throw new Error(`no footnote ${id}`);
+  return r;
+}
+function liveFootnoteIds(ed: Editor): string[] {
+  const out: string[] = [];
+  ed.state.doc.descendants((n) => {
+    if (n.type.name === "footnote") out.push(String(n.attrs.footnoteId));
+  });
+  return out;
+}
+function mountOrphanBridge() {
+  let current: OrphanedFootnote[] = [];
+  const setOrphanedFootnotes = (
+    u: OrphanedFootnote[] | ((p: OrphanedFootnote[]) => OrphanedFootnote[]),
+  ) => {
+    current = typeof u === "function" ? u(current) : u;
+  };
+  const hook = renderHook(() =>
+    useFootnoteOrphanBridges({ docId: DOC, store: { setOrphanedFootnotes } }),
+  );
+  return { orphans: () => current.map((o) => o.footnoteId), unmount: hook.unmount };
+}
+
+describe("row: delete a footnote atom, then Undo [1675]", () => {
+  it("forward: the footnote is recoverable as an orphan record", async () => {
+    const bridge = mountOrphanBridge();
+    const ed = mount(fnDoc("f1"));
+    await act(async () => {
+      userDelete(ed, footnoteRange(ed, "f1"));
+      await flush();
+    });
+    expect(liveFootnoteIds(ed)).toEqual([]);
+    expect(bridge.orphans()).toEqual(["f1"]);
+    bridge.unmount();
+  });
+
+  it("Undo: the footnote comes back, body intact, and its orphan record is gone (no duplicate) [1675 — was: kept]", async () => {
+    const bridge = mountOrphanBridge();
+    const ed = mount(fnDoc("f1"));
+    await act(async () => {
+      userDelete(ed, footnoteRange(ed, "f1"));
+      await flush();
+      await undo(ed);
+    });
+    expect(liveFootnoteIds(ed)).toEqual(["f1"]);
+    const node = ed.state.doc.nodeAt(footnoteRange(ed, "f1").from);
+    expect(JSON.stringify(node?.attrs.content)).toContain("body of f1");
+    expect(bridge.orphans()).toEqual([]);
+    bridge.unmount();
+  });
+
+  it("Undo → Redo: orphaned again; → Undo: clean again", async () => {
+    const bridge = mountOrphanBridge();
+    const ed = mount(fnDoc("f1"));
+    await act(async () => {
+      userDelete(ed, footnoteRange(ed, "f1"));
+      await flush();
+      await undo(ed);
+      await redo(ed);
+    });
+    expect(liveFootnoteIds(ed)).toEqual([]);
+    expect(bridge.orphans()).toEqual(["f1"]);
+    await act(async () => {
+      await undo(ed);
+    });
+    expect(liveFootnoteIds(ed)).toEqual(["f1"]);
+    expect(bridge.orphans()).toEqual([]);
+    bridge.unmount();
+  });
+
+  it("a move inside one transaction is not an orphan (the footnote never stopped being live)", async () => {
+    const bridge = mountOrphanBridge();
+    const ed = mount(fnDoc("f1"));
+    await act(async () => {
+      const r = footnoteRange(ed, "f1");
+      const node = ed.state.doc.nodeAt(r.from)!;
+      const tr = ed.state.tr.delete(r.from, r.to);
+      tr.insert(tr.doc.content.size - 1, node);
+      ed.view.dispatch(tr);
+      await flush();
+    });
+    expect(liveFootnoteIds(ed)).toEqual(["f1"]);
+    expect(bridge.orphans()).toEqual([]);
+    bridge.unmount();
+  });
+});
+
 // Cells whose harness is owed (next tick of task 1671). Each names the root
 // cause it is expected to fall under, so a fix task sees its population.
 // ═════════════════════════════════════════════════════════════════════════════
@@ -936,8 +1057,9 @@ describe("owed cells", () => {
   it.todo("create / delete card from the card menu: not in history; Cmd-Z undoes an earlier prose edit — 1677 (ruling)");
   it.todo("edit card body: sub-editor history only; main Cmd-Z unaffected");
   it.todo("Enter-split then Undo: join re-homes the card onto the survivor; Redo does not move it back — 1672");
-  it.todo("footnote atom delete → Undo with inline-atom-lifecycle OFF: orphan record kept beside the live footnote — 1675");
-  it.todo("citation atom delete → Undo: ref re-derived; per-ref fields dropped — 1675");
+  it.todo("citation atom delete → Undo: the ref re-derives from the restored \\cite; whether any per-ref sidecar field is lost on that re-derive is UNVERIFIED (task 1675 found no harness; verify against useCitations before filing)");
+  it.todo("flagged footnote trash-delete → Undo: the AI-request row the door closed stays closed — a card-action inverse, 1677 (ruling)");
+  it.todo("footnote BODY edit lands in MAIN history (setNodeMarkup), so main Cmd-Z reverts it — kept: taking it out would let Redo of the atom's insert resurrect a stale body; 1677 (ruling)");
   it.todo("Restore → Undo / Redo (task 1269 suites cover)");
   it.todo("Undo after an external Reload: the reloaded content may never reach the live editor, so Cmd-Z walks pre-reload history — 1676 (verify first)");
   it.todo("Undo across two panes on one doc: float write-backs are outside main's history — 1672");

@@ -121,8 +121,9 @@ const LEDGER: Record<string, Row> = {
       "window.virgil-footnote-suppress-orphan",
       "window.virgil-footnote-panel-dropped",
       "window.virgil-footnote-consumed-archive",
+      "window.FOOTNOTE_LIVE_EVENT",
     ],
-    why: "each footnote event carries the originating docId",
+    why: "each footnote event carries the originating docId (FOOTNOTE_LIVE_EVENT: the detector's liveness sweep that clears orphan records whose footnote is live again, task 1675)",
   },
   "components/menu/useMenuDismiss.ts": {
     scope: "open-state",

@@ -3,6 +3,7 @@ import type { OrphanedFootnote } from "@/lib/types";
 import { isInlineAtomLifecycleOn } from "@/lib/identity/inline-atom-lifecycle-flag";
 import { orphanRecordFor } from "@/lib/footnote-source-attrs";
 import { useViewLifetime } from "@/hooks/useViewLifetime";
+import { FOOTNOTE_LIVE_EVENT, type FootnoteLiveDetail } from "@/lib/tiptap/footnote";
 
 /**
  * Footnote ↔ orphan + archive bookkeeping bridges.
@@ -97,6 +98,11 @@ export function armFootnoteOrphanSuppress(
  *   to share a short footnoteId don't cross-suppress.
  * - `virgil-footnote-panel-dropped` — the panel reports the orphan was dropped
  *   back into the doc; clear its orphan slot.
+ * - `FOOTNOTE_LIVE_EVENT` — the detector's liveness sweep (task 1675): the
+ *   orphan record is DERIVED from atom liveness, so any record whose footnote
+ *   is live again (Undo of the delete, Redo, a drop) is cleared. Without it an
+ *   Undo left the record beside the restored atom — the FN-A1-03 duplicate in
+ *   the Footnotes panel. The flag-ON reconciler applies the same rule.
  */
 export function useFootnoteOrphanBridges(deps: {
   docId: string | null;
@@ -178,6 +184,23 @@ export function useFootnoteOrphanBridges(deps: {
     };
     window.addEventListener("virgil-footnote-panel-dropped", handler);
     return () => window.removeEventListener("virgil-footnote-panel-dropped", handler);
+  }, [docId, setOrphanedFootnotes]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      if (isInlineAtomLifecycleOn()) return;
+      const detail = (e as CustomEvent<FootnoteLiveDetail>).detail;
+      if (!detail || detail.docId !== docId) return;
+      const live = new Set(detail.liveIds);
+      if (live.size === 0) return;
+      setOrphanedFootnotes((prev) =>
+        prev.some((o) => live.has(o.footnoteId))
+          ? prev.filter((o) => !live.has(o.footnoteId))
+          : prev,
+      );
+    };
+    window.addEventListener(FOOTNOTE_LIVE_EVENT, handler);
+    return () => window.removeEventListener(FOOTNOTE_LIVE_EVENT, handler);
   }, [docId, setOrphanedFootnotes]);
 }
 
