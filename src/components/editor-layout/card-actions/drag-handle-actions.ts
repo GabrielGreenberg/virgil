@@ -43,8 +43,15 @@ import {
   commitRangeDelete,
   expandCascadeRange,
   settleRangeCardObligations,
+  type RangeDeleteFate,
   type RangeSettlement,
 } from "@/text-objects/delete-range";
+import {
+  cardFateRequestForRange,
+  type CardFate,
+  type CardFateHandler,
+  type CardFateRequest,
+} from "@/lib/tiptap/card-fate";
 import type { AppliedSpliceOps } from "@/cards/lifecycle/applied-splice";
 import {
   collectRemovedAnchorUuids,
@@ -171,6 +178,21 @@ export interface DragHandleActionsDeps {
   prefs: ViewPrefs;
   expandLeft: () => void;
   expandRight: () => void;
+  /**
+   * CARD FATE (task 2026-11-10-1558, unit 3) — the pane's ONE answer to "the
+   * text these cards hang on is going; what becomes of them?", the same
+   * handler `CardFateGate` asks on a Backspace. A Delete whose passage strands
+   * cards puts the three-way question (Attach to previous paragraph / Keep
+   * unanchored / Delete cards) INSTEAD of the per-kind boolean confirm, and the
+   * chosen fate settles through the handler's doors. Absent, or a passage that
+   * strands nothing the host can name, keeps the per-kind confirm — the gate's
+   * own fail-open rule (no host = the behaviour before the policy).
+   */
+  cardFate?: {
+    handler: () => CardFateHandler | null;
+    /** The Mode-A anchored block uuids (`anchoredUuidsRef`). */
+    anchored: () => ReadonlySet<string>;
+  };
 }
 
 /**
@@ -197,6 +219,7 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
     prefs,
     expandLeft,
     expandRight,
+    cardFate,
   } = deps;
 
   // Reveal omni for a panel's new card: the ONE hiding state is a folded
@@ -283,7 +306,16 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
       //     sets it: a section copy is wide enough to be disorienting.
       //
       // Cancel returns silently.
-      if (action === "archive" || action === "delete") {
+      //
+      // A Delete that STRANDS cards (task 1558) asks the card-fate question
+      // instead — one dialog, which is also the confirmation. Its answer is
+      // settled at the commit door below, against the range as it then stands.
+      let fate: CardFate | null = null;
+      const fateProbe = action === "delete" ? probeDeleteFate(ed, ref, cardFate) : null;
+      if (fateProbe) {
+        fate = await fateProbe.handler.ask(fateProbe.req);
+        if (!fate) return;
+      } else if (action === "archive" || action === "delete") {
         const descriptor = resolveDestructiveConfirm(ed, ref, action);
         if (descriptor) {
           const tone =
@@ -1129,6 +1161,33 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
           // wholly inside an applied span they reverted — task 897): the
           // revert stands, and there is nothing left to delete.
           if (settlement.to <= settlement.from) break;
+          // The CARD FATE the user chose (task 1558), settled against the
+          // range as it stands NOW (the prompts above were unbounded user
+          // time). Editability is re-asked first, so a settle never runs for a
+          // delete the seam would then refuse. An attach with nowhere to go
+          // refuses the whole gesture, loudly.
+          let fated: RangeDeleteFate | undefined;
+          if (fate) {
+            if (!surfaceEditableNow(ed)) {
+              notifyRefused("Delete", notify);
+              break;
+            }
+            const handler = cardFate?.handler() ?? null;
+            const req =
+              handler && cardFate
+                ? cardFateRequestForRange(ed.state, settlement.from, settlement.to, cardFate.anchored())
+                : null;
+            const settled = handler && req ? handler.settle(fate, req) : null;
+            if (settled === false) {
+              notifyRefused("Delete", notify);
+              break;
+            }
+            fated = {
+              fate,
+              settlement: settled,
+              spare: new Set(req?.loss.anchors.map((a) => a.id) ?? []),
+            };
+          }
           // Phase two, through the commit door (task 735): the range's delete
           // lands and is MEASURED before a single card's lifecycle `delete`
           // fires. A refused transaction destroys nothing. (This ordering also
@@ -1139,6 +1198,8 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
               settlement.from,
               settlement.to,
               cardLifecycle,
+              undefined,
+              fated,
             )
           ) {
             notifyRefused("Delete", notify);
@@ -1207,6 +1268,7 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
       confirm,
       notify,
       ensureOmniActiveForPanel,
+      cardFate,
     ],
   );
 
@@ -1324,6 +1386,28 @@ function confirmSelectionDestructive(
  *  reuse it so all three lifecycle actions surface the SAME message instead
  *  of one failing loud and two returning silently. `label` is the action
  *  name for the console tag. */
+/**
+ * Would a Delete of `ref`'s passage strand cards the host can name? Asked at
+ * CLICK time over the same range the delete leg resolves (`outerRangeFor` +
+ * the cascade extension), so the question the user answers is about the text
+ * the leg will remove. Null → the per-kind boolean confirm answers instead.
+ */
+function probeDeleteFate(
+  ed: Editor,
+  ref: DragHandleRef,
+  cardFate: DragHandleActionsDeps["cardFate"],
+): { handler: CardFateHandler; req: CardFateRequest } | null {
+  const handler = cardFate?.handler() ?? null;
+  if (!handler || !cardFate) return null;
+  const outer = outerRangeFor(ed, ref);
+  if (!outer || outer.to <= outer.from) return null;
+  const extended = expandCascadeRange(ed.state.doc, outer);
+  const req = cardFateRequestForRange(ed.state, extended.from, extended.to, cardFate.anchored());
+  if (!req) return null;
+  if (handler.count && handler.count(req) === 0) return null;
+  return { handler, req };
+}
+
 function notifyStaleRef(
   label: string,
   ref: DragHandleRef,

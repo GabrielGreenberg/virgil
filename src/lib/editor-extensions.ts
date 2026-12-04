@@ -112,6 +112,7 @@ import { paintFoldChevron, buildFoldChevronSvg, FOLD_CHEVRON_CLASS, FOLD_SUBJECT
 import { proxiedSurfaceEditableNow, type SurfaceEditableStorage } from "@/lib/tiptap/surface-editable";
 import { BoundRoot, type BoundRootPredicate } from "@/lib/tiptap/bound-root";
 import { VirgilHorizontalRule } from "@/lib/tiptap/virgil-horizontal-rule";
+import { CardFateGate, type CardFateHandler } from "@/lib/tiptap/card-fate";
 
 // --- Heading callback refs (threaded from the host component) ----------
 // Formerly lexical closures inside VirgilEditor; the heading NodeView reads
@@ -1526,6 +1527,10 @@ export interface EditorExtensionsCtx {
   docIdRef?: RefObject<string | null> | null;
   /** Paragraph UUIDs carrying marginalia — gates MarginaliaAnchorGuard. */
   anchoredUuidsRef?: RefObject<Set<string>>;
+  /** The host's card-fate handler (task 1558) — asks where a deleted passage's
+   *  cards go. A ref, per EDITOR (multi-doc keep-alive). Null/absent → the
+   *  gate stands aside and deletes behave as before. See `card-fate.ts`. */
+  cardFateRef?: RefObject<CardFateHandler | null> | null;
   /** Where `TextObjectOrphanGuard` reports a block ABSORBED by a join (task
    *  514), so the displaced margin context can RE-HOME onto the survivor. A
    *  ref rather than a window event: per-EDITOR by construction under
@@ -1891,6 +1896,12 @@ export function buildEditorExtensions(ctx: EditorExtensionsCtx) {
           MarginaliaAnchorGuard.configure({
             anchoredUuidsRef: ctx.anchoredUuidsRef,
             docIdRef: ctx.docIdRef ?? null,
+          }),
+          // Asks where a deleted passage's cards go BEFORE the delete lands
+          // (task 1558). Inert until the host mounts a handler in the ref.
+          CardFateGate.configure({
+            anchoredUuidsRef: ctx.anchoredUuidsRef,
+            cardFateRef: ctx.cardFateRef ?? null,
           }),
         ]
       : []),

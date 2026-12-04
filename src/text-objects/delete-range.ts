@@ -56,7 +56,9 @@ import { parseLinkCardKey } from "@/links/link-dom-contract";
 import type { AppliedSpliceOps } from "@/cards/lifecycle/applied-splice";
 import { settleAppliedSpliceForCard } from "@/cards/lifecycle/run-event";
 import { cardAtomMetaForNodeName } from "@/lib/tiptap/atom-registry";
-import { LIFECYCLE_DELETE_META } from "@/lib/tiptap/linked-anchor";
+import { CARD_FATE_META, LIFECYCLE_DELETE_META } from "@/lib/tiptap/linked-anchor";
+import type { CardFate, CardFateSettlement } from "@/lib/tiptap/card-fate";
+import { withHistoryCompanion } from "@/lib/tiptap/history-companions";
 import { ARCHIVE_GESTURE_META, DELETE_GESTURE_META } from "@/lib/tiptap/archive-holdings";
 import { mintHistoryHolding } from "@/links/dormant";
 import { commitDocThenCards } from "@/components/drop-mode/commit-seam";
@@ -247,13 +249,30 @@ export function mapRangeThroughSettlement(
  * Returns `false` when the compound was refused as a unit — the surface was not
  * editable at the seam, or the transaction was filtered. Then NOTHING ran: no
  * card delete, no `beforeCards`. The caller owns telling the user.
+ *
+ * `fated` (task 1558): the user already answered the CARD FATE question for
+ * this delete (`CardFateHandler.ask`/`settle` — the same one Backspace puts).
+ * The settlement's metas ride the transaction (a Delete fate's
+ * `DELETE_GESTURE_META` holding becomes THIS delete's holding, so the stranded
+ * cards and the contained ones park in one place), its companion is bound to
+ * the delete's history event, and the `spare` anchors — the span cards the
+ * user chose to keep (unanchor / attach) — are left to the orphan guards
+ * instead of being carried off with the text.
  */
+export interface RangeDeleteFate {
+  fate: CardFate;
+  settlement: CardFateSettlement | null;
+  /** `linkedAnchor` ids whose cards the cleanup walk must leave alone. */
+  spare: ReadonlySet<string>;
+}
+
 export function commitRangeDelete(
   editor: Editor,
   from: number,
   to: number,
   lifecycle: CardLifecycleApi,
   beforeCards?: () => RangeCardDisposition | void,
+  fated?: RangeDeleteFate,
 ): boolean {
   const before = editor.state.doc;
   // Tag the removal as deliberate so `MarginaliaAnchorGuard` does not resurrect
@@ -261,24 +280,38 @@ export function commitRangeDelete(
   const tr = editor.state.tr
     .delete(from, to)
     .setMeta(LIFECYCLE_DELETE_META, true);
+  if (fated) {
+    tr.setMeta(CARD_FATE_META, fated.fate);
+    for (const [k, v] of Object.entries(fated.settlement?.meta ?? {})) tr.setMeta(k, v);
+  }
   // A card half is the ARCHIVE's: name this history event as the archive, so
   // only ITS Redo re-enacts the archive for the anchor guards (task 1302).
   // A DELETE (no card half) parks its contained cards in a history holding of
   // its own instead of deleting them (task 1672) — hidden while held, revived
-  // by an Undo, parked again by the Redo this meta arms.
-  const deleteHolding = beforeCards ? null : mintHistoryHolding("deleted");
+  // by an Undo, parked again by the Redo this meta arms. A Delete FATE already
+  // minted that holding for the cards it stranded; the contained ones join it.
+  const fatedHolding = tr.getMeta(DELETE_GESTURE_META);
+  const deleteHolding = beforeCards
+    ? null
+    : typeof fatedHolding === "string" && fatedHolding
+      ? fatedHolding
+      : mintHistoryHolding("deleted");
   if (beforeCards) tr.setMeta(ARCHIVE_GESTURE_META, true);
   else tr.setMeta(DELETE_GESTURE_META, deleteHolding);
-  return commitDocThenCards(editor, tr, () => {
-    const disposition = beforeCards?.();
-    cleanupLinksInRange(
-      before,
-      from,
-      to,
-      lifecycle,
-      disposition ? (disposition.carryInto ?? null) : deleteHolding,
-    );
-  });
+  const commit = () =>
+    commitDocThenCards(editor, tr, () => {
+      const disposition = beforeCards?.();
+      cleanupLinksInRange(
+        before,
+        from,
+        to,
+        lifecycle,
+        disposition ? (disposition.carryInto ?? null) : deleteHolding,
+        fated && fated.fate !== "delete" ? fated.spare : undefined,
+      );
+    });
+  const companion = fated?.settlement?.companion ?? null;
+  return companion ? withHistoryCompanion(editor, companion, commit) : commit();
 }
 
 /** What the range's card half does with the cards it CONTAINS (task 1194).
@@ -520,6 +553,9 @@ export function cleanupLinksInRange(
   to: number,
   lifecycle: CardLifecycleApi,
   carryInto: string | null = null,
+  /** Anchors whose cards the user chose to KEEP (task 1558's unanchor /
+   *  attach fates) — the orphan guards park their dead links instead. */
+  spare?: ReadonlySet<string>,
 ): void {
   // ARCHIVE-CARRY (task 1194): the travelling cards are gathered per card, so
   // a card with several marks inside the passage goes dormant in ONE write and
@@ -528,6 +564,7 @@ export function cleanupLinksInRange(
   const deletions: RangeCardTarget[] = [];
   for (const hit of walkRangeCards(doc, from, to)) {
     if (!hit.contained) continue;
+    if (spare && hit.anchorId && spare.has(hit.anchorId)) continue;
     if (carryInto && hit.anchorId && cardKindTravels(hit.kind, lifecycle)) {
       const key = `${hit.kind}:${hit.id}`;
       const entry = carried.get(key) ?? { kind: hit.kind, id: hit.id, anchorIds: new Set<string>() };

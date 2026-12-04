@@ -77,6 +77,13 @@ export interface ConfirmDialogProps {
    *  Omit for an ordinary confirm; both halves must be supplied together. */
   secondaryLabel?: string;
   onSecondary?: () => void;
+  /** OPTIONAL fourth choice, rendered between Cancel and the secondary one —
+   *  for a question with THREE real answers plus a way out (task 1558: a
+   *  delete that strands cards — attach them / keep them unanchored / delete
+   *  them, or cancel the delete). Both halves together; only meaningful with a
+   *  secondary choice. */
+  tertiaryLabel?: string;
+  onTertiary?: () => void;
   onConfirm: () => void;
   onCancel: () => void;
   /** When provided, the dialog positions near this element instead of centered.
@@ -135,6 +142,8 @@ export default function ConfirmDialog({
   hideCancel = false,
   secondaryLabel,
   onSecondary,
+  tertiaryLabel,
+  onTertiary,
   onConfirm,
   onCancel,
   anchorRef,
@@ -201,6 +210,9 @@ export default function ConfirmDialog({
             {cancelLabel}
           </SystemDialogButton>
         )}
+        {tertiaryLabel && onTertiary && (
+          <SystemDialogButton onClick={onTertiary}>{tertiaryLabel}</SystemDialogButton>
+        )}
         {secondaryLabel && onSecondary && (
           <SystemDialogButton
             autoFocus={cuedDefault === "secondary"}
@@ -258,14 +270,17 @@ export interface ConfirmOptions {
  *  control that appears to work and doesn't. */
 export interface ChoiceOptions extends Omit<ConfirmOptions, "suppressId"> {
   secondaryLabel: string;
+  /** A third committing answer (task 1558), resolving `"tertiary"`. */
+  tertiaryLabel?: string;
 }
 
 /** Which button the user pressed. `confirm` maps to `true`, everything else to
  *  `false`, which is why the boolean `confirm()` can stay unchanged. */
-export type ConfirmChoice = "confirm" | "secondary" | "cancel";
+export type ConfirmChoice = "confirm" | "secondary" | "tertiary" | "cancel";
 
 interface PendingConfirm extends ConfirmOptions {
   secondaryLabel?: string;
+  tertiaryLabel?: string;
   resolve: (value: ConfirmChoice) => void;
 }
 
@@ -370,6 +385,12 @@ export function useConfirmDialog() {
         onSecondary={
           pending.secondaryLabel
             ? () => answer(head.id, "secondary")
+            : undefined
+        }
+        tertiaryLabel={pending.tertiaryLabel}
+        onTertiary={
+          pending.tertiaryLabel
+            ? () => answer(head.id, "tertiary")
             : undefined
         }
         onConfirm={() => answer(head.id, "confirm")}

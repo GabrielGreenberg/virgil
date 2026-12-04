@@ -255,3 +255,31 @@ THIS block. The second arm is deleted, not scoped.
 four interior paragraphs + one anchored phrase → no empty paragraphs; a
 margin-anchored paragraph in the same range still resurrects, alone). **Owed:** a
 real-PWA eyeball (FSA-masked anchor class).
+
+### The fate half: when the user ANSWERED, the guard stands down
+
+*(Task 2026-11-10-1558.)* The guard's blank stand-in is a GUESS about what the
+user wants for the cards on a removed block. Where a delete would strand cards
+(a Mode-A anchored block removed whole, or a `linkedAnchor` span deleted whole —
+highlights and partial shrinks are not losses), the user is now ASKED instead —
+one blocking three-answer dialog: **Attach to previous paragraph** (default) /
+**Keep unanchored** / **Delete cards**, Cancel aborting the delete. Two doors put
+the same question to the pane's ONE `CardFateHandler`
+([src/cards/card-fate-host.ts](../../../src/cards/card-fate-host.ts)):
+`CardFateGate` ([src/lib/tiptap/card-fate.ts](../../../src/lib/tiptap/card-fate.ts)) refuses a
+user's keyboard/paste delete in `filterTransaction` and re-dispatches it once
+answered; the grab-handle Delete asks before `commitRangeDelete`
+(`cardFateRequestForRange`, the handler's `count` deciding whether the per-kind
+boolean confirm answers instead). An answered delete carries `CARD_FATE_META`,
+and `MarginaliaAnchorGuard` **EXCEPTION 6** stands down on it — no stand-in for a
+question the user settled. Each fate settles through an existing door:
+attach → the displaced-anchor retarget (task 491); unanchor → the orphan guards'
+`departed:` holding (task 1672); delete → a `deleted:` holding shared with the
+range's contained cards (task 1672). The card side's companion rides the delete's
+history event, so one Undo returns text and cards together. No host = no
+question (fail open). Residual: a Redo of a fated delete still meets the guard's
+stand-in (history replays are not exempt) — task 1673.
+
+**CI:** `card-fate.test.ts` (the gate), `card-fate-host.test.ts` (the fates),
+`grab-delete-card-fate.test.tsx` (the grab-handle door). **Owed:** a real-PWA
+eyeball (FSA-masked anchor class).
