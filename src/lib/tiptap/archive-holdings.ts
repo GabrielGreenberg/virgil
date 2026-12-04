@@ -108,10 +108,22 @@ export function holdingsApplyTo(transactions: readonly Transaction[]): boolean {
  *      to the clipboard), and the Undo of the paste that LANDED a held cut
  *      (it takes the landed passage back off the page — its cards return to
  *      dormant in the holding, so a later paste carries them again).
+ *    - `{ restoreOf }` — the Undo of a RESTORE (task 1269, ruling (A)):
+ *      the landed passage goes back into the snippet that landed it.
  *    - `null` — every other removal: nothing is held.
  *
  *  O(batch). */
-export type HoldingsScope = "archive" | "clipboard";
+export type HoldingsScope = "archive" | "clipboard" | RestoreScope;
+
+/** The Undo of a RESTORE (task 1269, Gabriel's ruling (A)): the batch takes
+ *  the landed passage back off the page and INTO the snippet it came from —
+ *  named by the landing's own meta, never looked up. Every id the batch
+ *  removes is that snippet's (the batch IS the restore, inverted), so its
+ *  cards go dormant there — even ids a collision freshened at landing, which
+ *  no content scan of the snippet could find. */
+export interface RestoreScope {
+  restoreOf: string;
+}
 
 export function holdingsScopeOf(transactions: readonly Transaction[]): HoldingsScope | null {
   let scope: HoldingsScope | null = null;
@@ -122,6 +134,25 @@ export function holdingsScopeOf(transactions: readonly Transaction[]): HoldingsS
     if (replayed) scope = replayed;
   }
   return scope;
+}
+
+/** The RESTORES this batch replays (task 1269 ruling (A)), in order: an
+ *  `"undo"` takes the landed passage back into its snippet (which must
+ *  un-retire — it is the only copy again), a `"redo"` lands it again (the
+ *  snippet re-retires). `LinkedAnchorGuard` announces each as
+ *  `virgil-restore-replayed`; `useArchive` answers. O(batch). */
+export interface RestoreReplay {
+  snippetId: string;
+  direction: "undo" | "redo";
+}
+
+export function restoreReplaysOf(transactions: readonly Transaction[]): RestoreReplay[] {
+  let out: RestoreReplay[] | null = null;
+  for (const tr of transactions) {
+    const r = RESTORE_REPLAYS.get(tr);
+    if (r) (out ??= []).push(...r);
+  }
+  return out ?? [];
 }
 
 // ---------------------------------------------------------------------------
@@ -136,28 +167,46 @@ export const ARCHIVE_GESTURE_META = "virgilArchiveGesture";
  *  paste) — arms the tracker so the Undo of that paste re-carries. */
 export const CLIPBOARD_LANDING_META = "virgilClipboardLanding";
 
+/** Set by the transaction that LANDS an archive snippet (Restore — the
+ *  landing door in `restore-excerpt.ts`), valued with the snippet's id — arms
+ *  the tracker so the Undo of that Restore takes the passage back into the
+ *  snippet, and its Redo lands it again (task 1269, ruling (A)). */
+export const ARCHIVE_RESTORE_META = "virgilArchiveRestore";
+
 /** A carry the history can replay, and which way the replay runs:
  *
  *    - an ARCHIVE gesture — its REDO re-removes the passage into the archive;
  *    - a CUT (`uiEvent: "cut"`) — its REDO re-takes it to the clipboard;
  *    - a clipboard LANDING — its UNDO takes the landed passage back off the
- *      page, into the clipboard holding it came from.
+ *      page, into the clipboard holding it came from;
+ *    - an archive RESTORE — its UNDO takes the landed passage back into the
+ *      snippet it came from (`RestoreScope`), and BOTH of its replays are
+ *      announced (`restoreReplaysOf`), because the snippet's retired flag must
+ *      follow the document: un-retired on the Undo, re-retired on the Redo.
  *
  *  The opposite direction of each (Undo of the archive / the cut, Redo of the
- *  landing) brings the ids back, and dormant links revive by liveness — no
- *  scope needed. */
-type CarryKind = "archive" | "cut" | "landing";
+ *  landing / the restore) brings the ids back, and dormant links revive by
+ *  liveness — no scope needed. */
+type CarryKind = "archive" | "cut" | "landing" | "restore";
 
 const CARRY_SCOPE: Record<CarryKind, HoldingsScope> = {
   archive: "archive",
   cut: "clipboard",
   landing: "clipboard",
+  restore: "archive", // unused — a restore's scope names its snippet (`scopeOf`)
 };
 const REPLAYED_BY: Record<CarryKind, "undo" | "redo"> = {
   archive: "redo",
   cut: "redo",
   landing: "undo",
+  restore: "undo",
 };
+
+function scopeOf(slot: { kind: CarryKind; snippetId?: string }): HoldingsScope {
+  return slot.kind === "restore" && slot.snippetId
+    ? { restoreOf: slot.snippetId }
+    : CARRY_SCOPE[slot.kind];
+}
 
 /** Where a carry's history event sits. `done` / `undone` name the stack and
  *  `depth` its eventCount WHILE the event is on top: it is still in that stack
@@ -165,7 +214,7 @@ const REPLAYED_BY: Record<CarryKind, "undo" | "redo"> = {
  *  pops from the top, and a new edit clears the redo stack to 0). `pending` is
  *  the gesture itself, resolved on the next transaction, when the event is the
  *  top of the done stack. */
-type CarryEventSlot = { kind: CarryKind } & (
+type CarryEventSlot = { kind: CarryKind; snippetId?: string } & (
   | { side: "pending" }
   | { side: "done" | "undone"; depth: number }
 );
@@ -175,10 +224,29 @@ type CarryEventSlot = { kind: CarryKind } & (
  *  and lets go with the batch. */
 const CARRY_REPLAYS = new WeakMap<Transaction, HoldingsScope>();
 
+/** The restores a transaction replays, either direction (`restoreReplaysOf`). */
+const RESTORE_REPLAYS = new WeakMap<Transaction, RestoreReplay[]>();
+
+function noteRestoreReplay(tr: Transaction, slot: CarryEventSlot, direction: "undo" | "redo"): void {
+  if (slot.kind !== "restore" || !slot.snippetId) return;
+  const list = RESTORE_REPLAYS.get(tr) ?? [];
+  list.push({ snippetId: slot.snippetId, direction });
+  RESTORE_REPLAYS.set(tr, list);
+}
+
 /** The carry a transaction itself performs, if any. A cut that changed
  *  nothing (an empty selection) is no event. */
+function carryOf(tr: Transaction): { kind: CarryKind; snippetId?: string } | null {
+  const k = carryKindOf(tr);
+  if (!k) return null;
+  if (k !== "restore") return { kind: k };
+  return { kind: k, snippetId: tr.getMeta(ARCHIVE_RESTORE_META) as string };
+}
+
 function carryKindOf(tr: Transaction): CarryKind | null {
   if (tr.getMeta(ARCHIVE_GESTURE_META) === true) return "archive";
+  const restored = tr.getMeta(ARCHIVE_RESTORE_META);
+  if (tr.docChanged && typeof restored === "string" && restored) return "restore";
   if (tr.getMeta(CLIPBOARD_LANDING_META) === true) return "landing";
   if (tr.docChanged && tr.getMeta("uiEvent") === "cut") return "cut";
   return null;
@@ -211,9 +279,9 @@ export function archiveReplayTracker(): Plugin<readonly CarryEventSlot[]> {
     key: new PluginKey("archiveReplayTracker"),
     state: {
       init: () => [],
-      // [cost: O(1)/tx with no carry in history; else O(carry events still in the undo/redo stacks) depth compares — two eventCount reads, no doc walk on any path] (tasks 1302, 1557)
+      // [cost: O(1)/tx with no carry in history; else O(carry events still in the undo/redo stacks) depth compares — two eventCount reads, no doc walk on any path] (tasks 1302, 1557, 1269)
       apply(tr, slots, oldState) {
-        const gesture = carryKindOf(tr);
+        const gesture = carryOf(tr);
         if (slots.length === 0 && !gesture) return slots;
         const done = undoDepth(oldState);
         const undone = redoDepth(oldState);
@@ -222,28 +290,32 @@ export function archiveReplayTracker(): Plugin<readonly CarryEventSlot[]> {
         const next: CarryEventSlot[] = [];
         for (const slot of slots) {
           const s: CarryEventSlot =
-            slot.side === "pending" ? { kind: slot.kind, side: "done", depth: done } : slot;
+            slot.side === "pending"
+              ? { kind: slot.kind, snippetId: slot.snippetId, side: "done", depth: done }
+              : slot;
           if (s !== slot) changed = true;
           if (s.side === "done") {
             if (done < s.depth) { changed = true; continue; } // trimmed away
             if (dir === "undo" && done === s.depth) {
-              if (REPLAYED_BY[s.kind] === "undo") CARRY_REPLAYS.set(tr, CARRY_SCOPE[s.kind]);
-              next.push({ kind: s.kind, side: "undone", depth: undone + 1 });
+              if (REPLAYED_BY[s.kind] === "undo") CARRY_REPLAYS.set(tr, scopeOf(s));
+              noteRestoreReplay(tr, s, "undo");
+              next.push({ kind: s.kind, snippetId: s.snippetId, side: "undone", depth: undone + 1 });
               changed = true;
               continue;
             }
           } else if (s.side === "undone") {
             if (undone < s.depth) { changed = true; continue; } // redo stack cleared
             if (dir === "redo" && undone === s.depth) {
-              if (REPLAYED_BY[s.kind] === "redo") CARRY_REPLAYS.set(tr, CARRY_SCOPE[s.kind]);
-              next.push({ kind: s.kind, side: "done", depth: done + 1 });
+              if (REPLAYED_BY[s.kind] === "redo") CARRY_REPLAYS.set(tr, scopeOf(s));
+              noteRestoreReplay(tr, s, "redo");
+              next.push({ kind: s.kind, snippetId: s.snippetId, side: "done", depth: done + 1 });
               changed = true;
               continue;
             }
           }
           next.push(s);
         }
-        if (gesture) next.push({ kind: gesture, side: "pending" });
+        if (gesture) next.push({ ...gesture, side: "pending" });
         return changed ? next : slots;
       },
     },
@@ -300,6 +372,9 @@ function lookup(
   scope: HoldingsScope,
 ): string | null {
   if (!docId) return null;
+  // The Undo of a Restore names its snippet itself: every departure of that
+  // batch is the snippet's (see `RestoreScope`).
+  if (typeof scope === "object") return scope.restoreOf;
   const byOwner = REGISTRY.get(docId);
   if (!byOwner) return null;
   for (const e of byOwner.values()) {
@@ -345,7 +420,7 @@ export function groupHeldDepartures(
     }
     return g;
   };
-  if (!docId || !REGISTRY.has(docId)) return out;
+  if (!docId || (typeof scope !== "object" && !REGISTRY.has(docId))) return out;
   for (const u of departed.uuids ?? []) {
     const s = snippetHoldingUuid(docId, u, scope);
     if (s) slot(s).uuids.push(u);

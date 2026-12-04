@@ -1,6 +1,8 @@
 import type { Editor, JSONContent } from "@tiptap/react";
 import { canMountInSchema } from "@/lib/tiptap/schema-mount";
 import { anchoredUuidsOf } from "@/lib/tiptap/linked-anchor";
+import { closeHistory } from "@tiptap/pm/history";
+import { ARCHIVE_RESTORE_META } from "@/lib/tiptap/archive-holdings";
 
 /**
  * Put a captured document EXCERPT back into the document at the caret, and
@@ -102,6 +104,7 @@ import { anchoredUuidsOf } from "@/lib/tiptap/linked-anchor";
 export function restoreExcerptAtCaret(
   editor: Editor | null,
   content: JSONContent | null | undefined,
+  snippetId?: string,
 ): boolean {
   if (!editor) return false;
   if (content == null || typeof content !== "object") return false;
@@ -117,16 +120,35 @@ export function restoreExcerptAtCaret(
   // landing is resolved rather than taken as `to`.
   const at = resolveRestoreLanding(editor, editor.state.selection.to);
   if (at === null) return false;
-  return landExcerpt(editor, at, content);
+  return landExcerpt(editor, at, content, snippetId);
 }
 
 /** The insert + leg 2's measure, shared by both doors. The insert puts
  *  the selection at the end of the landed text and `focus()` scrolls to it —
- *  here that navigation is the point (the user sees where the text went). */
-function landExcerpt(editor: Editor, at: number, content: JSONContent): boolean {
+ *  here that navigation is the point (the user sees where the text went).
+ *
+ *  THE LANDING NAMES ITS SNIPPET (task 1269, ruling (A)). With `snippetId`
+ *  the transaction carries `ARCHIVE_RESTORE_META` and opens its own history
+ *  event (`closeHistory`), so the Undo of THIS Restore is recognisable
+ *  (`archiveReplayTracker`): it takes the passage back into the snippet —
+ *  which un-retires, its cards dormant in it — and the Redo lands it again. */
+function landExcerpt(
+  editor: Editor,
+  at: number,
+  content: JSONContent,
+  snippetId?: string,
+): boolean {
   const before = editor.state.doc;
   try {
-    editor.chain().focus().insertContentAt(at, content.content ?? []).run();
+    editor
+      .chain()
+      .focus()
+      .command(({ tr }) => {
+        if (snippetId) closeHistory(tr).setMeta(ARCHIVE_RESTORE_META, snippetId);
+        return true;
+      })
+      .insertContentAt(at, content.content ?? [])
+      .run();
   } catch {
     // Leg 1 asks about content too (task 563), so a content-invalid body — a
     // hand- or agent-edited archive.json, or a schema tightened after the
@@ -177,6 +199,7 @@ export function restoreExcerptAtAnchor(
   editor: Editor | null,
   content: JSONContent | null | undefined,
   address: ExcerptReturnAddress,
+  snippetId?: string,
 ): boolean | null {
   if (!editor) return false;
   const doc = editor.state.doc;
@@ -198,7 +221,7 @@ export function restoreExcerptAtAnchor(
       ? { from: blockPos, to: blockPos + doc.nodeAt(blockPos)!.nodeSize }
       : { from: $pos.before(1), to: $pos.after(1) };
   const at = address.side === "before" ? top.from : top.to;
-  return landExcerpt(editor, at, content);
+  return landExcerpt(editor, at, content, snippetId);
 }
 
 /**
