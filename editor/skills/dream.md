@@ -54,7 +54,7 @@ your judgment on the patterns and on writing tasks worth working:
 - **[`dream.py`](../scripts/dream.py)** — `select` (find + group the memos
   since the last dream, reusing reflect.py's memo reader), `file-task` (mint a
   task into `~/virgil-tasks/` under the three-minter collision protocol), and
-  `digest` (write the morning summary + the marker the next dream reads). Gated
+  `digest` (write the morning summary + the `consumed` seen-set the next dream reads). Gated
   on DEV mode, bar the read-only `paths` / `next-id` (`_UNGATED`).
 - **[`dream_land.py`](../scripts/dream_land.py)** — `task_route` answers WHICH
   QUEUE a finding goes in, over `classify_change`'s **acts** / **proposes** /
@@ -194,13 +194,18 @@ this step is a queue read and nothing else.
 python3 editor/scripts/dream.py select
 ```
 
-This gates on DEV, finds the previous digest's high-water `marker`, selects
-every memo written **after** it (no prior digest → the bootstrap dream reads
-all of them), and emits one JSON blob:
+This gates on DEV, selects every memo **no prior digest consumed** (each
+digest's `consumed:` lists the memos it read — a seen-set, task 1383; no prior
+digest → the bootstrap dream reads all of them), records the window it showed
+you (so `digest` consumes only that), and emits one JSON blob:
 
-- `bootstrap` / `since` / `memoCount` / `marker` — the run's frame (`bootstrap`
-  means ONE thing everywhere: this is the first dream, no prior marker — the
-  digest frontmatter's `bootstrap` says the same).
+- `bootstrap` / `since` / `memoCount` — the run's frame (`bootstrap` means ONE
+  thing everywhere: this is the first dream, no prior digest — the digest
+  frontmatter's `bootstrap` says the same; `since` is the prior digest's
+  `dreamedAt`, a label only). Selection is by identity, so a memo synced in
+  late with an old timestamp is still read, and your own step-8 self-memo is
+  read exactly once, by the next run. `legacyMarker` is non-null only on the
+  migration night (no digest yet carries `consumed`).
 - `flagged` — the `flagged` memos, **read these first**; `fixNow` is the subset
   on the fast-path (step 3).
 - `noted` — grouped by **skill → bucket** (a bucket that recurs across a skill's
@@ -244,7 +249,7 @@ is scoped to the WINDOW since the last dream, so it reads as *"a quiet night"*
 however many years the sink has gone without a real memo. Read
 **`everCapturedNonDream`** (with `lastNonDreamMemoAt` / `nonDreamLifetimeCount`)
 for the lifetime question — the fourth member of the conflation class
-`driftChecked`, `memoSinkPresent` and the empty `marker` each closed, one level
+`driftChecked`, `memoSinkPresent` and the (retired) empty `marker` each closed, one level
 above the sink check.
 
 `false` is the strongest no-signal state there is, and it outranks every finding
@@ -280,8 +285,8 @@ a re-derivation.
 
 A **negative** value is not a blackout but a clock anomaly — a digest dated in
 the future (a skewed host, a hand-edited `dreamedAt`, a `VIRGIL_DREAM_NOW` pin
-behind the corpus). Marker selection ranks by `dreamedAt`, so settle it before
-trusting tonight's own digest to rank above the one it read.
+behind the corpus). `since` and the blackout measure rank digests by
+`dreamedAt`, so settle it before trusting either.
 
 And `null` is never bare here — the same conflation rule, a fifth time.
 **`nightsSinceReason`** separates `bootstrap` (no prior digest exists, so there
@@ -319,20 +324,9 @@ read from — a local build dir or another served URL; the default served bundle
 is the right one to recommend.)
 Residue-only (`extraSinkMemos > 0`, `extraSinkNonDreamMemos: 0`) is a stale
 sink worth deleting, not a finding. **"In the corpus" is not "read tonight"** —
-those are LIFETIME counts and the window is marker-filtered, so quote
+those are LIFETIME counts and the window is only what no digest consumed, so quote
 `extraSinkMemosInWindow` when you say a divergent memo was dreamed over.
-
-**And one flag outranks every count above: `unreachableMemos`.** The marker is a
-TIMESTAMP, and syncing broke the identity between "written after the last dream"
-and "sorts above its marker": a memo written on the cowork machine at 09:00 and
-synced at 23:00 is behind tonight's marker FOREVER — in the corpus, in no
-window, read by no dream, ever. Non-empty means real reflections have been
-written that this loop will never process. Nothing is lost from disk, so READ
-THEM YOURSELF (the digest names the paths) and treat their content as tonight's
-input; then say so, because every other flag reports a healthy night over them.
-This is a detected condition, not a prevented one — preventing it means
-replacing the high-water marker with a seen-SET, which is a design change to the
-whole selection discipline and belongs in the task pipeline, not in a night. Measured 2026-09-01, thirteen days after
+Measured 2026-09-01, thirteen days after
 the 08-23 migration: five of eight bootstrapped paper folders — the
 most-worked-on among them — were still writing to the retired home.
 
@@ -341,7 +335,7 @@ moved from the machine-global `~/.virgil-dev` — which the dev-machine move lef
 behind, zeroing it with no signal — to `<primary checkout>/editor/dev`
 (gitignored), and the MEMO half then moved again, to the Dropbox-synced
 `Virgil-Inbox/dev-loop/memos`, so cowork on any machine reaches it. Digests stay
-LOCAL and are not synced: `<date>.md` rotates in place and is the marker store,
+LOCAL and are not synced: `<date>.md` rotates in place and is the seen-set store,
 and a file two machines can see being rewritten is a conflicted copy waiting to
 be minted. What crosses instead is an immutable timestamped COPY under
 `dev-loop/reports/` — a courtesy channel for reading from the other machine, and
@@ -360,7 +354,7 @@ hand-writing a file.
 **The preflight alarms FILE themselves (task 001, ruled 2026-12-04).** Every
 condition above whose remedy is a HUMAN action — the input famine
 (`everCapturedNonDream: false`), a `local` sink, dark nights
-(`nightsSinceLastDigest > 1`), `unreachableMemos`, and a non-empty `drift` — is
+(`nightsSinceLastDigest > 1`), and a non-empty `drift` — is
 filed by step 7's `digest` itself, through the same `file-task` door, as a
 `ruling` question in `blocked/` carrying a `finding: dream-preflight::<key>`
 signature. The door DEDUPES on that signature: while the task is live it is not
@@ -690,7 +684,7 @@ of the old step 6 that survives whole, because it was never about landing:
 ### 7. Write the digest
 
 Always — even on a no-op night. Hand the script your qualitative entries; it
-re-derives the deterministic facts (memo count, counts, the next marker) so they
+re-derives the deterministic facts (memo count, counts, the `consumed` list) so they
 can't drift:
 
 ```bash
@@ -720,7 +714,8 @@ not beside the synced memo sink — a reader OUTSIDE the dream, such as the catc
 step, finds this root through `dream.py paths digests` rather than by spelling
 it: it has moved twice and the prose copy went stale both times, task 538),
 recording the four buckets, the counts by tier/skill/lens, and the
-`marker` the next dream reads. **Quote each entry's real `task` id and queue** —
+`consumed` list (exactly the memos `select` showed you) the next dream skips.
+**Quote each entry's real `task` id and queue** —
 the digest then reads as what actually happened rather than as what was
 intended, and an entry with no `task` renders as **NOT FILED**, which is exactly
 what a finding that reached no queue is. The digest is a RECORD, not a channel:
@@ -742,8 +737,8 @@ gets no copy; the durable digest has already landed either way.
 ### 8. Reflect on this dream (self-note / recursion)
 
 The dream is a Virgil skill, so it reflects on itself like any other —
-**after** the digest, so the memo lands past this run's marker and the **next**
-dream reads it:
+**after** the digest, so the memo is in no digest's `consumed` list and the
+**next** dream (or a same-day re-run's `select`) reads it — exactly once:
 
 ```bash
 python3 editor/scripts/reflect.py <docPath> dream - \

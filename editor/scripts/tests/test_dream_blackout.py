@@ -46,8 +46,7 @@ DREAM = str(SCRIPTS / "dream.py")
 
 
 def _digest(root: Path, day: str, dreamed_at: str | None = "",
-            marker: str = "2026-01-01T00:00:00.000Z",
-            marker_memo: str = "-") -> Path:
+            consumed: tuple[str, ...] = ()) -> Path:
     """A digest artifact. `dreamed_at=None` writes the field EMPTY (the
     unreadable case); the default derives it from `day`."""
     root.mkdir(parents=True, exist_ok=True)
@@ -56,8 +55,7 @@ def _digest(root: Path, day: str, dreamed_at: str | None = "",
     p.write_text(
         "---\n"
         f"dreamedAt: {at}\n"
-        f"marker: {marker}\n"
-        f"markerMemo: {marker_memo}\n"
+        f"consumed: {json.dumps(list(consumed))}\n"
         "memoCount: 0\n"
         "---\n\n"
         f"# Dream digest — {day}\n"
@@ -124,8 +122,7 @@ class Blackout(unittest.TestCase):
         # The 08-26 digest recorded it, so the window since is genuinely empty.
         _memo(self.memos, "2026-08-26", "23-18-00", "dream")
         _digest(self.digests, "2026-08-26",
-                marker="2026-08-26T23:18:00.000Z",
-                marker_memo="2026-08-26/23-18-00-dream.md")
+                consumed=("2026-08-26/23-18-00-dream.md",))
         out = _select(self.memos, self.digests, "2026-08-31T23:00:00")
 
         # The flags that exist today all say "fine".
@@ -164,7 +161,7 @@ class Blackout(unittest.TestCase):
         _digest(self.digests, "2026-08-26", dreamed_at=None)
         out = _select(self.memos, self.digests, "2026-08-31T23:00:00")
         self.assertFalse(out["bootstrap"],
-                         "the digest's marker still arms the marker half")
+                         "a digest EXISTS, so this is not the first dream")
         self.assertIsNone(out["nightsSinceLastDigest"])
         self.assertEqual(out["nightsSinceReason"], "unreadable")
 

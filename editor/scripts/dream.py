@@ -14,9 +14,10 @@ read-and-account work around it:
   select   gate on DEV → find the memos written since the last dream → parse
            them (reusing reflect.py's _parse_memo — NOT a second parser) → group
            by tier, by skill+bucket, and by the result-lenses → emit one JSON
-           blob the agent reads to decide what to change.
+           blob the agent reads to decide what to change, and record the
+           window it SHOWED (`.selection.json`) so `digest` consumes only that.
   digest   re-run the selection to fix the deterministic facts (memo count,
-           counts, the high-water marker the NEXT dream reads), merge the
+           counts, the `consumed` seen-set the NEXT dream reads), merge the
            agent's qualitative ACTED / PROPOSED / REFUSED / GATES entries, decide
            whether step 8's self-memo is owed (`reflectOwed`), and write the
            morning digest to editor/dev/dream-digests/<date>.md.
@@ -43,14 +44,16 @@ guard).  It does NOT edit a skill, create a branch, or run a merge: since task
 522 the dream LANDS NOTHING.  The worker is the one executor; this script writes
 the task that asks it, and the digest that accounts for the night.
 
-"Since the last dream": the previous digest records a `marker` (the highest
-memo timestamp it processed).  This run selects memos strictly after it, so an
-already-digested memo is never re-processed.  No prior digest → the bootstrap
+"Since the last dream": every digest records `consumed` — the memo paths it
+dreamed over.  This run selects every memo NO digest consumed (a seen-set,
+task 1383), so an already-digested memo is never re-processed and a memo synced
+in late with an old timestamp is still read.  No prior digest → the bootstrap
 dream reads every memo.
 
 Bootstrap / recursion: /editor/dream is itself a Virgil skill, so it reflects
-on its OWN run (a skill=dream memo) AFTER writing the digest — that memo lands
-after this dream's marker, so the NEXT dream reads it.  "The first dreams will
+on its OWN run (a skill=dream memo) AFTER writing the digest — that memo is in
+no digest's `consumed` list, so the NEXT dream (or a same-day re-run) reads it,
+exactly once.  "The first dreams will
 be the worst."
 
 Gating: a no-op (exit 0, nothing written) unless VIRGIL_DEV is truthy
@@ -300,7 +303,7 @@ def _detect_skill_drift_status() -> tuple[list[str], str | None]:
 
 
 # ---------------------------------------------------------------------------
-# Memo ordering + the since-last-dream marker
+# Memo ordering + the since-last-dream seen-set
 # ---------------------------------------------------------------------------
 
 
@@ -319,58 +322,116 @@ def _memo_sort_key(rec: dict) -> tuple[str, str]:
     return (ts, rec["path"])
 
 
-def _last_marker(digests_root: Path) -> tuple[tuple[str, str] | None, Path | None]:
-    """The highest recorded high-water marker, and the LATEST digest's path.
+class Ledger:
+    """What every prior dream CONSUMED — the seen-set (task 1383).
 
-    Returns ((markerTs, markerMemo) | None, path | None); the latest digest is
-    the one with the greatest (dreamedAt, filename).
+    `consumed` is the union of every digest's `consumed:` list: the relative
+    memo paths that digest dreamed over. A memo is in tonight's window iff no
+    digest consumed it. Identity, not time: that is what retires the two
+    defects a timestamp high-water `marker` produced by standing in for "has a
+    dream read this?" —
 
-    THE TWO HALVES ARE ANSWERED INDEPENDENTLY, and that is the whole point.  A
-    digest that recorded no marker -- which `_advance_marker` writes on any night
-    whose window is empty and whose inherited marker is itself empty, i.e. the
-    bootstrap zero-memo night -- is still a REAL, DATED artifact.  Reading its
-    existence off its marker field conflates "no dream has recorded a high-water
-    mark" with "no dream has ever run", and the second is the load-bearing one:
-    `path` is what `_digest_dreamed_at` turns into `_advance_marker`'s
-    `prior_digest_at`, and that argument is what ARMS the trailing-self-memo hold.
+      * the nightly DOUBLE-READ of the dream's own step-8 self-memo (the marker
+        had to be held back behind it, so the next night read it and held the
+        marker behind it again, and the night after read it once more), and
+      * the UNREACHABLE memo: one written on the cowork machine before the
+        marker but synced in after it sorted below the marker forever, read by
+        no dream. Under a seen-set it is simply unconsumed, so the next dream
+        reads it — the old detector has nothing left to detect.
 
-    So an empty marker used to disarm the hold guard, silently.  Measured
-    2026-08-23 against this tree: with the digest's marker blank the marker
-    advances ONTO the unread `skill: dream` self-reflection and `markerHeld` is
-    empty; with the same tree and the same digest carrying any marker, the memo
-    is held back correctly.  That inverts `_advance_marker`'s stated failure
-    direction -- it is written to fail toward a redundant RE-READ, and an empty
-    marker made it fail toward LOSING a reflection outright, which is exactly the
-    2026-08-17 loss its guard was added (and hand-corrected) to retire.
+    And the same-day re-run case the old hold existed for stays fixed by
+    construction: step 8's memo is written AFTER the digest, so it is in no
+    digest's `consumed` list and a re-run selects it.
 
-    This is the third instance of one conflation class in the dream's own
-    scripts, after `drift`/`driftChecked` and the absent memo sink: an empty
-    value standing for both "nothing" and "could not say".  The rule the other
-    two settled on is the rule here -- publish the condition separately; never
-    re-derive it from the empty value."""
+    `legacy` is the MIGRATION-NIGHT fallback (ruled 2026-12-04): digests written
+    before the seen-set carry no `consumed` field, only a `marker`. While NO
+    digest yet carries `consumed`, the newest such marker still counts as a
+    high-water mark, so the first seen-set night does not re-read the whole
+    corpus. That night's digest then records the memos the marker covered as
+    `seeded:` (credited to the pre-seen-set dreams, kept apart from what it read
+    itself), and from the next night on `legacy` is `None` — nothing time-based
+    is left in selection, and the old digests' `marker` fields are inert. A memo
+    the marker covers by TIMESTAMP but that ARRIVED (file mtime) after that
+    legacy digest ran was never read by it — the late-synced case — so it is
+    not covered: it lands in the migration night's window instead of being
+    credited away (`_legacy_covered`).
+
+    `latest` is the newest digest by (dreamedAt, filename) — its EXISTENCE is
+    what `bootstrap` and the blackout measure key off, never a field's value
+    (the empty-`marker` conflation of 2026-08-23 is gone with the marker)."""
+
+    __slots__ = ("consumed", "legacy", "legacy_at", "latest")
+
+    def __init__(self, consumed: set[str], legacy: tuple[str, str] | None,
+                 latest: Path | None, legacy_at: str = "") -> None:
+        self.consumed = consumed
+        self.legacy = legacy
+        self.legacy_at = legacy_at      # that legacy digest's `dreamedAt`
+        self.latest = latest
+
+    @property
+    def bootstrap(self) -> bool:
+        """No prior digest at all — the first dream."""
+        return self.latest is None
+
+
+def _read_digest_fm(p: Path) -> dict:
+    """A digest's FULL frontmatter. Not truncated: `consumed:` grows with the
+    window, and a bootstrap night's list can run to thousands of characters."""
+    fm, _ = _parse_memo(p.read_text(encoding="utf-8"))
+    return fm
+
+
+def _parse_consumed(raw: str) -> list[str] | None:
+    """A digest's `consumed:` value (a one-line JSON array of memo paths), or
+    None when absent/unparseable — which routes that digest to the legacy
+    marker rather than reading it as "consumed nothing"."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+        return None
+    return v
+
+
+def _read_ledger(digests_root: Path) -> Ledger:
+    """Fold every digest (rotated `-runN` copies included) into one Ledger."""
     if not digests_root.is_dir():
-        return None, None
-    best_rank: tuple[str, str] | None = None
-    best_marker: tuple[str, str] | None = None
-    best_digest_rank: tuple[str, str] | None = None
-    best_path: Path | None = None
+        return Ledger(set(), None, None)
+    consumed: set[str] = set()
+    any_seen_set = False
+    legacy_rank: tuple[str, str] | None = None
+    legacy: tuple[str, str] | None = None
+    legacy_at = ""
+    latest_rank: tuple[str, str] | None = None
+    latest: Path | None = None
     for p in sorted(digests_root.rglob("*.md")):
         try:
-            fm, _ = _parse_memo(p.read_text(encoding="utf-8")[:2000])
+            fm = _read_digest_fm(p)
         except OSError:
             continue
         rank = ((fm.get("dreamedAt") or "").strip(), p.name)
-        # The digest EXISTS regardless of what it recorded -- rank it first.
-        if best_digest_rank is None or rank > best_digest_rank:
-            best_digest_rank = rank
-            best_path = p
-        marker = (fm.get("marker") or "").strip()
-        if not marker:
+        if latest_rank is None or rank > latest_rank:
+            latest_rank = rank
+            latest = p
+        paths = _parse_consumed(fm.get("consumed", ""))
+        if paths is not None:
+            any_seen_set = True
+            consumed.update(paths)
+            consumed.update(_parse_consumed(fm.get("seeded", "")) or [])
             continue
-        if best_rank is None or rank > best_rank:
-            best_rank = rank
-            best_marker = (marker, (fm.get("markerMemo") or "").strip())
-    return best_marker, best_path
+        marker = (fm.get("marker") or "").strip()      # pre-seen-set digest
+        if marker and (legacy_rank is None or rank > legacy_rank):
+            legacy_rank = rank
+            legacy = (marker, (fm.get("markerMemo") or "").strip())
+            legacy_at = rank[0]
+    if any_seen_set:
+        return Ledger(consumed, None, latest)
+    return Ledger(consumed, legacy, latest, legacy_at)
 
 
 def _digest_dreamed_at(digest_path: Path | None) -> str:
@@ -429,51 +490,6 @@ def _nights_since_last_digest(
     except ValueError:                      # pragma: no cover - pinned clock
         return None, "unreadable"
     return (today - then.astimezone(timezone.utc).date()).days, None
-
-
-def _advance_marker(recs: list[dict], inherited: tuple[str, str] | None,
-                    prior_digest_at: str) -> tuple[tuple[str, str], list[str]]:
-    """The high-water marker this digest may claim, plus any memo it HELD BACK.
-
-    The marker means "the newest memo this dream CONSUMED", so it may only land
-    on a memo some digest has actually dreamed over.  Exactly one memo can never
-    satisfy that: the dream's OWN step-8 self-reflection.  Step 7 -> 8 is ordered
-    digest-then-reflect precisely so that memo lands PAST the marker and the
-    NEXT dream reads it -- but step 4 also sanctions a same-day digest RE-RUN,
-    and a re-run after step 8 re-selects, finds that self-memo, and advances the
-    marker onto a reflection no dream has ever read.  The next dream then selects
-    nothing and the whole reflection is lost.  (Measured 2026-08-17 and corrected
-    BY HAND in that digest's frontmatter; this guard retires the hand-correction.)
-
-    `_rotate_prior_digest`'s docstring claims the marker survives a re-run
-    "(an empty re-select preserves it)" -- true only while the re-select IS
-    empty, which step 8 guarantees it is not.  That is the invariant restored
-    here, at the one place the marker is computed.
-
-    So: walk newest -> oldest and refuse to settle on a TRAILING `skill: dream`
-    memo written after the last digest ran.  A dream self-memo that PREDATES the
-    last digest was dreamed over by it and is eligible; a non-dream memo is
-    always eligible, and because the marker is a high-water mark, landing on one
-    already covers every self-memo before it -- so the hold is narrow in effect
-    while being general in statement.
-
-    The failure direction is deliberate.  Holding a marker back costs the next
-    dream a redundant RE-READ (bounded -- at most the newest self-memo, and it
-    self-heals on the following run); advancing it too far LOSES a reflection
-    outright, silently and unrecoverably.  Fail toward re-reading."""
-    fallback = inherited or ("", "")
-    if not recs:
-        return fallback, []
-    held: list[str] = []
-    for rec in reversed(recs):
-        if (prior_digest_at and rec.get("skill") == "dream"
-                and _memo_sort_key(rec)[0] > prior_digest_at):
-            held.append(rec["path"])
-            continue
-        return _memo_sort_key(rec), list(reversed(held))
-    # Every memo in the window is an unread self-memo -- keep the inherited
-    # marker so the next dream still sees them.
-    return fallback, list(reversed(held))
 
 
 # ---------------------------------------------------------------------------
@@ -665,52 +681,6 @@ def _corpus_lifetime(corpus: list[dict]) -> tuple[bool, str | None, int]:
     return True, non_dream[-1].get("reflectedAt") or None, len(non_dream)
 
 
-def _unreachable_memos(corpus: list[dict], marker: tuple[str, str] | None,
-                       prior_digest_at: str | None) -> list[str]:
-    """Memos that ARRIVED after the window that would have selected them closed
-    — read by no dream, ever, and by construction never selectable again.
-
-    The marker is a TIMESTAMP high-water mark, and `_filter_since` keeps only
-    what sorts ABOVE it. That was sound while the writer and the reader shared
-    a disk: a memo existed the moment it was written, so "written after the
-    last dream" and "sorts above the last dream's marker" were the same fact.
-    Task 521 breaks that identity. A memo written on the cowork machine at 09:00
-    may not SYNC until 23:00 — after tonight's dream has already advanced the
-    marker past 09:00 on a memo it could see — and from then on it sorts below
-    the marker forever. It is not lost from disk; it is simply never read, which
-    is the more dangerous shape, because every flag reports a healthy night over
-    it.
-
-    Detected rather than prevented, and that is a scoping decision rather than a
-    shortcut: preventing it means replacing the high-water marker with a
-    seen-SET, which renegotiates the discipline every other part of this loop is
-    built on (the hold-guard, the digest's `marker`, `_filter_since`) and is a
-    design question, not a wiring one. What can be done honestly here is refuse
-    to call it a quiet night. The test is `writtenAt` (the file's own mtime, the
-    only ARRIVAL evidence there is) newer than the last digest, against a sort
-    key at or below the marker — so a memo an earlier dream legitimately read is
-    never counted, and neither is one that predates the loop.
-
-    Fails CLOSED: with no marker (bootstrap) nothing is unreachable, and with no
-    prior digest to date the arrival against, nothing is claimed."""
-    if marker is None or not prior_digest_at:
-        return []
-    out = []
-    for r in corpus:
-        if _memo_sort_key(r) > marker:
-            continue                     # tonight's window — read
-        written = r.get("writtenAt")
-        if written is None:
-            continue                     # no arrival evidence — claim nothing
-        try:
-            arrived = datetime.fromtimestamp(written, tz=timezone.utc).isoformat()
-        except (OverflowError, OSError, ValueError):
-            continue
-        if arrived > prior_digest_at:
-            out.append(r["path"])
-    return out
-
-
 def _extra_sink_split(corpus: list[dict],
                       recs: list[dict] | None = None) -> tuple[int, int, list[str], int]:
     """How much of the corpus only a SUPERSEDED sink holds — the SEAM question.
@@ -731,9 +701,9 @@ def _extra_sink_split(corpus: list[dict],
 
     The FOURTH is what keeps the banner honest. The first three are LIFETIME
     counts over the whole corpus, and what tonight actually dreams over is the
-    marker-filtered window — so a superseded-sink memo older than the inherited
-    marker is counted here and read by nobody. Saying "they were read" of that
-    memo is the guard-overstating-its-reach failure this file legislates
+    unconsumed window — so a superseded-sink memo an earlier dream consumed is
+    counted here but not re-read tonight. Saying "they were read tonight" of
+    that memo is the guard-overstating-its-reach failure this file legislates
     against, so the count the banner quotes is this one."""
     extra = [r for r in corpus if r.get("sink")]
     labels = sorted({r["sink"] for r in extra})
@@ -742,22 +712,92 @@ def _extra_sink_split(corpus: list[dict],
     return len(extra), non_dream, labels, in_window
 
 
-def _select(memos_root: Path, marker: tuple[str, str] | None,
-            extra: list[tuple[str, Path]] | None = None) -> list[dict]:
-    """Every memo strictly after `marker`, sorted oldest→newest.
+# What the night was SHOWN. `select` writes it; `digest` consumes only memos in
+# it. Lives beside the digests (local, never synced) and is not a digest
+# (`_read_ledger` walks `*.md` only).
+SELECTION_FILE = ".selection.json"
 
-    An empty result is ambiguous by construction — see `_memo_sink_present`,
-    which callers publish alongside it so the two cases can be told apart.
 
-    `extra` is threaded rather than resolved here so `select` and `digest` read
-    the SAME corpus: `digest` re-selects to re-derive the marker and the counts
-    authoritatively, and a union the two disagreed about would advance the
-    marker past a memo the run never reported."""
-    return _filter_since(_read_corpus(memos_root, extra), marker)
+def _write_selection(digests_root: Path, recs: list[dict]) -> None:
+    """Record the window `select` just showed the night (task 1383).
+
+    "Consumed" must mean "a dream was SHOWN it", not "it was on disk when the
+    digest ran". The two differ in exactly the incident the old marker hold was
+    built for (2026-08-17): a sanctioned same-day digest RE-RUN invoked after
+    step 8 without a fresh `select` re-derives a window that holds this run's
+    own self-memo, which no agent has read. Intersecting with what `select`
+    showed keeps that memo unconsumed — by identity, not by a skill/time
+    heuristic — and also covers any memo that lands between `select` and
+    `digest`. Best-effort: a write failure leaves the digest on its fallback."""
+    try:
+        digests_root.mkdir(parents=True, exist_ok=True)
+        atomic_write([(digests_root / SELECTION_FILE, json.dumps(
+            {"selectedAt": _now_iso_date()[0],
+             "paths": [r["path"] for r in recs]}, indent=2) + "\n")])
+    except OSError:
+        pass
+
+
+def _read_selection(digests_root: Path) -> set[str] | None:
+    """The paths the last `select` showed, or None when no select has ever
+    recorded one (then `digest` consumes its whole window, the pre-record
+    behaviour). A STALE record only shrinks what is consumed, so it fails
+    toward a re-read, never toward a loss."""
+    try:
+        data = json.loads((digests_root / SELECTION_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    paths = data.get("paths") if isinstance(data, dict) else None
+    if not isinstance(paths, list):
+        return None
+    return {p for p in paths if isinstance(p, str)}
+
+
+def _legacy_covered(rec: dict, ledger: Ledger) -> bool:
+    """Migration night only: did the pre-seen-set dreams READ this memo?
+
+    Yes iff it sorts at or below the legacy marker AND it had arrived on disk
+    by the time that digest ran. A memo below the marker by timestamp that
+    arrived later (synced in from the cowork machine) was read by no dream, so
+    it is NOT covered — the late-synced class is read, not credited away. No
+    arrival evidence (no mtime) or no `dreamedAt` falls back to the timestamp."""
+    if ledger.legacy is None or _memo_sort_key(rec) > ledger.legacy:
+        return False
+    written = rec.get("writtenAt")
+    if written is None or not ledger.legacy_at:
+        return True
+    try:
+        arrived = datetime.fromtimestamp(written, tz=timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError):
+        return True
+    return arrived <= ledger.legacy_at
+
+
+def _window(corpus: list[dict], ledger: Ledger) -> list[dict]:
+    """Tonight's window: every memo in the corpus that NO digest consumed,
+    oldest→newest. `corpus − ∪(consumed)`, with the migration-night legacy
+    marker (see `Ledger`) as the only time-based term, and only while no digest
+    carries a seen-set.
+
+    `select` and `digest` both compute it from ONE corpus read each, so the
+    digest's `consumed` list is exactly the window it re-derived — never a memo
+    the run did not account for."""
+    return [r for r in corpus
+            if r["path"] not in ledger.consumed
+            and not _legacy_covered(r, ledger)]
+
+
+def _seeded(corpus: list[dict], ledger: Ledger) -> list[str]:
+    """On the migration night only: the memos the pre-seen-set dreams read,
+    which tonight's digest credits to them (`seeded:`) so every later night
+    selects by identity alone. Empty on every other night."""
+    return [r["path"] for r in corpus
+            if r["path"] not in ledger.consumed and _legacy_covered(r, ledger)]
 
 
 def _filter_since(corpus: list[dict], marker: tuple[str, str] | None) -> list[dict]:
-    """The window half of `_select`, over an already-read corpus."""
+    """Memos sorting strictly above a timestamp `marker` (the pre-seen-set
+    rule). Kept as a pure helper over a corpus; selection itself is `_window`."""
     if marker is None:
         return list(corpus)
     return [r for r in corpus if _memo_sort_key(r) > marker]
@@ -810,19 +850,18 @@ def _summarize(recs: list[dict]) -> dict:
 def cmd_select(_argv: list[str]) -> int:
     memos_root = _memos_root()
     digests_root = _digests_root()
-    marker, last_digest = _last_marker(digests_root)
+    ledger = _read_ledger(digests_root)
+    last_digest = ledger.latest
     nights_since, nights_reason = _nights_since_last_digest(last_digest)
     extra_sinks = extra_memos_roots()
     corpus = _read_corpus(memos_root, extra_sinks)
-    recs = _filter_since(corpus, marker)
+    recs = _window(corpus, ledger)
     ever_non_dream, last_non_dream_at, non_dream_lifetime = _corpus_lifetime(corpus)
     extra_only, extra_only_non_dream, extra_seen, extra_in_window = \
         _extra_sink_split(corpus, recs)
-    unreachable = _unreachable_memos(corpus, marker, _digest_dreamed_at(last_digest))
     summ = _summarize(recs)
+    _write_selection(digests_root, recs)
 
-    new_marker, marker_held = _advance_marker(
-        recs, marker, _digest_dreamed_at(last_digest))
     # No-real-signal window: NOTHING since the last dream came from a real skill
     # run — the window holds only the dream's OWN self-reflections (step 8), or
     # nothing at all.  Writing another self-reflection here perpetuates an
@@ -918,19 +957,18 @@ def cmd_select(_argv: list[str]) -> int:
         "extraSinkNonDreamMemos": extra_only_non_dream,
         "extraSinksHoldingMemos": extra_seen,
         # ...and the three above are LIFETIME counts, while what tonight dreams
-        # over is the marker-filtered window. Quote THIS one when you say a
+        # over is the unconsumed window. Quote THIS one when you say a
         # divergent memo was read.
         "extraSinkMemosInWindow": extra_in_window,
-        # A memo that ARRIVED after the window that would have selected it
-        # closed — read by no dream, ever, and never selectable again. The
-        # marker is a timestamp, and syncing broke the identity between
-        # "written after the last dream" and "sorts above its marker": a memo
-        # written on the cowork machine at 09:00 and synced at 23:00 is behind
-        # tonight's marker forever. Non-empty is a REAL loss and outranks every
-        # count above; see `_unreachable_memos`.
-        "unreachableMemos": unreachable,
-        "since": (marker[0] if marker else None),
-        "sinceMemo": (marker[1] if marker else None),
+        # The prior digest's `dreamedAt` — a label for the human, NOT the rule.
+        # Selection is by IDENTITY: the window is every memo no digest's
+        # `consumed:` list names (task 1383; see `Ledger`). A memo synced in
+        # late with an old timestamp is therefore read the next night rather
+        # than lost behind a timestamp marker.
+        "since": (_digest_dreamed_at(last_digest) or None),
+        # True only on the migration night: no digest carries a seen-set yet,
+        # so the newest pre-seen-set `marker` still bounds the window.
+        "legacyMarker": (ledger.legacy[0] if ledger.legacy else None),
         "lastDigest": (str(last_digest.relative_to(_digests_root()))
                        if last_digest and _is_under(last_digest, _digests_root())
                        else (str(last_digest) if last_digest else None)),
@@ -943,15 +981,8 @@ def cmd_select(_argv: list[str]) -> int:
         # See `_nights_since_last_digest`.
         "nightsSinceLastDigest": nights_since,
         "nightsSinceReason": nights_reason,
-        "bootstrap": marker is None,           # no prior dream → first dream
+        "bootstrap": ledger.bootstrap,         # no prior digest → first dream
         "memoCount": len(recs),
-        "marker": new_marker[0],
-        "markerMemo": new_marker[1],
-        # Memos the marker was HELD BACK from (unread step-8 self-memos). READ
-        # this rather than re-deriving the condition by eye -- the rule
-        # selfReferentialOnly already follows.  Non-empty means the next dream
-        # will deliberately RE-READ them; it never means something was lost.
-        "markerHeld": marker_held,
         **summ,
         # the full selected set (brief) for the agent's pattern detection
         "memos": recs,
@@ -1021,15 +1052,14 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
     by_tier = counts["byTier"]
 
     out: list[str] = ["---"]
-    for k in ("dreamedAt", "since", "marker", "markerMemo", "markerHeld",
-              "memoCount", "memoSinkPresent", "memoSinkKind",
+    for k in ("dreamedAt", "since", "memoCount", "memoSinkPresent", "memoSinkKind",
               "taskQueuePresent", "everCapturedNonDream",
               "extraSinkMemos", "extraSinkNonDreamMemos",
-              "extraSinkMemosInWindow", "unreachableMemos",
+              "extraSinkMemosInWindow",
               "nightsSinceLastDigest", "nightsSinceReason",
               "acted", "proposed", "refused", "gates", "alarms",
               "reflectOwed",
-              "bootstrap", "selfNote", "dreamSha"):
+              "bootstrap", "selfNote", "dreamSha", "consumed", "seeded"):
         v = fm[k]
         if isinstance(v, bool):
             v = "true" if v else "false"
@@ -1097,8 +1127,8 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
             f"mailbox is.** They are in the CORPUS (the reading is a union), so "
             f"they count toward `everCapturedNonDream` and nothing is invisible "
             f"— but only **{fm.get('extraSinkMemosInWindow', 0)}** of them fell "
-            f"inside tonight's window; the rest predate the inherited marker and "
-            f"were dreamed over by an earlier run or not at all. What it means "
+            f"inside tonight's window; the rest were consumed by an earlier "
+            f"dream. What it means "
             f"is that some paper folder is "
             f"still running an older skill bundle and resolving "
             f"`{fm.get('_extraSinks', '?')}`. Bundles re-sync on doc-open, so "
@@ -1133,20 +1163,6 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
             "hand-write a task file to make up for it: once the queue is "
             "mounted (or `VIRGIL_TASKS_DIR` is set), re-run `dream.py "
             "file-task` for each finding below. Nothing below is queued."
-        )
-        out.append("")
-    unreachable = fm.get("unreachableMemos", 0)
-    if isinstance(unreachable, int) and unreachable > 0:
-        out.append(
-            f"> **⚠️ {unreachable} memo(s) ARRIVED after the window that would "
-            f"have selected them closed — they have been read by no dream and "
-            f"never will be.** The marker is a timestamp, and with the mailbox "
-            f"synced across machines a memo can be WRITTEN before the marker and "
-            f"ARRIVE after it: written on the cowork machine at 09:00, synced at "
-            f"23:00, behind tonight's marker forever. Nothing is lost from disk "
-            f"— read them yourself: `{fm.get('_unreachablePaths', '?')}` under "
-            f"`{fm.get('_memosRoot', '?')}`. This outranks every count above, "
-            f"because every other flag reports a healthy night over it."
         )
         out.append("")
     if fm.get("memoSinkKind") == SINK_LOCAL:
@@ -1314,8 +1330,8 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
                "AFTER this digest, so the next dream reads it (skill=dream memo).")
     out.append("")
 
-    out.append(f"_Next dream reads memos after marker `{fm['marker']}` "
-               f"({fm['markerMemo'] or '—'})._")
+    out.append(f"_Next dream reads every memo no digest has consumed — this one "
+               f"consumed {fm['memoCount']} (frontmatter `consumed`)._")
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -1326,35 +1342,23 @@ def _rotate_prior_digest(target: Path, new_iso: str) -> Path | None:
     Same-day re-runs are a SUPPORTED mode, not a mistake: this skill documents
     `/loop /editor/dream` on an interval, and a scheduled job can fire twice
     across a retry. But the digest filename is date-keyed, so run N used to
-    overwrite runs 1..N-1 — and `cmd_digest` re-derives its marker from the
-    latest digest, which after a successful run is TODAY's own. So the second
-    run of a day selects 0 memos and rewrites the day's record as an EMPTY one.
+    overwrite runs 1..N-1 — and the overwritten runs' `consumed` lists with
+    them, so the next dream would RE-READ everything those runs dreamed over.
 
     That is worse than losing a summary. Since task 522 the night's WORK lives
     in the task queue and survives an erased digest — which is precisely why
     that change made this rotation cheaper rather than obsolete: what an
     overwritten digest destroys is the night's REASONING (the memo refs, the
     verdicts, the banners), the part a human reads in the morning and the part
-    no task file carries. (The rule dates from 2026-08-18, when an unlanded
-    entry's exported patch path was the only pointer to the work itself and an
-    erased record orphaned it outright. The stake has shrunk; the rotation
-    stays.)
-
-    This docstring used to add "the marker itself survives (an empty re-select
-    preserves it), so the window does not reopen" — and that was FALSE, in the
-    one ordering the skill itself mandates. The re-select is empty only while
-    nothing was written between the two digest calls, and step 8 (reflect after
-    the digest) guarantees one memo WAS: this run's own self-reflection. A
-    re-run therefore consumed it and advanced the marker onto a memo no dream
-    had read. `_advance_marker` is the guard that makes the claim true; see its
-    docstring for the measured incident.
+    no task file carries — and, since task 1383, its share of the seen-set.
 
     Rotation rather than merge, deliberately: `<date>.md` keeps meaning "the
     latest run of that day" (so nothing that looks for it has to change), the
     older run is preserved verbatim under `<date>-runN.md`, and no merge
-    semantics have to be invented for three free-form qualitative lists. A
-    rotated file keeps its own earlier `dreamedAt`, so `_last_marker` still
-    ranks tonight's digest above it and marker selection is unaffected."""
+    semantics have to be invented for three free-form qualitative lists. The
+    rotated file stays under the digest root, so `_read_ledger` still folds its
+    `consumed` list in, and a re-run reads exactly what no run has read yet —
+    including the first run's step-8 self-memo."""
     if not target.is_file():
         return None
     try:
@@ -1430,34 +1434,34 @@ def cmd_digest(argv: list[str]) -> int:
 
     memos_root = _memos_root()
     digests_root = _digests_root()
-    marker, last_digest = _last_marker(digests_root)
+    ledger = _read_ledger(digests_root)
+    last_digest = ledger.latest
     nights_since, nights_reason = _nights_since_last_digest(last_digest)
     extra_sinks = extra_memos_roots()
-    recs = _select(memos_root, marker, extra_sinks)   # re-select → authoritative
-    summ = _summarize(recs)
     corpus = _read_corpus(memos_root, extra_sinks)
+    recs = _window(corpus, ledger)          # re-select → authoritative
+    shown = _read_selection(digests_root)
+    if shown is not None:
+        # Consume only what the night was SHOWN (see `_write_selection`); the
+        # rest stays unconsumed and the next dream reads it.
+        recs = [r for r in recs if r["path"] in shown]
+    summ = _summarize(recs)
     extra_only, extra_only_non_dream, _extra_labels, extra_in_window = \
         _extra_sink_split(corpus, recs)
-    unreachable = _unreachable_memos(corpus, marker, _digest_dreamed_at(last_digest))
 
     iso, date_str = _now_iso_date()
-    new_marker, marker_held = _advance_marker(
-        recs, marker, _digest_dreamed_at(last_digest))
     fm = {
         "dreamedAt": iso,
-        "since": (marker[0] if marker else "(bootstrap)"),
-        "marker": new_marker[0],
-        "markerMemo": new_marker[1],
-        "markerHeld": " ".join(marker_held),
+        "since": (_digest_dreamed_at(last_digest) or "(bootstrap)"),
         "memoCount": len(recs),
         "acted": len(report.get("acted") or []),
         "proposed": len(report.get("proposed") or []),
         "refused": len(report.get("refused") or []),
         "gates": len(report.get("gates") or []),
         # ONE meaning of `bootstrap` across select and digest: the first dream
-        # (no prior marker). The agent's free-text line is `selfNote` (task 1608
+        # (no prior digest). The agent's free-text line is `selfNote` (task 1608
         # — it used to be stamped here as `bootstrap`, true on nearly every night).
-        "bootstrap": marker is None,
+        "bootstrap": ledger.bootstrap,
         "selfNote": bool(_self_note(report)),
         "dreamSha": _dream_sha(),
         "memoSinkPresent": _memo_sink_present(memos_root),
@@ -1473,9 +1477,7 @@ def cmd_digest(argv: list[str]) -> int:
         "extraSinkMemos": extra_only,
         "extraSinkNonDreamMemos": extra_only_non_dream,
         "extraSinkMemosInWindow": extra_in_window,
-        "unreachableMemos": len(unreachable),
         "_extraSinks": " ".join(str(r) for _, r in extra_sinks),
-        "_unreachablePaths": " ".join(unreachable[:8]),
         # The blackout measure, recorded in the DURABLE artifact and not only in
         # `select` — the two other no-signal conditions each render a banner from
         # frontmatter precisely so a run cannot forget to mention them, and a
@@ -1484,6 +1486,15 @@ def cmd_digest(argv: list[str]) -> int:
         "nightsSinceReason": (nights_reason or ""),
         "_memosRoot": str(memos_root),
         "_date": date_str,
+        # THE SEEN-SET (task 1383): exactly the memos this run dreamed over,
+        # as a one-line JSON array. The next dream's window is every memo no
+        # digest's list names — so this run's step-8 self-memo, written after
+        # this line, is read once, by the next run (same-day re-runs included).
+        "consumed": json.dumps([r["path"] for r in recs]),
+        # Migration night only: what the legacy `marker` covered, credited to
+        # the pre-seen-set dreams so no later night needs the marker. "" else.
+        "seeded": (json.dumps(seeded) if (seeded := _seeded(corpus, ledger))
+                   else ""),
     }
 
     # Step 8's recursion guard, computed HERE rather than by the night (task
@@ -1500,7 +1511,7 @@ def cmd_digest(argv: list[str]) -> int:
     # below stay (this adds a channel, it moves none).
     drift, _drift_reason = _detect_skill_drift_status()
     fm["_alarms"] = _file_preflight_alarms(
-        _preflight_alarms(fm, drift, unreachable))
+        _preflight_alarms(fm, drift))
     fm["alarms"] = len(fm["_alarms"])
 
     target = digests_root / f"{date_str}.md"
@@ -1544,8 +1555,7 @@ _ALARM_DONE_WHEN = (
     "`done/`, a recurrence files a fresh one.")
 
 
-def _preflight_alarms(fm: dict, drift: list[str],
-                      unreachable: list[str]) -> list[dict]:
+def _preflight_alarms(fm: dict, drift: list[str]) -> list[dict]:
     """The `file-task` specs for tonight's human-remedy alarms, from the SAME
     facts the digest banners render from — one detector, two channels."""
     specs: list[dict] = []
@@ -1597,14 +1607,6 @@ def _preflight_alarms(fm: dict, drift: list[str],
             f"digest was {nights} nights old, so {nights - 1} night(s) produced "
             f"nothing. The dream, the task worker and the nightly deploy are "
             f"scheduled together, so all three stopped.")
-    if unreachable:
-        shown = ", ".join(f"`{u}`" for u in unreachable[:8])
-        add("unreachable-memos",
-            "Real dev-loop memos arrived after the dream's window closed — no dream will ever read them",
-            "Read these memos by hand (nothing is lost from disk), and decide "
-            "whether the high-water marker should become a seen-set.",
-            f"{len(unreachable)} memo(s) under `{root}` were written before the "
-            f"last marker but synced after it: {shown}.")
     if drift:
         shown = ", ".join(f"`{d}`" for d in drift[:12])
         add("skill-drift",
