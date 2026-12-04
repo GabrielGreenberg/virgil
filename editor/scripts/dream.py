@@ -1662,8 +1662,62 @@ def _file_preflight_alarms(specs: list[dict]) -> list[dict]:
 # only bounce.
 _REQUIRED_SECTIONS = ("Description", "Done when")
 
-_TASK_TYPES = {"bug", "feature", "chore", "research", "other"}
-_TASK_SIZES = {"small", "large", "unknown"}
+# The field VOCABULARIES have one home too: the `## Task file schema` block of
+# the queue's own `README.md`, where each closed field states its values as a
+# `#`-comment (`size: small   # small | medium | large | unknown`). This script
+# used to RESTATE them, and the restatement dropped `medium` — the second most
+# common size in done/ — so for weeks a night could not file a medium task
+# without mis-sizing it (task 1350; same class as the id rule's restated
+# protocol). Now the door READS the schema at file time. The table below is only
+# the fallback for a queue whose README is missing or unparseable (a test's temp
+# queue, a fresh machine): a SUPERSET of what README states today, so the
+# fallback can never be the stricter of the two, and `test_dream_task_filing`'s
+# Vocabulary legs fail the moment the two disagree.
+_SCHEMA_FIELDS = ("type", "priority", "size", "status")
+_FALLBACK_VOCAB: dict[str, frozenset[str]] = {
+    "type": frozenset({"bug", "feature", "chore", "research", "other"}),
+    "priority": frozenset({"low", "normal", "high", "urgent"}),
+    "size": frozenset({"small", "medium", "large", "unknown"}),
+    "status": frozenset({"ready", "in-progress", "awaiting-merge", "blocked",
+                         "deferred", "done"}),
+}
+_VOCAB_TOKEN_RE = re.compile(r"^[a-z][a-z-]*$")
+
+
+def parse_schema_vocab(readme_text: str) -> dict[str, frozenset[str]]:
+    """Each closed field's vocabulary, as the queue README's schema block
+    states it. Only fields whose comment is a pure `a | b | c` list are
+    returned; a field the block does not state that way is simply absent (the
+    caller falls back per field, never wholesale)."""
+    head = readme_text.find("## Task file schema")
+    if head < 0:
+        return {}
+    start = readme_text.find("```", head)
+    end = readme_text.find("```", start + 3) if start >= 0 else -1
+    if start < 0 or end < 0:
+        return {}
+    out: dict[str, frozenset[str]] = {}
+    for line in readme_text[start + 3:end].splitlines():
+        m = re.match(r"^([a-z]+):[^#]*#\s*(.+)$", line)
+        if not m or m.group(1) not in _SCHEMA_FIELDS or "|" not in m.group(2):
+            continue
+        toks = [t.strip() for t in m.group(2).split("|")]
+        if toks and all(_VOCAB_TOKEN_RE.match(t) for t in toks):
+            out[m.group(1)] = frozenset(toks)
+    return out
+
+
+def task_vocab(root: Path | None) -> dict[str, frozenset[str]]:
+    """`{field: allowed values}` for the queue at `root` — README's schema
+    where it states the field, the superset fallback where it does not."""
+    parsed: dict[str, frozenset[str]] = {}
+    if root is not None:
+        try:
+            parsed = parse_schema_vocab(
+                (root / "README.md").read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            parsed = {}
+    return {f: parsed.get(f, _FALLBACK_VOCAB[f]) for f in _SCHEMA_FIELDS}
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -1830,16 +1884,24 @@ def _file_task(spec: dict, root: Path) -> dict:
     if not title:
         die("file-task needs a `title`")
 
+    vocab = task_vocab(root)
     ttype = (spec.get("type") or "chore").strip().lower()
-    if ttype not in _TASK_TYPES:
-        die(f"unknown task type {ttype!r} (expected one of {sorted(_TASK_TYPES)})")
+    if ttype not in vocab["type"]:
+        die(f"unknown task type {ttype!r} (expected one of {sorted(vocab['type'])})")
     size = (spec.get("size") or "unknown").strip().lower()
-    if size not in _TASK_SIZES:
-        die(f"unknown task size {size!r} (expected one of {sorted(_TASK_SIZES)})")
+    if size not in vocab["size"]:
+        die(f"unknown task size {size!r} (expected one of {sorted(vocab['size'])})")
 
     # WHERE it goes is never the night's call — one door answers it, the same
     # door whether the finding is a change or a red gate.
     route = task_route(spec)  # task_route unwraps `finding` (finding_of)
+    # The router's own constants answer to the same schema: a priority or
+    # status the queue does not define would mint a task no worker can read.
+    for field in ("priority", "status"):
+        if route[field] not in vocab[field]:
+            die(f"router produced {field} {route[field]!r}, which the queue's "
+                f"README schema does not define (expected one of "
+                f"{sorted(vocab[field])}) — fix dream_land or the README")
 
     sections = {str(k): str(v) for k, v in (spec.get("sections") or {}).items()}
     missing = [s for s in _REQUIRED_SECTIONS if not sections.get(s, "").strip()]
