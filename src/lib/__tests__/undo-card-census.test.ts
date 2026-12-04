@@ -76,7 +76,7 @@ const DOC = "doc-undo-census";
 
 // ── the card side ─────────────────────────────────────────────────────────────
 
-type Card = CardWithLinks & { kind: "note"; body: string };
+type Card = CardWithLinks & { kind: "note"; body: string; archived?: boolean };
 
 /** The hooks' answers to the guards' events, with the hooks' own transforms. */
 class CardStore {
