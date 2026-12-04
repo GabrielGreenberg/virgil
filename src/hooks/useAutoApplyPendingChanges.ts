@@ -63,6 +63,7 @@ import type {
 } from "@/lib/types";
 import {
   applySuggestion,
+  isApplyUndone,
   suggestionAnchorBlock,
   suggestionApplicability,
 } from "@/links/pending-change-actions";
@@ -454,6 +455,9 @@ export function applyOne(
   // Already claimed an apply for this card (status flip not yet committed) —
   // don't re-apply against post-splice text.
   if (dispatched.has(target.card.id)) return;
+  // The user UNDID this card's apply (task 1674): re-applying it would undo
+  // their Undo. It stays pending until they Redo or apply it themselves.
+  if (isApplyUndone(editor, target.card.id)) return;
   // Can the card answer Apply AT ALL? The same predicate the button is gated on
   // and `applySuggestion` bails on (task 695). Asked BEFORE the claim below, so
   // a card that could never apply neither burns its dispatch slot nor reaches

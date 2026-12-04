@@ -423,6 +423,38 @@ Undo after an intervening edit, Redo of an undone mark stamp, grab-handle Delete
 forward / Undo / Redo, whole-paragraph Mode-A). **Owed:** a real-PWA eyeball
 (FSA-masked anchor class).
 
+#### The companion leg: a verb's card write rides its text edit's history event (task 1674)
+
+A departure is not the only card write a text edit drags along. A suggestion
+VERB changes the paper and its card in one gesture — Apply (`pending → applied`
++ `appliedChange`), Keep (`→ accepted`, archived), Dismiss (`→ rejected`,
+archived), Insert below (`→ accepted`), and the Original/Suggested preview
+(the preview store). The text half was a history event; the card half a sidecar
+write history never heard of — so Cmd-Z left a resolved card under a live blue
+mark (serialized into the `.tex` as `\vlid`), or an `applied` card over text
+that was gone. **The rule: such a write is a HISTORY COMPANION of the event its
+dispatches produced** — `withHistoryCompanion(editor, { undo, redo }, fn)`
+([src/lib/tiptap/history-companions.ts](../../../src/lib/tiptap/history-companions.ts)).
+Undo of the event replays `undo` (the card as it was before the verb), Redo
+replays `redo`; several companions on one grouped event replay newest-first on
+Undo. Only a doc-changing transaction that enters history binds, so a verb that
+dispatched nothing never binds onto an unrelated event.
+
+- **Task 933 renegotiated, not reversed.** A card-lifecycle mark strip / mark-
+  only stamp stays OUT of history (its card side could not follow) — EXCEPT
+  while a companion is armed (`isHistoryCompanionArmed`): then the card side
+  is on the stack with it, so the write enters history (Keep's strip, a
+  Cutter cut's stamp). A lifecycle SETTLE (morph / delete) is deliberately not
+  bound — its card is about to stop existing.
+- **Dismiss from the Original preview** re-applies the suggested view first, so
+  Dismiss is an event of its own; Undo lands back on the original preview.
+- **Undo of an auto-apply** returns the card to `pending` and records it as
+  undone (`isApplyUndone`, session-only) so the auto-apply driver does not
+  re-apply the change the user just undid; Redo or a manual apply clears it.
+
+Pinned by `undo-card-census.test.ts` (the `[1674]` row). **Owed:** a real-PWA
+eyeball (Keep → Cmd-Z, auto-apply → Cmd-Z).
+
 ### The rebuild half: a per-kind capability is DERIVED, never hand-enumerated
 
 Same law, other direction (task 233). Re-anchoring an **unanchored** card rebuilds its inline atom from scratch, so everything the atom can't regenerate must be read back from the card — and the read has to be a *derived obligation*, not a field someone remembers to add. `footnoteDropSpec.createAtom` built its atom with a hard-coded EMPTY body because the `DropCtx` sub-bag its citation twin got (`commandFor`) was never mirrored for footnotes. Re-placing an archived footnote therefore planted an empty atom, and since `getFootnotes()` re-derives BOTH the panel and the serialized `\footnote{}` from that node, the user's text was destroyed in the document. Nothing failed: the spec was registered, the dispatch worked, the node was well-formed. **A "registered and reachable" spec proves nothing about whether it can reach what it needs.**

@@ -222,6 +222,8 @@ const PERMITTED_PLUGIN_VIEW_UPDATES: Allowlist = {
     "[cost: O(1)/tx drain; emit fan-out only to the diff's categories; snapshot materialized lazily] THE observer's end-of-dispatch hook (makeViewSpec): nulls the two transient diff fields, returns when the dispatch carried no entries, else emits — a structural diff with the already-materialized snapshot, a content-only diff (every plain keystroke) with a THUNK that resolves only if an onContentChanged subscriber exists.",
   "lib/tiptap/expex.ts":
     "[cost: O(1)/tx] Example-width vars: two string compares of the plugin's WidthState old vs new; applyExpexWidthVars (two style writes) only when a width string changed.",
+  "lib/tiptap/history-companions.ts":
+    "[cost: O(1)/tx] History-companion drain (task 1674): update() returns on an empty queue (every keystroke); the queue fills only on an Undo/Redo that replays a bound card write, and runs those few closures once.",
   "lib/tiptap/inline-atom-grab.ts":
     "[cost: O(1)/tx] Atom-grab affordance stamp (task 524): stampAtomsGraspable — two boolean reads (atomsAreGraspable, the same predicate the mousedown gesture gates on) + one getAttribute compare; idempotence-gated, so a plain keystroke writes nothing (a setAttribute at an unchanged value still invalidates style — task 430).",
   "lib/tiptap/linked-anchor.ts": {

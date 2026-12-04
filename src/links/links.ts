@@ -45,6 +45,7 @@ import { normalizeParagraphText } from "./_shared/normalize-text";
 import { heldCopyOf, isDormantLink, markDormant } from "./dormant";
 import { generateEntityId } from "@/lib/uuid";
 import { transactionAdmitted } from "@/lib/tiptap/transaction-admitted";
+import { isHistoryCompanionArmed } from "@/lib/tiptap/history-companions";
 import {
   linkCardKeyFromToken,
   linkIdSelector,
@@ -512,6 +513,11 @@ function dispatchLinkedAnchorMark(
  * a transient handle's cleanup) — the card side of it is not on the editor's
  * undo stack, so neither is the strip (task 933: undo used to bring the mark
  * back with no card, and the reaper would not re-run to catch it).
+ *
+ * The one exception (task 1674): a strip made while a HISTORY COMPANION is
+ * armed (`withHistoryCompanion`) — the card side then IS on the undo stack,
+ * bound to this very event, so the strip enters history with it and an Undo
+ * brings the mark and its card back together.
  */
 function removeLinkedAnchorMark(
   editor: Editor,
@@ -521,7 +527,7 @@ function removeLinkedAnchorMark(
   const range = resolveTextRangeByAnchorId(editor, anchorId);
   if (!range) return;
   dispatchLinkedAnchorMark(editor, range, null, {
-    history: false,
+    history: isHistoryCompanionArmed(editor),
     ignoreReadOnly: opts?.ignoreReadOnly,
   });
 }

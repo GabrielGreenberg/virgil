@@ -33,7 +33,10 @@
 //          parks the card dormant, held by the history event, as Archive does.
 //   1673 — the anchored-block resurrection guard rewrites history replays:
 //          Undo of a paragraph's creation leaves a blank husk.
-//   1674 — pending-AI-change card state is forward-only under Undo.
+//   1674 — FIXED (its cells are plain `it`): a suggestion verb's card write is a
+//          HISTORY COMPANION of its text edit (`history-companions.ts`) — Undo
+//          of the edit puts the card back, Redo re-applies it.
+//          Was: pending-AI-change card state is forward-only under Undo.
 //   1675 — inline-atom sidecars (footnote orphan record) are not liveness-
 //          derived while `virgil:inline-atom-lifecycle` is OFF.
 //   1676 — external Reload may not reach the live editor (verify first).
@@ -66,6 +69,20 @@ import {
 import { isDormantLink, markDormant, reviveLiveLinks } from "@/links/dormant";
 import { linkCardKey } from "@/links/link-dom-contract";
 import { commitRangeDelete } from "@/text-objects/delete-range";
+import { closeHistory } from "@tiptap/pm/history";
+import {
+  applySuggestion,
+  dismissSuggestion,
+  isApplyUndone,
+  keepSuggestion,
+  previewOriginal,
+  type AppliedChangeDescriptor,
+  type PendingChangeCardDeps,
+  type SuggestionLike,
+} from "@/links/pending-change-actions";
+import { getPreviewDir, resetPreviewDir } from "@/links/pending-preview-store";
+import { PENDING_AI_CHANGE_KIND } from "@/cards/legacy-token-crosswalk";
+import type { SuggestionStatus } from "@/cards/suggestion-status";
 import type { CardLifecycleApi } from "@/panels/card-lifecycle-registry";
 import {
   __resetArchiveHoldingsForTests,
@@ -609,6 +626,250 @@ describe("row: Undo of inserting a paragraph that a margin card is anchored to",
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// ROW 7 — pending AI change: Apply / Keep / Dismiss, then Undo / Redo (1674)
+// ═════════════════════════════════════════════════════════════════════════════
+//
+// The real verbs (`applySuggestion`, `keepSuggestion`, `dismissSuggestion`)
+// against the real splices; the card side is a one-card store answering the
+// same deps bag `EditorPane` hands them. `closeHistory` between gestures stands
+// in for the seconds between an auto-apply and the user's click (history would
+// otherwise group them — a case pinned on its own below).
+
+type SugState = {
+  status: SuggestionStatus;
+  appliedChange?: AppliedChangeDescriptor;
+  archived?: boolean;
+};
+
+function suggestionRow() {
+  const card: SuggestionLike & SugState = {
+    id: "s1",
+    kind: "suggestion",
+    links: [],
+    original_text: "old words",
+    suggested_text: "new words",
+    user_text: "",
+    author: "ai",
+    status: "pending",
+  } as SuggestionLike & SugState;
+  Object.assign(card, addTextObjectLink(card as unknown as Card, "note", "p2"));
+  const deps: PendingChangeCardDeps = {
+    getAppliedChange: (id) => (id === card.id ? card.appliedChange : undefined),
+    getCard: (id) => (id === card.id ? card : undefined),
+    setSuggestionStatus: (id, st) => {
+      if (id === card.id) card.status = st;
+    },
+    setArchived: (id, a) => {
+      if (id === card.id) card.archived = a;
+    },
+    setAppliedChange: (id, ac) => {
+      if (id === card.id) card.appliedChange = ac;
+    },
+    family: "revision-suggestion",
+  };
+  return { card, deps };
+}
+
+function pendingMarks(ed: Editor): string[] {
+  const out: string[] = [];
+  ed.state.doc.descendants((n) => {
+    for (const m of n.marks)
+      if (m.type.name === "linkedAnchor" && m.attrs.kind === PENDING_AI_CHANGE_KIND)
+        out.push(m.attrs.anchorId);
+  });
+  return out;
+}
+
+const sugDoc = () => [P("p1", T("first.")), P("p2", T("the old words stay.")), P("p3", T("last."))];
+
+function apply(ed: Editor, row: ReturnType<typeof suggestionRow>) {
+  const r = applySuggestion({
+    editor: ed,
+    card: row.card,
+    family: "revision-suggestion",
+    setSuggestionStatus: row.deps.setSuggestionStatus,
+    setAppliedChange: row.deps.setAppliedChange,
+    generateAnchorId: () => "anc-s1",
+  });
+  expect(r.outcome).toBe("applied");
+  ed.view.dispatch(closeHistory(ed.state.tr));
+}
+
+describe("row: pending AI change — Apply / Keep / Dismiss, then Undo [1674]", () => {
+  afterEach(() => resetPreviewDir(null, "s1"));
+
+  it("Apply → Undo: original text back, card pending again, auto-apply holds off", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    expect(text(ed)).toContain("the new words stay.");
+    await undo(ed);
+    expect(text(ed)).toContain("the old words stay.");
+    expect(pendingMarks(ed)).toEqual([]);
+    expect(row.card.status).toBe("pending");
+    expect(row.card.appliedChange).toBeUndefined();
+    expect(isApplyUndone(ed, "s1")).toBe(true);
+  });
+
+  it("Apply → Undo → Redo: the change and the card's applied state come back together", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    await undo(ed);
+    await redo(ed);
+    expect(text(ed)).toContain("the new words stay.");
+    expect(pendingMarks(ed)).toEqual(["anc-s1"]);
+    expect(row.card.status).toBe("applied");
+    expect(row.card.appliedChange?.anchorId).toBe("anc-s1");
+    expect(isApplyUndone(ed, "s1")).toBe(false);
+  });
+
+  it("Keep → Undo: the blue mark returns over an APPLIED card (no ghost \\vlid over a resolved card)", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    keepSuggestion(ed, "s1", null, row.deps);
+    expect(pendingMarks(ed)).toEqual([]);
+    expect(row.card.status).toBe("accepted");
+    expect(row.card.archived).toBe(true);
+    await undo(ed);
+    expect(pendingMarks(ed)).toEqual(["anc-s1"]);
+    expect(row.card.status).toBe("applied");
+    expect(row.card.archived).toBe(false);
+    expect(row.card.appliedChange?.anchorId).toBe("anc-s1");
+    // …and the restored card can be settled again.
+    keepSuggestion(ed, "s1", null, row.deps);
+    expect(pendingMarks(ed)).toEqual([]);
+    expect(row.card.status).toBe("accepted");
+  });
+
+  it("Keep → Undo → Redo: kept again", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    keepSuggestion(ed, "s1", null, row.deps);
+    await undo(ed);
+    await redo(ed);
+    expect(pendingMarks(ed)).toEqual([]);
+    expect(text(ed)).toContain("the new words stay.");
+    expect(row.card.status).toBe("accepted");
+    expect(row.card.archived).toBe(true);
+    expect(row.card.appliedChange).toBeUndefined();
+  });
+
+  it("Dismiss → Undo: the suggested text and its mark return over an APPLIED card", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    dismissSuggestion(ed, "s1", null, row.deps);
+    expect(text(ed)).toContain("the old words stay.");
+    expect(row.card.status).toBe("rejected");
+    await undo(ed);
+    expect(text(ed)).toContain("the new words stay.");
+    expect(pendingMarks(ed)).toEqual(["anc-s1"]);
+    expect(row.card.status).toBe("applied");
+    expect(row.card.archived).toBe(false);
+    await redo(ed);
+    expect(text(ed)).toContain("the old words stay.");
+    expect(pendingMarks(ed)).toEqual([]);
+    expect(row.card.status).toBe("rejected");
+  });
+
+  it("Dismiss from the Original preview → Undo: back on the original preview, card applied (no ghost mark)", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    previewOriginal(ed, "s1", null, row.deps);
+    ed.view.dispatch(closeHistory(ed.state.tr));
+    expect(getPreviewDir(null, "s1")).toBe("original");
+    dismissSuggestion(ed, "s1", null, row.deps);
+    expect(row.card.status).toBe("rejected");
+    await undo(ed);
+    expect(row.card.status).toBe("applied");
+    expect(text(ed)).toContain("the old words stay.");
+    expect(pendingMarks(ed)).toEqual([]);
+    expect(getPreviewDir(null, "s1")).toBe("original");
+  });
+
+  it("Original preview → Undo: the store follows the document back to the suggested view", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    previewOriginal(ed, "s1", null, row.deps);
+    await undo(ed);
+    expect(text(ed)).toContain("the new words stay.");
+    expect(getPreviewDir(null, "s1")).toBe("suggested");
+  });
+
+  it("Apply and Dismiss grouped into ONE history event → Undo: card pending (replayed newest-first)", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    applySuggestion({
+      editor: ed,
+      card: row.card,
+      family: "revision-suggestion",
+      setSuggestionStatus: row.deps.setSuggestionStatus,
+      setAppliedChange: row.deps.setAppliedChange,
+      generateAnchorId: () => "anc-s1",
+    });
+    dismissSuggestion(ed, "s1", null, row.deps);
+    expect(row.card.status).toBe("rejected");
+    await undo(ed);
+    expect(text(ed)).toContain("the old words stay.");
+    expect(row.card.status).toBe("pending");
+    expect(row.card.appliedChange).toBeUndefined();
+  });
+
+  it("a Cutter CUT (delete mode): Apply → Undo un-strikes; Keep → Undo puts the struck words and an applied card back", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    row.card.suggested_text = "";
+    const cut = { ...row.deps, family: "cutter-suggestion" as const };
+    const applyCut = () => {
+      const r = applySuggestion({
+        editor: ed,
+        card: row.card,
+        family: "cutter-suggestion",
+        setSuggestionStatus: cut.setSuggestionStatus,
+        setAppliedChange: cut.setAppliedChange,
+        generateAnchorId: () => "anc-s1",
+      });
+      expect(r.outcome).toBe("applied");
+      ed.view.dispatch(closeHistory(ed.state.tr));
+    };
+    applyCut();
+    expect(pendingMarks(ed)).toEqual(["anc-s1"]);
+    await undo(ed);
+    expect(pendingMarks(ed)).toEqual([]);
+    expect(row.card.status).toBe("pending");
+    await redo(ed);
+    expect(pendingMarks(ed)).toEqual(["anc-s1"]);
+    expect(row.card.status).toBe("applied");
+    keepSuggestion(ed, "s1", null, cut);
+    expect(text(ed)).not.toContain("old words");
+    expect(row.card.status).toBe("accepted");
+    await undo(ed);
+    expect(text(ed)).toContain("the old words stay.");
+    expect(pendingMarks(ed)).toEqual(["anc-s1"]);
+    expect(row.card.status).toBe("applied");
+    expect(row.card.archived).toBe(false);
+  });
+
+  it("an UNRELATED later edit's Undo leaves the kept card alone", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    keepSuggestion(ed, "s1", null, row.deps);
+    ed.view.dispatch(closeHistory(ed.state.tr));
+    ed.view.dispatch(ed.state.tr.insertText("!", rangeOfText(ed, "last.").to));
+    await undo(ed);
+    expect(text(ed)).not.toContain("last.!");
+    expect(row.card.status).toBe("accepted");
+    expect(row.card.archived).toBe(true);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 // Cells whose harness is owed (next tick of task 1671). Each names the root
 // cause it is expected to fall under, so a fix task sees its population.
 // ═════════════════════════════════════════════════════════════════════════════
@@ -622,8 +883,6 @@ describe("owed cells", () => {
   it.todo("Enter-split then Undo: join re-homes the card onto the survivor; Redo does not move it back — 1672");
   it.todo("footnote atom delete → Undo with inline-atom-lifecycle OFF: orphan record kept beside the live footnote — 1675");
   it.todo("citation atom delete → Undo: ref re-derived; per-ref fields dropped — 1675");
-  it.todo("pending AI change Keep / Revert → Undo: ghost blue mark over a resolved card — 1674");
-  it.todo("pending AI change auto-apply → Undo: card still 'applied', Keep/Dismiss refuse — 1674");
   it.todo("Restore → Undo / Redo (task 1269 suites cover)");
   it.todo("Undo after an external Reload: the reloaded content may never reach the live editor, so Cmd-Z walks pre-reload history — 1676 (verify first)");
   it.todo("Undo across two panes on one doc: float write-backs are outside main's history — 1672");
