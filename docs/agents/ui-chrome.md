@@ -150,16 +150,18 @@ The one reader is `gutterLayoutOn()` ([src/lib/gutter-layout.ts](../../src/lib/g
      flow (`bib-library-flow.tsx`: Search library… / add, the four-way citekey
      conflict, Request entry and pending requests, Local/Library search scope),
      and its rows drag into the text as `\cite` (`startBibEntryDrag`).
-  3. **Divider** — mounted whenever both lozenges show (`data-split`), open
-     or closed (Gabriel, 2026-11-09): the halves always keep their
-     `--tool-gutter-split` shares, a closed half being its lozenge over empty
-     sand, so opening or closing a tool or a list never moves the lists
-     lozenge, and the boundary drags with nothing open. A `drag-gap-h band-grip` on the pane-resize
+  3. **Divider** — mounted only while both lozenges show AND a tool is open
+     (`data-split`; Gabriel, 2026-12-04, task 1679 — supersedes the 2026-11-09
+     "split with nothing open" rule): the halves keep their
+     `--tool-gutter-split` shares, so opening or closing a list never moves
+     the lists lozenge. With the top half closed the gutter is `data-stacked`:
+     the lists lozenge sits right under the tools lozenge at `--gutter-inset`,
+     an open list fills the rest, and there is no divider. A `drag-gap-h band-grip` on the pane-resize
      engine (`id: "tool-gutter-split"`): `apply` writes `--tool-gutter-split`
      on the gutter, `commit` stores `split` (clamped 0.15–0.85) once. It paints
      nothing at rest: each half's icon row is a raised lozenge
      (`--gutter-lozenge-bg`, `--gutter-lozenge-shadow`), so the list lozenge is
-     the seam, and it stays when a half is closed.
+     the seam.
   The icon set honours the host's `visiblePanels` (the Reader's whitelist).
 - **One inset frames the text card** (round 3, Gabriel's notes): `--gutter-inset`
   (8px) is the gap above the card and between it and each gutter's content —
