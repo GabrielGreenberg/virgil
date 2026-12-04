@@ -27,11 +27,8 @@ import {
   __resetStackIconRect,
 } from "@/lib/stack/stack-drop-target";
 import {
-  registerStackChromeGate,
-  someStackPaneWantsChrome,
   openStackStrip,
   isStackStripOpen,
-  __resetStackChromeGates,
   __resetStackStripOpen,
 } from "@/lib/stack/stack-terminal";
 
@@ -40,7 +37,6 @@ const ICON_CENTER = { x: 40, y: 728 };
 
 
 beforeEach(() => {
-  __resetStackChromeGates();
   __resetStackStripOpen();
   __resetStackIconRect();
   localStorage.clear();
@@ -48,7 +44,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  __resetStackChromeGates();
   __resetStackStripOpen();
   __resetStackIconRect();
 });
@@ -74,35 +69,10 @@ describe("MEMBER 1 — a departing owner cannot erase the live icon rect", () =>
     expect(isOverStackIcon(ICON_CENTER.x, ICON_CENTER.y)).toBe(false);
   });
 
-  it("a SUPERSEDED registration's disposer removes nothing", () => {
-    // The re-registration path: a pane re-publishes under the same token when
-    // its chrome gate flips (zen on/off). React runs the OLD effect's cleanup
-    // after the new one in a few orderings; an unchecked `delete` there would
-    // drop the live entry and the chrome would vanish with panes still mounted.
-    const token = {};
-    const disposeStale = registerStackChromeGate(token, false);
-    registerStackChromeGate(token, true);
-
-    disposeStale();
-
-    expect(someStackPaneWantsChrome()).toBe(true);
-  });
-
-  it("an evicted pane leaves the survivor's entry alone", () => {
-    registerStackChromeGate({}, true);
-    const disposeWarm = registerStackChromeGate({}, true);
-
-    disposeWarm();
-    expect(someStackPaneWantsChrome()).toBe(true);
-  });
 });
 
 describe("MEMBER 2 — one icon, one strip, however many panes are warm", () => {
-  it("three registered panes still yield exactly one icon and one strip", () => {
-    registerStackChromeGate({}, true);
-    registerStackChromeGate({}, true);
-    registerStackChromeGate({}, true);
-
+  it("one host yields exactly one icon and one strip", () => {
     render(<StackChromeHost />);
     act(() => {
       openStackStrip();
@@ -117,7 +87,6 @@ describe("MEMBER 2 — one icon, one strip, however many panes are warm", () => 
   });
 
   it("the strip's open state is GLOBAL, so a capture in any pane opens the one the user sees", () => {
-    registerStackChromeGate({}, true);
     render(<StackChromeHost />);
     expect(document.querySelector('[data-stack-strip="true"]')).toBe(null);
 
@@ -129,19 +98,21 @@ describe("MEMBER 2 — one icon, one strip, however many panes are warm", () => 
     expect(document.querySelector('[data-stack-strip="true"]')).not.toBe(null);
   });
 
-  it("no pane wanting chrome renders nothing at all (zen mode / no doc open)", () => {
-    registerStackChromeGate({}, false);
-    render(<StackChromeHost />);
-    expect(document.querySelector('[data-stack-icon-hit="true"]')).toBe(null);
-  });
-
-  it("ANY non-zen pane is enough — the gate is an ANY over the registry", () => {
-    registerStackChromeGate({}, false);
-    registerStackChromeGate({}, true);
+  it("the Stack shows with NO paper pane mounted (Library, paper tab, home)", () => {
+    // Nothing registers anything: the chrome no longer asks the panes.
     render(<StackChromeHost />);
     expect(document.querySelector('[data-stack-icon-hit="true"]')).not.toBe(
       null,
     );
+  });
+
+  it("`hidden` (Zen on the doc surface) renders nothing, strip included", () => {
+    act(() => {
+      openStackStrip();
+    });
+    render(<StackChromeHost hidden />);
+    expect(document.querySelector('[data-stack-icon-hit="true"]')).toBe(null);
+    expect(document.querySelector('[data-stack-strip="true"]')).toBe(null);
   });
 });
 
@@ -167,6 +138,20 @@ describe("MEMBER 3 — the structural floor", () => {
       ),
     );
     expect(layout.match(/<StackChromeHost\b/g) ?? []).toHaveLength(1);
+  });
+
+  it("the chrome is gated by nothing a pane publishes", () => {
+    const pane = codeOnly(
+      readFileSync(
+        resolve(__dirname, "../../../components/EditorPane.tsx"),
+        "utf8",
+      ),
+    );
+    const terminal = codeOnly(
+      readFileSync(resolve(__dirname, "../../../lib/stack/stack-terminal.ts"), "utf8"),
+    );
+    expect(pane).not.toMatch(/registerStackChromeGate/);
+    expect(terminal).not.toMatch(/StackChromeGate|someStackPaneWantsChrome/);
   });
 });
 

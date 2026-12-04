@@ -3082,10 +3082,11 @@ export default function EditorLayout() {
       {/* The ONE Stack chrome (task 589). The icon + strip are app-global —
           one localStorage envelope, one viewport-fixed button, one open state —
           so they are mounted HERE, above the keep-alive slots and beside the
-          Library/Reader surfaces, rather than once per `EditorPane`. Each pane
-          publishes only its per-doc terminal; this host renders nothing until
-          some mounted pane wants the chrome (viewPrefs present, not zen). */}
-      <StackChromeHost />
+          Library/Reader surfaces, rather than once per `EditorPane`. It shows on
+          EVERY surface (papers, Library, Reader, library paper tabs, home) at
+          one fixed spot, whether or not a paper pane is mounted; only Zen on
+          the doc surface hides it. */}
+      <StackChromeHost hidden={zenModeOn && activePane === "doc"} />
 
       {/* Main area */}
       {activePane === "paper" && currentPaperCitekey ? (

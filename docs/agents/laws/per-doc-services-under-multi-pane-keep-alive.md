@@ -327,10 +327,14 @@ genuinely app-global value by pane is the same error mirrored" warning above.
 It is to **mount it once**
 ([StackChromeHost](../../../src/components/stack/StackChromeHost.tsx), rendered a
 single time by `EditorLayout`, above the keep-alive slots and beside the Library
-surfaces), and to let each pane publish only the per-pane fact the chrome reads —
-its chrome GATE (`registerStackChromeGate(token, wantsChrome)` in
-[stack-terminal.ts](../../../src/lib/stack/stack-terminal.ts)), with the same
-owner-token registry + identity-guarded dispose `drop-mode/controller.ts` uses.
+surfaces). Task 589 also let each pane publish one per-pane fact, a chrome GATE
+(`registerStackChromeGate`), read as an ANY; **that registry is deleted
+(2026-12, "the Stack crosses every surface")** — it made the Stack vanish
+whenever no paper pane was mounted (the Library alone, a library paper tab, the
+home screen), though its contents and captures are global. The host now renders
+on every surface at one viewport-fixed spot; its one suppression, Zen on the doc
+surface, is a prop from `EditorLayout`, which owns both `zenModeOn` and
+`activePane`.
 (Task 589 published a whole `StackTerminal` — editor, source, bib resolvers —
 behind a `pickActiveByEditor` ladder, as inputs of the icon's HTML5 drop door.
 Task 590 deleted that door; task 1287 deleted the getters and the ladder, which
@@ -345,14 +349,11 @@ Three rules it adds:
   whichever pane last caused the single host to re-render — which for the bib
   obligation (task 235) means a `\cite` carrying the WRONG document's entry. Same
   reasoning as "bind the value to the GESTURE" above.
-- **The chrome GATE is an ANY over the registry, not any one pane's
-  answer.** `someStackPaneWantsChrome()` preserves exactly the aggregate semantics
-  the per-pane mount had (chrome existed if any pane had `viewPrefs && !zenMode`),
-  including the surfaces where the ladder is honestly ambiguous — PDF view, where
-  every doc slot is `display:none` and no pane wins. It is not a guess: zen is
-  uniform across doc panes (one `zenModeOn` feeds every bundle) and always `false`
-  in the Reader. Using a resolved active pane there would make the icon vanish in
-  PDF view — a decision nobody made.
+- **The chrome's presence asks no pane.** Not a resolved active pane (that
+  would make the icon vanish in PDF view, where every doc slot is
+  `display:none`), and — since 2026-12 — not an ANY over mounted panes either
+  (that made it vanish with no paper open). A global tool's visibility is
+  decided by the layout that owns the global facts.
 - **A singular slot still checks its owner.** `setStackIconRect(owner, rect)` now
   clears only if the caller still holds the slot. The value stays app-global — it
   was NOT converted to a per-pane registry — but "my teardown erases the live
@@ -362,13 +363,14 @@ Three rules it adds:
 CI:
 [stack-chrome-single-host.test.tsx](../../../src/components/stack/__tests__/stack-chrome-single-host.test.tsx)
 — a stale owner's `null` is a no-op while the current owner's still clears; a
-superseded registration's disposer removes nothing; three registered panes yield
-exactly ONE `[data-stack-icon-hit]` and one `[data-stack-strip]`; the strip's open
-state is global; the ANY gate. Plus the structural floor as a CENSUS — the
+host yields exactly ONE `[data-stack-icon-hit]` and one `[data-stack-strip]`; the
+strip's open state is global; the Stack shows with no pane mounted and `hidden`
+removes it; and no pane publishes a gate. Plus the structural floor as a CENSUS — the
 registry was never the part that could misbehave, a second mount site is — so
 `EditorPane` may contain no `<StackIcon>`/`<StackStrip>` element and `EditorLayout`
 exactly one `<StackChromeHost>`. Neutered in four cuts (the rect owner check, the
-registry identity guard, the chrome gate, the per-pane mount), each of which
+registry identity guard, the chrome gate, the per-pane mount — the latter two
+legs since replaced by the gate-free census), each of which
 fails its own legs.
 
 **Owed, not claimed:** a real eyeball — open four papers so the LRU evicts a
