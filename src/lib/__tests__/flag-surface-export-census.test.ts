@@ -109,7 +109,6 @@ describe("flag-module export census", () => {
       "src/lib/feature-flags.ts",
       "src/lib/multi-doc-keepalive-flag.ts",
       "src/lib/pending-changes-flag.ts",
-      "src/lib/perf-feature-flags.ts",
       "src/lib/perf-flags.ts",
     ]) {
       expect(rels).toContain(expected);

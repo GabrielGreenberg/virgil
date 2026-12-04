@@ -47,7 +47,10 @@ import { render, screen, cleanup } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { EditableCard, CARD_THEMES } from "@/components/panel-primitives";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.removeItem("virgil:card-tiers");
+});
 
 const theme = CARD_THEMES.note;
 const EMPTY_DOC = { type: "doc", content: [] };
@@ -101,11 +104,24 @@ describe("C24 — collapsed empty-body sentinel (borrowed branch, OMNI-F1-03)", 
   });
 
   it("mounts BorrowedMainText for a NON-empty borrowed body (no false sentinel)", () => {
+    // The legacy live branch — the `virgil:card-tiers` kill-switch OFF.
+    localStorage.setItem("virgil:card-tiers", "off");
     renderCard({
       kind: "footnote",
       cardKind: "footnote",
       compressedContent: NONEMPTY_DOC,
     });
     expect(screen.getByTestId("borrowed")).toBeTruthy();
+  });
+
+  it("paints the static tier for a NON-empty borrowed body by default (no false sentinel)", () => {
+    const { container } = renderCard({
+      kind: "footnote",
+      cardKind: "footnote",
+      compressedContent: NONEMPTY_DOC,
+    });
+    expect(container.querySelector("[data-static-borrowed]")).not.toBeNull();
+    expect(container.textContent).toContain("hello");
+    expect(container.textContent).not.toContain("empty");
   });
 });
