@@ -1030,11 +1030,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       // 0.5, below the detector's 0.25 line, so the prior section stuck.)
       if (el) scrollHeadingToActiveLine(editor.view.dom, el);
     },
-    restoreArchive(
-      content: JSONContent,
-      address?: ExcerptReturnAddress | null,
-      snippetId?: string,
-    ): boolean {
+    restoreArchive(content: JSONContent, address?: ExcerptReturnAddress | null, snippetId?: string): boolean {
       // The return leg of the capture law — see `restoreExcerptAtCaret`. It
       // reports whether the excerpt LANDED, which is what makes it safe for the
       // caller to then drop the archive entry holding the only copy. An

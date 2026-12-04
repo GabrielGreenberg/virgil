@@ -309,9 +309,29 @@ archived notes linked to it"*, so since task 1194 an archive CARRIES:
   events; `useDormantRevival` answers with the gesture's own `markDormant`, so
   the strip that follows sees dormant links and leaves them. Restore then
   revives them as usual. A retired snippet (restored or set aside) holds
-  nothing — so **Undo of a Restore** still resurrects/strips as before: the
-  snippet cannot be restored again, and dormancy there would hide the cards
-  for good (open ruling on task 1269).
+  nothing in the REGISTRY.
+- **Undo of a Restore UN-RETIRES the snippet** (task 1269 — Gabriel's ruling
+  (A), 2026-12-04; fully symmetric with the Undo of an Archive). The landing
+  transaction NAMES its snippet (`ARCHIVE_RESTORE_META`, valued with the
+  snippet id, in its own history event via `closeHistory` —
+  `restore-excerpt.ts`'s `landExcerpt`), and `archiveReplayTracker` follows
+  that event through the stacks like the archive's and the clipboard
+  landing's. Its UNDO is scoped `{ restoreOf: snippetId }`: every id the batch
+  removes is that snippet's — named by the meta, never looked up, so even ids a
+  collision freshened at landing are covered — so EXCEPTION 5 leaves no
+  placeholder and the cards go dormant in it (`virgil-anchors-archived`). Both
+  replays are announced as `virgil-restore-replayed {snippetId, direction}`
+  (by `LinkedAnchorGuard`, scheduled before the departures), and `useArchive`
+  answers with the pure `replayRestore`: Undo → un-retired (back in the panel,
+  the only copy again), Redo → re-retired (cards revive by liveness). An
+  ordinary delete of the restored text, or an Undo of a later edit, is not the
+  replay and changes nothing. Pinned: Restore → Undo → Redo → Undo → Restore,
+  Restore → edit → Undo → Undo, and the ordinary-delete CONTROL.
+  **Residual:** after Archive → Undo → Restore (a collision — fresh ids) →
+  Undo, the dormant links name the FRESH ids while the snippet's content holds
+  the originals; a second Restore re-freshens against the live original and
+  `returnRemapped` maps original → newest, so those cards stay dormant until
+  settled. Edge of an edge; not chased here.
 
 Pinned by `archive-carries-cards.test.tsx` (whole-paragraph, selection,
 clipped mark, multi-anchor, collision, Undo, Undo→Redo→Restore, JSON reload, and a registry-driven
