@@ -383,6 +383,46 @@ stack: carry, double paste, copy control, whole-block text cut, Undo/Redo legs,
 release on supersede, cross-doc copy) and `dormant-links.test.tsx` (unpark).
 **Owed:** a real-PWA eyeball (FSA-masked anchor class).
 
+#### The history leg: a departure PARKS, never strips (task 1672)
+
+Gabriel lost cards through Undo. Undo restored the words (and their marks /
+uuids) but every card store had reacted to the departure with a forward-only
+sidecar write: the orphan sweeps STRIPPED the link, and a grab-handle Delete
+DELETED the contained cards (`cleanupLinksInRange` → `lifecycle.delete`) — then
+the restored marks were reaped as cardless. The rule now: **a card's reaction to
+its text leaving the document is DORMANCY held by a HISTORY holding, never a
+strip or a delete, until history can no longer bring the text back.**
+
+- **Ordinary removal → `departed:` holding (a SHADOW).** Both orphan guards mint
+  one holding per removing batch and put it on the orphan events (`holding`).
+  The hooks pass it to the two strip helpers — `clearTextAnchorLink(…, holding)`
+  demotes the highlight to its paragraph exactly as before AND keeps the Mode-B
+  link dormant there; `removeTextObjectLink(…, holding)` keeps the departed
+  pid's Mode-A part dormant there. A shadow link is invisible to every reader
+  (`isFullyDormant`, `passageOf`, the live views), so the card looks exactly as
+  the strip left it; only the reviver's index (`dormantKeysOf`) sees it.
+  Called WITHOUT a holding (a re-anchor drop's deliberate conversion) the
+  helpers let go for good, as before.
+- **Grab-handle Delete → `deleted:` holding.** `commitRangeDelete` with no card
+  half carries the contained travelling cards into a holding of its own (hidden,
+  like an Archive's) instead of deleting them, and stamps `DELETE_GESTURE_META`
+  so `archiveReplayTracker`'s `delete` carry kind re-parks them on its Redo.
+  Inline atoms (footnote / citation) still delete — task 1675's population.
+- **Undo** brings the ids back and `reviveLiveLinks` wakes the links by
+  liveness — free. A revived shadow Mode-B link takes back the paragraph links
+  its demotion left (`dropDepartureResidue`), so the card has one anchor again.
+- **Release = the next load.** History does not survive a reload, and a holding
+  id is never an archive snippet, so `settleDormancy` reads it MISSING: revived
+  on live text, else released — the strip is finalised there. A `deleted:` card
+  released that way stays an ordinary ARCHIVED card (recoverable), never
+  silently destroyed. Residual: no in-session release when an event falls off
+  the done stack (held links wait, invisible, until the next load).
+
+Pinned by `undo-card-census.test.ts` (every `[1672]` cell: Undo, Undo→Redo→Undo,
+Undo after an intervening edit, Redo of an undone mark stamp, grab-handle Delete
+forward / Undo / Redo, whole-paragraph Mode-A). **Owed:** a real-PWA eyeball
+(FSA-masked anchor class).
+
 ### The rebuild half: a per-kind capability is DERIVED, never hand-enumerated
 
 Same law, other direction (task 233). Re-anchoring an **unanchored** card rebuilds its inline atom from scratch, so everything the atom can't regenerate must be read back from the card — and the read has to be a *derived obligation*, not a field someone remembers to add. `footnoteDropSpec.createAtom` built its atom with a hard-coded EMPTY body because the `DropCtx` sub-bag its citation twin got (`commandFor`) was never mirrored for footnotes. Re-placing an archived footnote therefore planted an empty atom, and since `getFootnotes()` re-derives BOTH the panel and the serialized `\footnote{}` from that node, the user's text was destroyed in the document. Nothing failed: the spec was registered, the dispatch worked, the node was well-formed. **A "registered and reachable" spec proves nothing about whether it can reach what it needs.**

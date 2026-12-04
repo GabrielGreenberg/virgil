@@ -42,7 +42,7 @@ import { docStructureKey, resolveTouchedBlock } from "@/lib/tiptap/doc-structure
 import type { Link, LinkResolution } from "./_shared/types";
 import { isModeB, isRangedModeB } from "./_shared/types";
 import { normalizeParagraphText } from "./_shared/normalize-text";
-import { isDormantLink } from "./dormant";
+import { heldCopyOf, isDormantLink, markDormant } from "./dormant";
 import { generateEntityId } from "@/lib/uuid";
 import { transactionAdmitted } from "@/lib/tiptap/transaction-admitted";
 import {
@@ -1507,11 +1507,23 @@ export function addTextObjectLink<T extends CardWithLinks>(
   };
 }
 
-/** Remove a TextObject anchor from `card.links`. */
+/** Remove a TextObject anchor from `card.links`.
+ *
+ *  `holding` (task 1672): the history holding an ORPHAN SWEEP parks the
+ *  departed paragraph in — the Mode-A part naming it is kept dormant there
+ *  (a shadow, `@/links/dormant`) rather than dropped, so an Undo that brings
+ *  the paragraph back revives the link. Omitted = a deliberate detach: the
+ *  link is dropped for good, as before. */
 export function removeTextObjectLink<T extends CardWithLinks>(
   card: T,
   textObjectId: string,
+  holding?: string | null,
 ): T {
+  if (holding) {
+    card = markDormant(card as T & { links?: Link[] }, holding, {
+      pids: new Set([textObjectId]),
+    });
+  }
   const links = card.links ?? [];
   let changed = false;
   const next: Link[] = [];
@@ -1629,10 +1641,19 @@ export function setTextAnchorLink<T extends CardWithLinks>(
   return { ...card, links: [...kept, next] };
 }
 
-/** Clear the Mode B text-range anchor. Preserves paragraph anchors. */
+/** Clear the Mode B text-range anchor. Preserves paragraph anchors.
+ *
+ *  `holding` (task 1672): the history holding an ORPHAN SWEEP parks the
+ *  departed highlight in. The card is demoted exactly as without it — plain
+ *  paragraph links on the highlight's pids — and the Mode-B link is ALSO kept,
+ *  dormant in the holding (a shadow, `@/links/dormant`), so an Undo that
+ *  brings the mark back revives the highlight and takes the demotion back
+ *  (`reviveLiveLinks`). Omitted = a deliberate conversion (a re-anchor drop):
+ *  the highlight is let go for good, as before. */
 export function clearTextAnchorLink<T extends CardWithLinks>(
   card: T,
   cardKind: CardKind,
+  holding?: string | null,
 ): T {
   if (!hasTextAnchor(card)) return card;
   const textObjectIds = getLinkedTextObjectIds(card);
@@ -1641,6 +1662,11 @@ export function clearTextAnchorLink<T extends CardWithLinks>(
     (l) => l.anchor.type !== "textObject" || isDormantLink(l),
   );
   const newLinks: Link[] = [...kept];
+  if (holding) {
+    for (const l of card.links ?? []) {
+      if (isRangedModeB(l) && !isDormantLink(l)) newLinks.push(heldCopyOf(l, holding));
+    }
+  }
   for (const pid of textObjectIds) {
     newLinks.push(makeAnchorLink(cardKind, card.id, "paragraph", [pid]));
   }

@@ -60,6 +60,10 @@ export interface AnchorOrphanedDetail {
   docId: string | null;
   anchorId: string;
   kind: string;
+  /** The history holding the strip parks the link in (task 1672) — the hooks
+   *  keep it dormant there (`clearTextAnchorLink(…, holding)`) so an Undo that
+   *  brings the mark back revives it. One per removing batch. */
+  holding?: string | null;
 }
 
 export interface TextObjectOrphanedDetail {
@@ -67,6 +71,9 @@ export interface TextObjectOrphanedDetail {
   docId: string | null;
   uuid: string;
   typeName: string;
+  /** The history holding the sweep parks the link in (task 1672) —
+   *  `removeTextObjectLink(…, holding)`. One per removing batch. */
+  holding?: string | null;
 }
 
 export interface AnchorsRevivedDetail {

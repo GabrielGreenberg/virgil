@@ -808,7 +808,7 @@ export function useRevisions(
   );
 
   const clearCardAnchor = useCallback(
-    (anchorId: string) => {
+    (anchorId: string, holding?: string | null) => {
       update((prev) => {
         if (
           !prev.cards.some((c) => getTextAnchor(c)?.anchorId === anchorId)
@@ -822,6 +822,7 @@ export function useRevisions(
               ? clearTextAnchorLink(
                   c,
                   cardKindFromRecord(c, "revisions"),
+                  holding,
                 )
               : c,
           ),
@@ -834,14 +835,16 @@ export function useRevisions(
   // Orphan listener — clears dead anchorId on the matching revision card.
   // Gated on `docId` by the door (task 598): a sibling pane holding the same
   // anchorId must not strip its own card for a deletion in another document.
-  useAnchorOrphaned(docId, ({ anchorId }) => {
+  useAnchorOrphaned(docId, ({ anchorId, holding }) => {
     // No kind gate: after a reload the event carries the parser-default
     // `kind:"note"` for EVERY `\vlid`, so gating on `kind` made this panel
     // ignore its own orphaned revision mark (BUG1). `clearCardAnchor`
     // already self-filters by anchorId membership (no-match early-return),
     // so the OWNING panel decides — never the stale event kind.
     if (!anchorId) return;
-    clearCardAnchor(anchorId);
+    // Parked, not stripped (task 1672): an Undo that brings the mark back
+    // revives the highlight (`useDormantRevival`).
+    clearCardAnchor(anchorId, holding);
   });
 
   // The LIVE collection (task 1295) — the newest write, not the last render's

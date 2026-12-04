@@ -25,6 +25,7 @@ import {
 } from "@/lib/tiptap/block-uuid-backfill";
 import { linkedAnchorRenderAttrs } from "@/lib/tiptap/linked-anchor-attrs";
 import { linkKindSelector } from "@/links/link-dom-contract";
+import { mintHistoryHolding } from "@/links/dormant";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // LinkedAnchor — invisible mark placed on a text range. Used by Notes,
@@ -264,8 +265,11 @@ export const LinkedAnchorGuard = Extension.create<{
             announceArchivedDepartures(docId, replay, {
               anchorIds: departed.map((a) => a.id),
             });
+            // What is left is parked, not stripped (task 1672): one history
+            // holding for the batch, so an Undo of it revives the cards.
+            const holding = departed.length > 0 ? mintHistoryHolding("departed") : null;
             for (const a of departed) {
-              dispatchAnchorOrphaned({ docId, anchorId: a.id, kind: a.kind });
+              dispatchAnchorOrphaned({ docId, anchorId: a.id, kind: a.kind, holding });
             }
           }, 0);
           return null;
@@ -454,6 +458,9 @@ export const TextObjectOrphanGuard = Extension.create<{
                 .filter((b) => !(state && hasLiveBlock(state, b.uuid)))
                 .map((b) => b.uuid),
             });
+            // Orphans are parked, not stripped (task 1672) — one history
+            // holding for the batch, so an Undo of it revives the links.
+            let holding: string | null = null;
             for (const block of removed) {
               if (state && hasLiveBlock(state, block.uuid)) continue; // resurrected
               // ONE uuid, ONE verdict. A block the batch ABSORBED did not
@@ -482,6 +489,7 @@ export const TextObjectOrphanGuard = Extension.create<{
                 docId: docIdRef?.current ?? null,
                 uuid: block.uuid,
                 typeName: block.typeName,
+                holding: (holding ??= mintHistoryHolding("departed")),
               });
             }
           }, 0);

@@ -105,9 +105,71 @@ export function carryDormancy<T>(
   return { ...(target as object), archivedWith: snippet } as T;
 }
 
-/** True when the card HAS anchor links and every one of them is dormant. */
+// ---------------------------------------------------------------------------
+// HISTORY holdings (task 1672) — a departure the user can still Undo
+// ---------------------------------------------------------------------------
+//
+// A card's reaction to its text LEAVING the document used to be a forward-only
+// sidecar write: the orphan sweeps STRIPPED the dead link and a grab-handle
+// Delete DELETED the contained cards, so an Undo brought the words back and
+// nothing brought the card side back. The rule now: **a departure parks the
+// link dormant in a HISTORY holding — never a strip, never a delete — and the
+// reviver wakes it by liveness when an Undo (or any re-insertion) brings its
+// target back.** Two kinds of holding, told apart by the id's prefix:
+//
+//   - `departed:` — an ORDINARY removal's orphan sweep (Backspace, a select-
+//     delete, the Undo that takes a passage away, …). The card stays exactly
+//     as visible as the strip left it — a highlight's note demoted to its
+//     paragraph, a paragraph's todo unanchored — and the held link is a
+//     SHADOW: every reader ignores it (it counts for no dormancy state, names
+//     no passage), only the reviver's index sees it.
+//   - `deleted:` — the cards a grab-handle DELETE contained. They travel like
+//     an Archive's (`markDormant`: hidden while held) instead of being deleted.
+//
+// Neither is an archive snippet, so the load reconcile settles a link still
+// held in one as MISSING (`settleDormancy`): revived on live text, otherwise
+// released — the strip is FINALISED only once history (which does not survive
+// a reload) can no longer bring the text back. A `deleted:` card released that
+// way stays an ordinary archived card (never silently destroyed).
+
+/** Prefix of an ordinary departure's holding (the orphan sweeps). */
+export const DEPARTED_HOLDING_PREFIX = "departed:";
+/** Prefix of a grab-handle Delete's holding (its contained cards). */
+export const DELETED_HOLDING_PREFIX = "deleted:";
+
+let holdingSeq = 0;
+/** A fresh history holding id. Unique across sessions too (a held link is
+ *  written to the sidecar and released only on the next load). */
+export function mintHistoryHolding(kind: "departed" | "deleted"): string {
+  holdingSeq = (holdingSeq + 1) % 0x10000;
+  const prefix = kind === "departed" ? DEPARTED_HOLDING_PREFIX : DELETED_HOLDING_PREFIX;
+  return `${prefix}${Date.now().toString(36)}-${holdingSeq.toString(36)}${Math.random()
+    .toString(36)
+    .slice(2, 6)}`;
+}
+
+export function isDepartedHolding(id: string | null | undefined): boolean {
+  return typeof id === "string" && id.startsWith(DEPARTED_HOLDING_PREFIX);
+}
+
+/** A link held by an ordinary departure — invisible to every dormancy reader
+ *  but the reviver's index ({@link dormantKeysOf}). */
+export function isShadowLink(link: Link): boolean {
+  return isDormantLink(link) && isDepartedHolding(link.archivedWith);
+}
+
+/** A copy of `link` held in `holdingId` — the departure-sweep writer
+ *  (`clearTextAnchorLink`'s held twin, `@/links/links`). */
+export function heldCopyOf(link: Link, holdingId: string): Link {
+  return { ...link, archivedWith: holdingId };
+}
+
+/** True when the card HAS anchor links and every one of them is dormant.
+ *  Shadow links (task 1672) are not the card's anchors for this question. */
 export function isFullyDormant(card: { links?: Link[] }): boolean {
-  const anchors = (card.links ?? []).filter((l) => l.anchor.type === "textObject");
+  const anchors = (card.links ?? []).filter(
+    (l) => l.anchor.type === "textObject" && !isShadowLink(l),
+  );
   return anchors.length > 0 && anchors.every(isDormantLink);
 }
 
@@ -283,7 +345,8 @@ export function markDormant<T extends DormantCardShape>(
   }
   const out: T = { ...card, links: next };
   const byHand = card.archived === true && !isArchivedWithText(card);
-  if (isFullyDormant(out) && !byHand) {
+  // A departure's shadow hold never archives the card (task 1672).
+  if (isFullyDormant(out) && !byHand && !isDepartedHolding(snippetId)) {
     out.archived = true;
     out.archivedWith = snippetId;
   }
@@ -318,16 +381,66 @@ function reviveWhere<T extends DormantCardShape>(
   const links = card.links;
   if (!links || !links.some(isDormantLink)) return card;
   let revived = false;
-  const next = links.map((l) => {
+  let next = links.map((l) => {
     if (!isDormantLink(l) || !which(l) || !isTargetLive(l, live)) return l;
     revived = true;
     return stripLinkDormancy(l);
   });
   if (!revived) return card;
+  next = dropDepartureResidue(links, next);
   const out: T = { ...card, links: next };
   if (isArchivedWithText(card)) {
     delete out.archivedWith;
     delete out.archived;
+  }
+  return out;
+}
+
+/**
+ * What a departure's strip LEFT BEHIND, dropped when its shadow revives (task
+ * 1672). The sweep demoted a highlight to plain paragraph links on its pids
+ * (`clearTextAnchorLink`); once the highlight's mark is back those are the
+ * same anchor twice, so a revived shadow Mode-B link takes back the live
+ * Mode-A links it subsumes. A revived shadow Mode-A link whose pids a live
+ * link already covers (the card was re-anchored there meanwhile) is dropped
+ * rather than duplicated. Only SHADOW revivals do this — an archive's revival
+ * leaves the card's other links alone, as before.
+ */
+function dropDepartureResidue(before: readonly Link[], after: Link[]): Link[] {
+  const revivedShadows = after.filter((l, i) => before[i] !== l && isShadowLink(before[i]));
+  if (revivedShadows.length === 0) return after;
+  const subsumedBy = new Set<string>();
+  for (const l of revivedShadows) {
+    if (l.anchor.type === "textObject" && isModeB(l)) {
+      for (const pid of l.anchor.textObjectIds) if (pid) subsumedBy.add(pid);
+    }
+  }
+  const revived = new Set(revivedShadows);
+  const out: Link[] = [];
+  const covered = new Set<string>();
+  // Live non-revived links first claim their pids (so a revived shadow Mode-A
+  // link defers to an anchor the card already has).
+  for (const l of after) {
+    if (revived.has(l) || isDormantLink(l) || l.anchor.type !== "textObject") continue;
+    if (isModeB(l)) continue;
+    const ids = l.anchor.textObjectIds.filter(Boolean);
+    if (ids.length > 0 && ids.every((p) => subsumedBy.has(p))) continue; // residue
+    for (const p of ids) covered.add(p);
+  }
+  for (const l of after) {
+    if (l.anchor.type !== "textObject" || isDormantLink(l) || isModeB(l)) {
+      out.push(l);
+      continue;
+    }
+    const ids = l.anchor.textObjectIds.filter(Boolean);
+    if (!revived.has(l)) {
+      if (ids.length > 0 && ids.every((p) => subsumedBy.has(p))) continue; // residue
+      out.push(l);
+      continue;
+    }
+    if (ids.length > 0 && ids.every((p) => covered.has(p) || subsumedBy.has(p))) continue;
+    for (const p of ids) covered.add(p);
+    out.push(l);
   }
   return out;
 }
@@ -446,7 +559,7 @@ export function insertionTouchesDormant(
 export function passageOf(card: DormantCardShape): string | null {
   const own = dormantSnippetOf(card);
   if (own) return own;
-  for (const l of card.links ?? []) if (isDormantLink(l)) return l.archivedWith!;
+  for (const l of card.links ?? []) if (isDormantLink(l) && !isShadowLink(l)) return l.archivedWith!;
   return null;
 }
 
@@ -492,7 +605,8 @@ export function releaseFromSnippet<T extends DormantCardShape>(card: T, snippetI
   if (linked) out.links = links!.filter((l) => l.archivedWith !== snippetId);
   if (owned) {
     const still = isFullyDormant(out)
-      ? (out.links ?? []).find((l) => l.anchor.type === "textObject")?.archivedWith
+      ? (out.links ?? []).find((l) => l.anchor.type === "textObject" && !isShadowLink(l))
+          ?.archivedWith
       : undefined;
     if (still) out.archivedWith = still;
     else delete out.archivedWith;

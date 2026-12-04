@@ -548,7 +548,7 @@ export function useReports(
   );
 
   const clearCardAnchor = useCallback(
-    (anchorId: string) => {
+    (anchorId: string, holding?: string | null) => {
       update((prev) => {
         if (!prev.cards.some((c) => getTextAnchor(c)?.anchorId === anchorId)) {
           return prev;
@@ -557,7 +557,7 @@ export function useReports(
           ...prev,
           cards: prev.cards.map((c) =>
             getTextAnchor(c)?.anchorId === anchorId
-              ? clearTextAnchorLink(c, c.kind)
+              ? clearTextAnchorLink(c, c.kind, holding)
               : c,
           ),
         };
@@ -569,13 +569,15 @@ export function useReports(
   // Orphan listener — clears dead anchorId on the matching report card.
   // Gated on `docId` by the door (task 598): a sibling pane holding the same
   // anchorId must not strip its own card for a deletion in another document.
-  useAnchorOrphaned(docId, ({ anchorId }) => {
+  useAnchorOrphaned(docId, ({ anchorId, holding }) => {
     // No kind gate: a reloaded orphan event carries the parser-default
     // `kind:"note"`, so gating made this panel ignore its own orphaned
     // report mark (BUG1). `clearCardAnchor` self-filters by anchorId
     // membership (no-match early-return) — the owning panel decides.
     if (!anchorId) return;
-    clearCardAnchor(anchorId);
+    // Parked, not stripped (task 1672): an Undo that brings the mark back
+    // revives the highlight (`useDormantRevival`).
+    clearCardAnchor(anchorId, holding);
   });
 
   // The LIVE collection (task 1295) — the newest write, not the last render's

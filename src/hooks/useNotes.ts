@@ -345,7 +345,7 @@ export function useNotes(docId: string | null, externalPristine?: PristineKindAp
   // anchor on the matching card (note or highlight). Highlights with no
   // anchor are kept; the card stays orphaned in the panel until deleted.
   const clearCardAnchor = useCallback(
-    (anchorId: string) => {
+    (anchorId: string, holding?: string | null) => {
       update((prev) => {
         if (!prev.cards.some((c) => getTextAnchor(c)?.anchorId === anchorId)) {
           return prev;
@@ -353,8 +353,8 @@ export function useNotes(docId: string | null, externalPristine?: PristineKindAp
         return {
           cards: prev.cards.map((c) => {
             if (getTextAnchor(c)?.anchorId !== anchorId) return c;
-            if (c.kind === "note") return clearTextAnchorLink(c, "note");
-            if (c.kind === "highlight") return clearTextAnchorLink(c, "highlight");
+            if (c.kind === "note") return clearTextAnchorLink(c, "note", holding);
+            if (c.kind === "highlight") return clearTextAnchorLink(c, "highlight", holding);
             return c;
           }),
         };
@@ -365,13 +365,15 @@ export function useNotes(docId: string | null, externalPristine?: PristineKindAp
 
   // Gated on `docId` by the door (task 598): a sibling pane holding the same
   // anchorId must not strip its own card for a deletion in another document.
-  useAnchorOrphaned(docId, ({ anchorId }) => {
+  useAnchorOrphaned(docId, ({ anchorId, holding }) => {
     // No kind gate: a reloaded orphan event carries the parser-default
     // `kind:"note"` for every `\vlid`, so gating could mis-route across
     // panels (BUG1). `clearCardAnchor` self-filters by anchorId membership
     // (no-match early-return) — the owning panel decides.
     if (!anchorId) return;
-    clearCardAnchor(anchorId);
+    // Parked, not stripped (task 1672): an Undo that brings the mark back
+    // revives the highlight (`useDormantRevival`).
+    clearCardAnchor(anchorId, holding);
   });
 
   // Card-id-keyed Mode-B → Mode-A conversion. Unlike `clearCardAnchor`
