@@ -452,12 +452,14 @@ class CorpusUnion(unittest.TestCase):
         self.assertEqual(len(dream._read_corpus(self.live)), 2)
 
     def test_the_window_and_the_lifetime_read_the_same_union(self):
-        """`digest` re-selects to re-derive the marker authoritatively; a union
-        the two halves disagreed about would advance the marker past a memo the
+        """`digest` re-selects to re-derive its `consumed` list authoritatively;
+        a union the two halves disagreed about would mark consumed a memo the
         run never reported."""
         _memo(self.old, "2026-08-30", "11-02-00", "draft-footnote")
+        empty = dream.Ledger(set(), None, None)
         self.assertEqual(
-            [r["path"] for r in dream._select(self.live, None, self.extra)],
+            [r["path"] for r in dream._window(
+                dream._read_corpus(self.live, self.extra), empty)],
             [r["path"] for r in dream._read_corpus(self.live, self.extra)])
 
 
@@ -467,19 +469,17 @@ class CorpusUnion(unittest.TestCase):
 
 
 class LateArrivals(unittest.TestCase):
-    """A memo that ARRIVES after the window that would have selected it closed.
+    """A memo that ARRIVES after the dream that would have read it already ran.
 
-    The loss this change INTRODUCES, and the one no other flag can see. The
-    marker is a timestamp high-water mark, which was sound while the writer and
-    the reader shared a disk: a memo existed the moment it was written. With
-    the mailbox synced across machines that identity breaks — written on the
-    cowork machine at 09:00, synced at 23:00, behind tonight's marker forever —
-    and every other flag reports a perfectly healthy night over it.
-
-    Detection, not prevention: preventing it means replacing the high-water
-    marker with a seen-SET, which renegotiates the discipline the hold-guard,
-    the digest and `_filter_since` are all built on. Refusing to call it a
-    quiet night is what can be done honestly here."""
+    With the mailbox synced across machines a memo can be written on the
+    cowork machine at 09:00 and synced at 23:00. Under the old timestamp
+    marker that memo sorted below tonight's marker forever (task 521 could only
+    DETECT it, as `unreachableMemos`). Task 1383 replaced the marker with a
+    SEEN-SET: a memo is in the window iff no digest's `consumed` list names it,
+    so the late memo is simply read the next night — there is nothing left to
+    detect. The migration night (old digests carry only a `marker`) keeps the
+    same guarantee by asking whether the memo had ARRIVED when that marker was
+    written (`_legacy_covered`)."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -495,38 +495,67 @@ class LateArrivals(unittest.TestCase):
         ts = datetime.fromisoformat(when.replace("Z", "+00:00")).timestamp()
         os.utime(path, (ts, ts))
 
-    def test_a_memo_that_synced_late_is_NAMED_not_silently_skipped(self):
+    def _seen_set(self, consumed: set[str]):
+        return dream.Ledger(consumed, None, Path("prior.md"))
+
+    def _legacy(self):
+        return dream.Ledger(set(), self.marker, Path("prior.md"), self.prior)
+
+    def test_a_memo_that_synced_late_is_READ_under_the_seen_set(self):
         late = _memo(self.sink, "2026-08-31", "09-00-00", "draft-footnote")
         self._arrived(late, "2026-08-31T23:30:00.000Z")   # after the dream ran
         corpus = dream._read_corpus(self.sink)
-        self.assertEqual(dream._filter_since(corpus, self.marker), [],
-                         "it sorts below the marker — no window will ever hold it")
-        self.assertEqual(dream._unreachable_memos(corpus, self.marker, self.prior),
+        # Last night consumed other memos, never this one — so tonight reads it,
+        # however old its timestamp.
+        window = dream._window(corpus, self._seen_set({"2026-08-31/21-00-00-x.md"}))
+        self.assertEqual([r["path"] for r in window],
                          ["2026-08-31/09-00-00-draft-footnote.md"])
 
-    def test_a_memo_an_EARLIER_dream_read_is_not_a_loss(self):
-        """The control that keeps this from indicting the ordinary case: almost
-        every memo in the corpus is below the marker, because a previous dream
-        read it. Arrival is what separates the two."""
+    def test_a_memo_an_EARLIER_dream_consumed_is_never_reread(self):
         old = _memo(self.sink, "2026-08-30", "09-00-00", "draft-footnote")
         self._arrived(old, "2026-08-30T09:00:05.000Z")
         corpus = dream._read_corpus(self.sink)
-        self.assertEqual(dream._unreachable_memos(corpus, self.marker, self.prior), [])
+        self.assertEqual(
+            dream._window(corpus, self._seen_set({"2026-08-30/09-00-00-draft-footnote.md"})),
+            [])
 
-    def test_a_memo_ABOVE_the_marker_is_tonights_window_not_a_loss(self):
-        fresh = _memo(self.sink, "2026-09-01", "09-00-00", "draft-footnote")
-        self._arrived(fresh, "2026-09-01T09:00:05.000Z")
-        corpus = dream._read_corpus(self.sink)
-        self.assertEqual(dream._unreachable_memos(corpus, self.marker, self.prior), [])
-
-    def test_it_fails_CLOSED_with_nothing_to_measure_against(self):
+    def test_MIGRATION_night_reads_a_late_arrival_below_the_legacy_marker(self):
         late = _memo(self.sink, "2026-08-31", "09-00-00", "draft-footnote")
         self._arrived(late, "2026-08-31T23:30:00.000Z")
         corpus = dream._read_corpus(self.sink)
-        self.assertEqual(dream._unreachable_memos(corpus, None, self.prior), [],
-                         "bootstrap: no marker, so nothing is behind one")
-        self.assertEqual(dream._unreachable_memos(corpus, self.marker, None), [],
-                         "no prior digest to date arrival against — claim nothing")
+        ledger = self._legacy()
+        self.assertEqual([r["path"] for r in dream._window(corpus, ledger)],
+                         ["2026-08-31/09-00-00-draft-footnote.md"],
+                         "arrived after the legacy digest ran — never read, so read now")
+        self.assertEqual(dream._seeded(corpus, ledger), [],
+                         "and it is NOT credited to the old dreams")
+
+    def test_MIGRATION_night_credits_what_the_legacy_marker_really_covered(self):
+        old = _memo(self.sink, "2026-08-30", "09-00-00", "draft-footnote")
+        self._arrived(old, "2026-08-30T09:00:05.000Z")
+        fresh = _memo(self.sink, "2026-09-01", "09-00-00", "draft-footnote")
+        self._arrived(fresh, "2026-09-01T09:00:05.000Z")
+        corpus = dream._read_corpus(self.sink)
+        ledger = self._legacy()
+        self.assertEqual([r["path"] for r in dream._window(corpus, ledger)],
+                         ["2026-09-01/09-00-00-draft-footnote.md"])
+        self.assertEqual(dream._seeded(corpus, ledger),
+                         ["2026-08-30/09-00-00-draft-footnote.md"])
+
+    def test_the_legacy_marker_is_INERT_once_any_digest_carries_a_seen_set(self):
+        d = Path(self._tmp.name) / "digests"
+        d.mkdir()
+        (d / "2026-08-31.md").write_text(
+            "---\ndreamedAt: 2026-08-31T22:05:00.000Z\n"
+            "marker: 2026-08-31T22:00:00.000Z\nmarkerMemo: x.md\n---\n")
+        self.assertEqual(dream._read_ledger(d).legacy[0], "2026-08-31T22:00:00.000Z")
+        (d / "2026-09-01.md").write_text(
+            "---\ndreamedAt: 2026-09-01T22:05:00.000Z\nconsumed: []\n"
+            'seeded: ["a.md"]\n---\n')
+        ledger = dream._read_ledger(d)
+        self.assertIsNone(ledger.legacy)
+        self.assertEqual(ledger.consumed, {"a.md"})
+        self.assertEqual(ledger.latest.name, "2026-09-01.md")
 
 
 class ReportsChannel(unittest.TestCase):
@@ -811,15 +840,14 @@ class UnionEndToEnd(unittest.TestCase):
     def test_the_banner_quotes_the_WINDOW_count_not_the_lifetime_one(self):
         """The leg that separates the two numbers. With no prior digest the
         window IS the corpus and both spellings read the same — so this
-        fixture puts a marker BETWEEN two superseded-sink memos, which is the
-        state the first run after this lands is actually in: a thirteen-day
-        backlog, all of it behind the inherited marker. Saying "they were read"
-        of those is the guard-overstating-its-reach failure."""
+        fixture has a prior digest CONSUME one of two superseded-sink memos.
+        Saying "they were read tonight" of the consumed one is the
+        guard-overstating-its-reach failure."""
         prior = self.digests / "2026-08-31.md"
         prior.write_text(
             "---\ndreamedAt: 2026-08-31T22:05:00.000Z\n"
-            "marker: 2026-08-31T22:00:00.000Z\n"
-            "markerMemo: 2026-08-31/22-00-00-dream.md\n---\n\n# prior\n")
+            'consumed: ["2026-08-20/09-00-00-draft-footnote.md"]\n'
+            "---\n\n# prior\n")
         _memo(self.stale, "2026-08-20", "09-00-00", "draft-footnote")   # behind
         _memo(self.stale, "2026-09-01", "09-00-00", "draft-footnote")   # ahead
         text = self._digest()
@@ -828,10 +856,28 @@ class UnionEndToEnd(unittest.TestCase):
         self.assertIn("2 real skill memo(s) sit in a SUPERSEDED sink", text)
         self.assertIn("only **1** of them fell", text)
 
-    def test_an_unreachable_memo_is_BANNERED_in_the_digest(self):
-        """End to end: a memo that synced late is behind the marker, in the
-        corpus, in NO window — and the digest says so rather than reporting a
-        quiet night over it."""
+    def test_a_late_synced_memo_is_READ_end_to_end(self):
+        """End to end (task 1383): a memo that synced in after the last dream,
+        with a timestamp older than everything that dream read, is in NO
+        digest's `consumed` list — so tonight's digest reads and consumes it.
+        Under the old timestamp marker it was behind the marker forever."""
+        prior = self.digests / "2026-08-31.md"
+        prior.write_text(
+            "---\ndreamedAt: 2026-08-31T22:05:00.000Z\n"
+            'consumed: ["2026-08-31/22-00-00-dream.md"]\n'
+            "---\n\n# prior\n")
+        late = _memo(self.stale, "2026-08-31", "09-00-00", "draft-footnote")
+        ts = datetime.fromisoformat("2026-08-31T23:30:00+00:00").timestamp()
+        os.utime(late, (ts, ts))
+        text = self._digest()
+        self.assertIn("memoCount: 1", text)
+        self.assertIn('consumed: ["2026-08-31/09-00-00-draft-footnote.md"]', text)
+        self.assertNotIn("unreachableMemos", text, "the detector is retired")
+
+    def test_MIGRATION_night_reads_a_late_synced_memo_and_seeds_nothing_else(self):
+        """The same memo, with only a PRE-seen-set (marker-only) digest behind
+        it: it arrived after that digest ran, so the migration night reads it
+        too, and credits nothing to the legacy dreams."""
         prior = self.digests / "2026-08-31.md"
         prior.write_text(
             "---\ndreamedAt: 2026-08-31T22:05:00.000Z\n"
@@ -841,11 +887,8 @@ class UnionEndToEnd(unittest.TestCase):
         ts = datetime.fromisoformat("2026-08-31T23:30:00+00:00").timestamp()
         os.utime(late, (ts, ts))
         text = self._digest()
-        self.assertIn("unreachableMemos: 1", text)
-        self.assertIn("ARRIVED after the window", text)
-        self.assertIn("2026-08-31/09-00-00-draft-footnote.md", text,
-                      "the banner NAMES the memo so it can still be read by hand")
-        self.assertIn("memoCount: 0", text, "…and no window ever holds it")
+        self.assertIn("memoCount: 1", text)
+        self.assertIn("seeded: \n", text)
 
     def test_a_pin_suppresses_the_union_END_TO_END(self):
         """The control. `VIRGIL_DEV_MEMOS_DIR` is a caller saying where the

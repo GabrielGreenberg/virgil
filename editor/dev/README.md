@@ -345,7 +345,7 @@ scripts; unlike reflect, it also *acts* — so the riskier landing decisions are
 made by a guard, not by feel.
 
 - **[`dream.py`](../scripts/dream.py)** — `select` (find + group the memos since
-  the last dream) and `digest` (write the morning summary + the next marker).
+  the last dream) and `digest` (write the morning summary + the `consumed` seen-set).
   Gated on DEV mode (`dev_mode_enabled`); reuses `reflect._parse_memo` (no second parser).
 - **[`dream_land.py`](../scripts/dream_land.py)** — `classify_change` →
   `acts` / `proposes` / `refused` (how big and how risky), and over it
@@ -362,13 +362,20 @@ detector on the same rails as the task worker's idle-time audits, and
 
 ### Since-last-dream selection
 
-Each digest records a high-water `marker` (the greatest memo timestamp it
-processed, with the memo path as the tie-break). The next `select` reads only
-memos **strictly after** it, so an already-digested memo is never re-processed.
-No prior digest → the bootstrap dream reads every memo. (A re-`--tag`'d old memo
-keeps its original `reflectedAt`, so it is not re-selected — matching "don't
-re-process"; re-selecting a re-tagged memo via a future `updatedAt` channel
-remains a forward item, deferred past the chip-19 unification.)
+A **seen-set**, not a timestamp (task 1383). Each digest records `consumed:` —
+a one-line JSON array of the memo paths it dreamed over — and the next `select`
+reads every memo **no digest consumed**, so an already-digested memo is never
+re-processed and a memo synced in late with an old timestamp is still read.
+`select` also records the window it showed (`dream-digests/.selection.json`),
+and `digest` consumes only memos in it: a same-day digest re-run without a fresh
+`select` cannot mark the run's own unread step-8 memo as consumed. No prior
+digest → the bootstrap dream reads every memo. Digests written before the
+seen-set carry only a `marker`; while no digest carries `consumed`, the newest
+such marker still bounds the window (the migration night), and that night's
+digest credits what the marker covered as `seeded:` so the marker is inert
+afterwards. (A re-`--tag`'d old memo keeps its path, so it stays consumed —
+matching "don't re-process"; re-selecting a re-tagged memo via a future
+`updatedAt` channel remains a forward item.)
 
 ### The two verdicts, and the one routing (task 522)
 
@@ -413,9 +420,9 @@ loop runs *inside*.
 
 `editor/dev/dream-digests/<YYYY-MM-DD>.md` — **gitignored**, the sibling of
 `memos/` and `iterations/` (with a checked-in `.gitkeep`). Written **every**
-run, even a no-op night. Frontmatter carries `dreamedAt` / `since` / `marker` /
-`markerMemo` / the acted/proposed/refused/gates counts / `reflectOwed` /
-`taskQueuePresent` / `dreamSha`; the body lists the three verdict buckets and
+run, even a no-op night. Frontmatter carries `dreamedAt` / `since` /
+the acted/proposed/refused/gates counts / `reflectOwed` /
+`taskQueuePresent` / `dreamSha` / `consumed` (+ `seeded` on the migration night); the body lists the three verdict buckets and
 the red-gates bucket — each entry naming **the
 task it was filed as** and that task's queue, or rendering **NOT FILED**, which
 is what a finding that reached no queue is — plus the counts by
@@ -427,7 +434,7 @@ clock is pinnable via `VIRGIL_DREAM_NOW` (mirroring reflect's `VIRGIL_REFLECT_NO
 
 The dream is itself a Virgil skill, so it reflects on its **own** run via
 `/editor/reflect <docPath> dream -` **after** the digest — that `skill=dream`
-memo lands past this run's marker, so the next dream reads it first (it's the
+memo is in no digest's `consumed` list, so the next dream reads it, once (it's the
 dream's own track record). "The first dreams will be the worst."
 
 ### Scheduling (wired — two Claude scheduled tasks)

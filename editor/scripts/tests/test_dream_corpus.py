@@ -108,7 +108,8 @@ class CorpusLifetime(unittest.TestCase):
 
 
 class OneScanTwoQuestions(unittest.TestCase):
-    """`_select` must stay byte-identical to the pre-split behaviour."""
+    """The window is a pure function of ONE corpus read and the seen-set
+    (task 1383): `corpus − ∪(consumed)`, order preserved."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -120,24 +121,26 @@ class OneScanTwoQuestions(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_select_equals_filter_over_corpus(self):
+    def test_window_is_corpus_minus_consumed(self):
         corpus = dream._read_corpus(self.root)
-        for marker in (None, dream._memo_sort_key(corpus[0]),
-                       dream._memo_sort_key(corpus[-1])):
+        paths = [r["path"] for r in corpus]
+        for consumed in (set(), {paths[0]}, {paths[1]}, set(paths)):
+            ledger = dream.Ledger(consumed, None, None)
             self.assertEqual(
-                [r["path"] for r in dream._select(self.root, marker)],
-                [r["path"] for r in dream._filter_since(corpus, marker)],
-                f"marker={marker!r}")
+                [r["path"] for r in dream._window(corpus, ledger)],
+                [p for p in paths if p not in consumed],
+                f"consumed={consumed!r}")
 
-    def test_select_still_filters_strictly_after_the_marker(self):
+    def test_consumption_is_by_identity_not_position(self):
+        """Consuming the NEWEST memo says nothing about the older ones — the
+        property a timestamp marker could not have."""
         corpus = dream._read_corpus(self.root)
-        got = dream._select(self.root, dream._memo_sort_key(corpus[0]))
-        self.assertEqual(len(got), 2)
-        self.assertNotIn(corpus[0]["path"], [r["path"] for r in got])
+        got = dream._window(corpus, dream.Ledger({corpus[-1]["path"]}, None, None))
+        self.assertEqual([r["path"] for r in got],
+                         [corpus[0]["path"], corpus[1]["path"]])
 
     def test_absent_sink_selects_nothing(self):
         missing = Path(self._tmp.name) / "nope"
-        self.assertEqual(dream._select(missing, None), [])
         self.assertEqual(dream._read_corpus(missing), [])
 
 

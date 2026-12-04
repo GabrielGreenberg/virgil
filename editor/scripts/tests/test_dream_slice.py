@@ -494,17 +494,19 @@ reflect(mem, sb, "draft-suggestion", "-", now="2026-06-06T10:00:00")
 reflect(mem, sb, "draft-footnote", "-", now="2026-06-06T10:05:00")
 sel1 = select(mem, dig, now="2026-06-06T23:00:00")
 check(sel1["bootstrap"] is True and sel1["memoCount"] == 2, "first dream: bootstrap, 2 memos")
-check(sel1["marker"] == "2026-06-06T10:05:00.000Z", "marker = latest memo timestamp")
-# Lay down the digest, recording that marker.
+check("marker" not in sel1 and "markerHeld" not in sel1,
+      "select publishes no timestamp marker (task 1383: the seen-set replaced it)")
+# Lay down the digest, recording what it consumed.
 r = dream(mem, dig, "digest", now="2026-06-06T23:00:00")
 check(r.returncode == 0 and (Path(dig) / "2026-06-06.md").exists(), "digest written for the first dream")
-# A new memo AFTER the marker, plus re-running: only the new one is selected.
+# A new memo after the digest, plus re-running: only the new one is selected.
 reflect(mem, sb, "answer-todo-request", "-", now="2026-06-07T09:00:00")
 sel2 = select(mem, dig, now="2026-06-07T23:00:00")
 check(sel2["bootstrap"] is False, "second dream: not a bootstrap (a prior digest exists)")
 check(sel2["memoCount"] == 1 and sel2["memos"][0]["skill"] == "answer-todo-request",
-      "second dream: only the post-marker memo is selected (digested ones skipped)")
-check(sel2["since"] == "2026-06-06T10:05:00.000Z", "second dream: 'since' = the prior marker")
+      "second dream: only the unconsumed memo is selected (digested ones skipped)")
+check(sel2["since"] == "2026-06-06T23:00:00.000Z",
+      "second dream: 'since' = the prior digest's dreamedAt (a label, not the rule)")
 # A no-new-memo dream is a clean zero-memo selection.
 r = dream(mem, dig, "digest", now="2026-06-07T23:00:00")  # digest the 2nd dream
 sel_empty = select(mem, dig, now="2026-06-08T23:00:00")
@@ -537,8 +539,10 @@ text = digest_path.read_text()
 fm, _ = __import__("reflect")._parse_memo(text)
 check(fm.get("acted") == "1" and fm.get("proposed") == "1" and fm.get("refused") == "1",
       "digest frontmatter carries the acted/proposed/refused counts")
-check(fm.get("marker") == "2026-06-06T10:01:00.000Z" and fm.get("memoCount") == "2",
-      "digest frontmatter carries the marker + memoCount")
+check(json.loads(fm.get("consumed", "null")) == [
+          "2026-06-06/10-00-00-draft-footnote.md",
+          "2026-06-06/10-01-00-draft-suggestion.md"] and fm.get("memoCount") == "2",
+      "digest frontmatter carries the consumed seen-set + memoCount")
 # RENEGOTIATED (task 522): these legs pinned "## Acted"/"## Proposed" headings
 # and a `git merge <branch>` / `git apply <patch>` POINTER. The dream neither
 # merges nor exports now — the three buckets keep their keys (they are the
@@ -570,7 +574,7 @@ check("## Self-note" in text and "low confidence" in text, "self-note rendered")
 # meaning) — and the agent's free-text line is stamped as `selfNote`.
 check("\nbootstrap: true\n" in text and "\nselfNote: true\n" in text,
       "frontmatter: bootstrap = first dream (a fresh sandbox); selfNote = the line was written")
-check("Next dream reads memos after marker" in text, "digest records the next-dream marker line")
+check("Next dream reads every memo no digest has consumed" in text, "digest records the next-dream seen-set line")
 
 
 # ── (f) the bootstrap recursion (a skill=dream memo the next dream reads) ─────
@@ -632,23 +636,21 @@ check(LENS_RESULTS <= ALL_RESULTS, "every result-lens key is a real apply_respon
 check(LENS_RESULTS <= set(RESULT_TIER), "every result-lens key has a reflect tier floor")
 
 
-# ── an empty marker must not make a whole digest INVISIBLE ───────────────────
-# The zero-memo bootstrap night writes `marker:` blank (_advance_marker's
-# fallback).  _last_marker used to `continue` past such a digest entirely, so it
-# lost the digest PATH along with the marker -- and that path is what becomes
-# _advance_marker's `prior_digest_at`, the argument that ARMS the trailing
-# self-memo hold.  An empty marker therefore inverted the guard's stated failure
-# direction from "redundant re-read" to "lose a reflection outright".
-print("\n=== an empty marker does not hide the digest (hold guard stays armed) ===")
+# ── an EMPTY seen-set is still a prior digest ────────────────────────────────
+# Task 1383 retired the timestamp marker. Its empty value used to conflate "no
+# high-water mark" with "no dream has run" (2026-08-23), which disarmed the
+# trailing-self-memo hold. Under the seen-set there is no hold to arm: a
+# zero-memo night records `consumed: []`, the digest still EXISTS (so not
+# bootstrap), and a step-8 self-memo written after it is simply unconsumed.
+print("\n=== an empty seen-set: still a prior digest, self-memo still read ===")
 
 
-def _write_digest(digests, name, dreamed_at, marker=""):
+def _write_digest(digests, name, dreamed_at, consumed="[]"):
     Path(digests, name).write_text(
         "---\n"
         f"dreamedAt: {dreamed_at}\n"
-        f"marker: {marker}\n"
-        "markerMemo: \n"
         "memoCount: 0\n"
+        f"consumed: {consumed}\n"
         "---\n\n# Dream digest\n", encoding="utf-8")
 
 
@@ -663,36 +665,20 @@ def _write_memo(memos, day, name, skill, reflected_at, tier="noted"):
         "---\n\n## What went wrong\nbody\n", encoding="utf-8")
 
 
-def _emptymarker_tree(marker=""):
-    mem = tempfile.mkdtemp(prefix="emk-m-")
-    dig = tempfile.mkdtemp(prefix="emk-d-")
-    _write_memo(mem, "2026-08-20", "10-00-00-draft-footnote.md",
-                "draft-footnote", "2026-08-20T10:00:00.000Z")
-    _write_digest(dig, "2026-08-21.md", "2026-08-21T05:00:00.000Z", marker=marker)
-    # a trailing step-8 self-reflection, written AFTER that digest ran
-    _write_memo(mem, "2026-08-21", "05-30-00-dream.md",
-                "dream", "2026-08-21T05:30:00.000Z", tier="flagged")
-    return mem, dig
-
-
-mem, dig = _emptymarker_tree(marker="")
-sel = select(mem, dig, now="2026-08-22T23:00:00")
-check(sel["lastDigest"] is not None,
-      "a digest that recorded NO marker is still seen as a prior digest")
-check(sel["markerHeld"] == ["2026-08-21/05-30-00-dream.md"],
-      "hold guard stays ARMED after an empty-marker night (the self-memo is held back)")
-check(sel["marker"] != "2026-08-21T05:30:00.000Z",
-      "the marker does NOT advance onto the unread self-reflection")
-check(sel["bootstrap"] is True,
-      "no high-water mark anywhere → still bootstrap (read every memo)")
-
-# control: the same tree with a marker present behaved correctly before and must
-# keep behaving correctly -- a non-regression pin, not a defect leg.
-mem, dig = _emptymarker_tree(marker="2026-08-19T00:00:00.000Z")
-sel = select(mem, dig, now="2026-08-22T23:00:00")
-check(sel["bootstrap"] is False, "control: a recorded marker still means not-bootstrap")
-check(sel["markerHeld"] == ["2026-08-21/05-30-00-dream.md"],
-      "control: hold guard armed when the marker is present")
+mem = tempfile.mkdtemp(prefix="emk-m-")
+dig = tempfile.mkdtemp(prefix="emk-d-")
+_write_memo(mem, "2026-08-20", "10-00-00-draft-footnote.md",
+            "draft-footnote", "2026-08-20T10:00:00.000Z")
+_write_digest(dig, "2026-08-21.md", "2026-08-21T05:00:00.000Z",
+              consumed='["2026-08-20/10-00-00-draft-footnote.md"]')
+_write_digest(dig, "2026-08-22.md", "2026-08-22T05:00:00.000Z", consumed="[]")
+_write_memo(mem, "2026-08-22", "05-30-00-dream.md",
+            "dream", "2026-08-22T05:30:00.000Z", tier="flagged")
+sel = select(mem, dig, now="2026-08-23T23:00:00")
+check(sel["lastDigest"] == "2026-08-22.md" and sel["bootstrap"] is False,
+      "a digest that consumed NOTHING is still the prior digest (not bootstrap)")
+check([m["path"] for m in sel["memos"]] == ["2026-08-22/05-30-00-dream.md"],
+      "the trailing self-memo is selected; the consumed memo is not")
 
 # control: a genuinely first dream -- no digest at all -- must still read as one.
 mem2 = tempfile.mkdtemp(prefix="emk-m2-")
