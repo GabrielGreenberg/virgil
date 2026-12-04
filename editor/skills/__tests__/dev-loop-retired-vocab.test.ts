@@ -89,3 +89,46 @@ describe("dev-loop retired vocabulary CENSUS (task 1608)", () => {
     expect(steps[at]).toBe(`§${fileStep}`);
   });
 });
+
+// Task 1509: "run the Python suites" has ONE spelling across the dev loop —
+// the discovered-census runner `node scripts/lib/python-suites.mjs` (task 622).
+// A bare loop over `editor/scripts/tests/test_*.py` is a vacuous green (most
+// suites have no `__main__`) and skips every library suite; the dream copied
+// that spelling into its nightly gate AND into the `## Verify` of tasks it
+// filed. Descriptive mentions of the loop (saying why NOT) are fine — only a
+// runnable instruction is pinned.
+const PY_GATE_SURFACES = [...SURFACES, "editor/dev/README.md"] as const;
+const PY_RUNNER = "node scripts/lib/python-suites.mjs";
+const BARE_PY_LOOP: ReadonlyArray<RegExp> = [
+  /every\s+`?(editor|library)\/scripts\/tests\/test_\*\.py/i,
+  /for\s+\w+\s+in\s+(editor|library)\/scripts\/tests\/test_\*\.py/i,
+];
+
+function bareLoopHits(text: string): string[] {
+  const flat = text.replace(/\s*\n\s*/g, " ");
+  return BARE_PY_LOOP.filter((re) => re.test(flat)).map(String);
+}
+
+describe("dev-loop Python gate has ONE spelling (task 1509)", () => {
+  for (const path of PY_GATE_SURFACES) {
+    it(`${path} instructs no bare loop over test_*.py`, () => {
+      expect(bareLoopHits(stripRetiredComments(readRepo(path)))).toEqual([]);
+    });
+  }
+
+  it("dream.md's nightly gate names the one runner", () => {
+    const md = stripRetiredComments(readRepo("editor/skills/dream.md"));
+    const gates = md.split("**Then run the gates")[1]?.split("2. **Green**")[0] ?? "";
+    expect(gates).toContain(PY_RUNNER);
+  });
+
+  it("the census bites: the retired spellings are caught", () => {
+    for (const probe of [
+      "`npx vitest run` ·\n   every `editor/scripts/tests/test_*.py`.",
+      'for t in editor/scripts/tests/test_*.py; do python3 "$t"; done',
+    ]) {
+      expect(bareLoopHits(probe), probe).not.toEqual([]);
+    }
+    expect(bareLoopHits(`run \`${PY_RUNNER}\``)).toEqual([]);
+  });
+});
