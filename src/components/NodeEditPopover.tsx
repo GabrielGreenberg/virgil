@@ -23,7 +23,7 @@
  * Escape ("save-by-default"); saving stays the default on the other two
  * channels — click-away and Enter both commit — so only the key the user
  * presses to ABANDON stopped saving. The Escape is also CLAIMED
- * (`stopPropagation`): the listener sits on `document` bubble, below the
+ * (`claimGestureKey`): the listener sits on `document` bubble, below the
  * dialog stack's `window` bubble seat, so an unclaimed Escape would end the
  * popover AND the dialog beneath it in one press.
  *
@@ -44,6 +44,7 @@ import { NEVER_SPELLCHECK_PROPS } from "@/lib/spellcheck-policy";
 import { isCommitEnter, isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
 import { chordPress, FIELD_COMMIT_SHORTCUT } from "@/lib/portable-chord";
 import { pressProps } from "@/lib/press-props";
+import { claimGestureKey } from "@/lib/pane-resize/pointer-invariants";
 
 export type NodeEditFamily = "math" | "figure";
 
@@ -180,10 +181,10 @@ export default function NodeEditPopover({
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!isCancelEscape(e)) return;
-      e.preventDefault();
-      // Claim the key: this is the Escape's owner while the popover is open,
-      // so it must not ALSO reach the dialog stack's window listener.
-      e.stopPropagation();
+      // Claim the key (preventDefault + stopPropagation — one press ends
+      // exactly one thing): this popover owns Escape while open, so it must
+      // not ALSO reach the dialog stack's window listener (task 749).
+      claimGestureKey(e);
       // The first press ends the popover; a held Escape's repeats end nothing
       // (no second commit/cancel before unmount) and are eaten until keyup, so
       // they cannot reach the dialog or editor beneath (task 1448).

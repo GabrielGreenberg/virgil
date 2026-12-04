@@ -165,7 +165,7 @@ describe("Escape means cancel — the surface census", () => {
     expect(escapeHandler).toMatch(/\bcancel\(\)/);
     expect(escapeHandler).not.toMatch(/\bcommit\(\)/);
     // Claimed: it must not also end the dialog beneath on the same press.
-    expect(escapeHandler).toMatch(/e\.stopPropagation\(\)/);
+    expect(escapeHandler).toMatch(/claimGestureKey\(e\)/);
   });
 
   it("MECHANISM — the citation popover's cancel is NOT its commit chokepoint", () => {
