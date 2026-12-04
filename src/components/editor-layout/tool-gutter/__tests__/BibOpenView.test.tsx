@@ -138,8 +138,21 @@ describe("BibOpenView", () => {
     expect(screen.queryByText("PDF ↗")).toBeNull();
   });
 
+  // Task 1670: the catalog's PDF record decides, never the index tier.
+  it("an indexed paper with no PDF on disk (a .docx/.tex source) offers no PDF ↗", () => {
+    libraryItems.items = [{ id: "x", status: "ready", citekey: "jackson2001", indexTier: "indexed", hasPdf: false }];
+    mount();
+    expect(screen.queryByText("PDF ↗")).toBeNull();
+  });
+
+  it("a not-yet-indexed paper whose PDF is on disk offers PDF ↗", () => {
+    libraryItems.items = [{ id: "x", status: "ready", citekey: "jackson2001", indexTier: "bib-only", hasPdf: true }];
+    mount();
+    expect(screen.getByText("PDF ↗")).not.toBeNull();
+  });
+
   it("PDF ↗ opens the paper; a missing file shows a message, not a blank window", async () => {
-    libraryItems.items = [{ id: "x", status: "ready", citekey: "jackson2001", indexTier: "indexed", bibState: "authenticated" }];
+    libraryItems.items = [{ id: "x", status: "ready", citekey: "jackson2001", indexTier: "indexed", hasPdf: true, bibState: "authenticated" }];
     openLibraryPdf.mockResolvedValue("missing");
     mount();
     expect(screen.getByText(/Verified/)).not.toBeNull();

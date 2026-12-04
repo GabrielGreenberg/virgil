@@ -13,15 +13,12 @@
 
 import { getLibraryHandle } from "@library/lib/library-folder";
 import { readFile } from "@library/lib/library-storage";
+import { libraryPdfPath } from "@library/lib/catalog";
 
 export type OpenPdfResult = "opened" | "missing" | "unreadable" | "blocked";
 
 /** Long enough for the browser's viewer to have read the blob. */
 const REVOKE_AFTER_MS = 60_000;
-
-export function libraryPdfPath(citekey: string): string {
-  return `papers/${citekey}/${citekey}.pdf`;
-}
 
 export async function openLibraryPdf(citekey: string): Promise<OpenPdfResult> {
   const win = window.open("", "_blank");

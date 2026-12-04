@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { paperContentRevision, type CatalogEntry } from "@library/lib/catalog";
+import { hasPdfSource, paperContentRevision, type CatalogEntry } from "@library/lib/catalog";
 import type { BibEntry } from "@library/lib/types";
 import { queueBibEdit } from "@library/lib/bib-edit";
 import { refreshQueueState } from "@library/lib/queue-state-store";
@@ -52,15 +52,6 @@ interface Props {
    *  scroll persists under (scope, panel, paper:<citekey>). */
   scope: string;
   panel: PanelKey;
-}
-
-/** Whether a PDF source is on disk for this entry (canonical or kept as
- *  an alternate after a .docx superseded the original .pdf). */
-function hasPdfSource(entry: CatalogEntry): boolean {
-  if (!entry.pdf.present) return false;
-  const fmt = entry.pdf.format ?? "pdf";
-  if (fmt === "pdf") return true;
-  return !!entry.pdf.alternates?.some((f) => f.toLowerCase().endsWith(".pdf"));
 }
 
 export default function RightDetail({

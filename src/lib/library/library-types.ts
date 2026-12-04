@@ -62,6 +62,9 @@ export interface LibraryIndexItem {
   /** Processing tier derived from the catalog's `indexed.state` — the
    *  Bib only / Indexed PDF / Deep-indexed PDF axis. */
   indexTier?: LibraryIndexTier;
+  /** A PDF of this paper is on disk, per the catalog's own PDF record
+   *  (`hasPdfSource`) — NOT the index tier, which says how far extraction got. */
+  hasPdf?: boolean;
 }
 
 /** Whole-manifest shape written at `library-index.json`. */

@@ -82,7 +82,7 @@ export function BibOpenView(p: BibOpenViewProps) {
   const display = useCitationDisplayContextOrNull();
   const { items: libraryItems } = useLibraryItems();
   const lib = useMemo(() => libraryItems.find((i) => i.citekey === p.bibKey), [libraryItems, p.bibKey]);
-  const hasPdf = !!lib && lib.indexTier !== undefined && lib.indexTier !== "bib-only";
+  const hasPdf = !!lib?.hasPdf;
   const { copied, copy } = useCopyFlash();
   const [section, setSection] = useState<Section | null>(null);
   // The part last opened stays MOUNTED, hidden, once the foot closes it (task
