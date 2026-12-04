@@ -79,9 +79,10 @@ export type MarkLike = { type: string; attrs?: Record<string, unknown> };
  *    inside (`--` stays two hyphens, accent commands stay raw).
  *  - `package` — the requirement id its bytes need (the requirements SSOT in
  *    `latex-requirements.ts`), declared adjacent to the emit.
- *  - `colorArg` — the `[HTML]{RRGGBB}` argument grammar of `\textcolor`; the
- *    one row whose command takes a leading argument (and whose attr is part of
- *    the wrap signature).
+ *  - `colorArg` — the colour-argument grammar of `\textcolor`: `[HTML]{RRGGBB}`
+ *    or one of xcolor's always-available base names (`{blue}`,
+ *    {@link XCOLOR_BASE_COLOURS}, task 1365); the one row whose command takes
+ *    a leading argument (and whose attr is part of the wrap signature).
  *  - `cardBody: false` — the mark is NOT in the card-body schema (textColor is
  *    excerpt-scope only), so the card/footnote reader must not produce it: a
  *    mark the card schema lacks makes TipTap mount an EMPTY doc
@@ -284,18 +285,22 @@ function emitCommandFor(row: WrapperMarkRow, mark: MarkLike): string {
   return row.commands[0];
 }
 
-/** The six hex digits a `colorArg` wrapper EMITS: the hex as read when the
- *  recorded spelling still names the mark's colour (a recolour through the
- *  picker leaves a stale spelling, which then loses to the canonical
- *  uppercase), else the uppercase canonical form. `null` = not a colour. */
-function emitHexFor(mark: MarkLike): string | null {
+/** The colour ARGUMENT a `colorArg` wrapper EMITS, braces included. The
+ *  recorded spelling wins while it still names the mark's colour — an xcolor
+ *  base name (`{blue}`, task 1365) or the hex as read (`[HTML]{ff8800}`, task
+ *  1439); a recolour through the picker leaves a stale spelling, which then
+ *  loses to the canonical uppercase `[HTML]{RRGGBB}`. `null` = not a colour. */
+function emitColorArgFor(mark: MarkLike): string | null {
   const c = (mark.attrs?.color as string | undefined) ?? "";
   // \textcolor[HTML] takes 6 hex digits, no leading "#".
   const hex = c.replace(/^#/, "").toUpperCase();
   if (!/^[0-9A-F]{6}$/.test(hex)) return null;
   const spelled = mark.attrs?.[SPELLING_ATTR];
-  if (typeof spelled === "string" && spelled.toUpperCase() === hex) return spelled;
-  return hex;
+  if (typeof spelled === "string") {
+    if (baseColourHex(spelled) === hex) return `{${spelled}}`;
+    if (spelled.toUpperCase() === hex) return `[HTML]{${spelled}}`;
+  }
+  return `[HTML]{${hex}}`;
 }
 
 /** The `spelling` attrs a parse of `command` must stamp on its mark — empty for
@@ -314,14 +319,59 @@ export interface WrapperCommandMatch {
 }
 
 const COLOR_ARG_RE = /^\[HTML\]\{([0-9A-Fa-f]{6})\}\{/;
+const NAMED_COLOR_ARG_RE = /^\{([a-z]+)\}\{/;
+
+/**
+ * xcolor's BASE colours — the names the package defines unconditionally (no
+ * `dvipsnames`/`svgnames` option), with the RGB xcolor gives each, as the hex a
+ * `textColor` mark paints (task 1365, Gabriel's ruling 2026-12-04). The ONE
+ * table: the parser claims `\textcolor{<name>}{…}` only for a key here, the
+ * emit writes a name back only when its hex still matches, and the allowlist
+ * doctrine twins are tested against this list.
+ *
+ * The NAME is the source of truth, kept in the mark's {@link SPELLING_ATTR}
+ * (`\textcolor{blue}{x}` → `{ color: "#0000FF", spelling: "blue" }`), so the
+ * round trip is byte-exact. The hex is only what the editor paints, and it is
+ * xcolor's value, not CSS's (xcolor `green` is CSS `lime`). A recolour through
+ * the picker leaves the name stale and the emit falls back to `[HTML]`.
+ * Extended names (`ForestGreen`) and the `\color{…}` switch stay raw LaTeX.
+ */
+export const XCOLOR_BASE_COLOURS: Readonly<Record<string, string>> = {
+  red: "FF0000",
+  green: "00FF00",
+  blue: "0000FF",
+  cyan: "00FFFF",
+  magenta: "FF00FF",
+  yellow: "FFFF00",
+  black: "000000",
+  gray: "808080",
+  white: "FFFFFF",
+  darkgray: "404040",
+  lightgray: "BFBFBF",
+  brown: "BF8040",
+  lime: "BFFF00",
+  olive: "808000",
+  orange: "FF8000",
+  pink: "FFBFBF",
+  purple: "BF0040",
+  teal: "008080",
+  violet: "800080",
+};
+
+function baseColourHex(name: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(XCOLOR_BASE_COLOURS, name)
+    ? XCOLOR_BASE_COLOURS[name]
+    : undefined;
+}
 
 /**
  * Is `text[i]` the start of a wrapper command this vocabulary models? The ONE
  * recognizer both inline parsers call (the `matchCiteCommandAt` /
  * `matchTextMacroAt` precedent). A command is claimed only when its body brace
- * follows the name directly (`\textbf{`); `\textcolor` additionally needs the
- * `[HTML]{RRGGBB}` form Virgil emits — a named colour (`\textcolor{red}{…}`)
- * stays raw LaTeX, bytes preserved.
+ * follows the name directly (`\textbf{`); `\textcolor` additionally needs a
+ * colour argument it can model — the `[HTML]{RRGGBB}` form Virgil emits, or an
+ * xcolor base name ({@link XCOLOR_BASE_COLOURS}). Any other name
+ * (`\textcolor{ForestGreen}{…}`) stays raw LaTeX, bytes preserved.
  *
  * `scope: "card"` refuses the rows whose mark the card-body schema lacks
  * (`cardBody: false`), so they stay raw there instead of producing a mark
@@ -342,7 +392,16 @@ export function matchWrapperCommandAt(
   if (opts?.scope === "card" && row.cardBody === false) return null;
   if (row.colorArg) {
     const m = COLOR_ARG_RE.exec(text.slice(j, j + "[HTML]{RRGGBB}{".length));
-    if (!m) return null;
+    if (!m) {
+      const n = NAMED_COLOR_ARG_RE.exec(text.slice(j, j + 32));
+      const hex = n ? baseColourHex(n[1]) : undefined;
+      if (!n || hex === undefined) return null;
+      return {
+        row,
+        mark: { type: row.mark, attrs: { color: `#${hex}`, [SPELLING_ATTR]: n[1] } },
+        bodyOpen: j + n[0].length - 1,
+      };
+    }
     const hex = m[1].toUpperCase();
     return {
       row,
@@ -416,7 +475,7 @@ export function markWrapSignature(marks?: MarkLike[] | null): string {
   return wrappers
     .map((m) => {
       const row = ROW_BY_MARK.get(m.type)!;
-      if (row.colorArg) return `${m.type}:${emitHexFor(m) ?? String(m.attrs?.color ?? "")}`;
+      if (row.colorArg) return `${m.type}:${emitColorArgFor(m) ?? String(m.attrs?.color ?? "")}`;
       const cmd = emitCommandFor(row, m);
       return cmd === row.commands[0] ? m.type : `${m.type}:${cmd}`;
     })
@@ -446,9 +505,9 @@ export function applyWrapperMarks(
   for (const mark of wrapperMarksOf(marks)) {
     const row = ROW_BY_MARK.get(mark.type)!;
     if (row.colorArg) {
-      const hex = emitHexFor(mark);
-      if (hex === null) continue;
-      result = `\\${row.commands[0]}[HTML]{${hex}}{${result}}`;
+      const arg = emitColorArgFor(mark);
+      if (arg === null) continue;
+      result = `\\${row.commands[0]}${arg}{${result}}`;
     } else {
       result = `\\${emitCommandFor(row, mark)}{${result}}`;
     }

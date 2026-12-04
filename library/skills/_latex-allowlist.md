@@ -69,10 +69,13 @@ glyphs.
 - `\texttt{…}` — monospace / code span (typographic transforms suppressed
   inside).
 - `\verb|…|` — inline verbatim (any single non-letter delimiter).
-- `\textcolor[HTML]{RRGGBB}{…}` — coloured text. Only the `[HTML]{RRGGBB}`
-  form renders as a colour mark. A named colour (`\textcolor{red}{…}`) is NOT
-  in the allowlist: its bytes survive, but only as a grey raw-LaTeX span, so
-  write the `[HTML]{RRGGBB}` form.
+- `\textcolor[HTML]{RRGGBB}{…}` — coloured text, rendered as a colour mark.
+  An xcolor BASE name renders as the same colour mark and is saved back by
+  name: `\textcolor{blue}{…}`, with any of red, green, blue, cyan, magenta,
+  yellow, black, gray, white, darkgray, lightgray, brown, lime, olive, orange,
+  pink, purple, teal, violet. Any other name (the `dvipsnames`/`svgnames`
+  extended set, e.g. `ForestGreen`) is NOT in the allowlist: its bytes survive,
+  but only as a grey raw-LaTeX span, so write the `[HTML]{RRGGBB}` form.
 
 ### Math
 

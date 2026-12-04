@@ -213,7 +213,7 @@ describe("a bare text node is PROSE (the premise, now by construction)", () => {
     "\\emph{hi} there",
     "{\\bf hi} there",
     "\\cmd[opt]{x} tail",
-    "\\textcolor{red}{hi}",
+    "\\textcolor{ForestGreen}{hi}",
   ];
   for (const surface of SURFACES) {
     for (const typed of TYPED) {

@@ -120,7 +120,7 @@ describe("M1–M3 — a command carries its whole argument run", () => {
   });
 
   it("CONTROL — two arguments are unchanged", () => {
-    expectStable("\\textcolor{red}{warning} here.\n");
+    expectStable("\\textcolor{ForestGreen}{warning} here.\n");
   });
 
   it("CONTROL — a protected prose bracket still ENDS the run", () => {
