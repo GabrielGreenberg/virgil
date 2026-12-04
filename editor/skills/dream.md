@@ -355,8 +355,19 @@ done all its detection for nothing. When it is `false`: still detect and still
 write the digest (step 7), but file nothing and amend nothing — the digest's
 no-queue banner records that nothing reached a queue, and the findings are
 re-filed by re-running `file-task` once the queue is mounted, never by
-hand-writing a file. (Whether a preflight alarm should itself FILE a task is a
-separate, open ruling — blocked `2026-09-02-001` Q2. Don't decide it here.)
+hand-writing a file.
+
+**The preflight alarms FILE themselves (task 001, ruled 2026-12-04).** Every
+condition above whose remedy is a HUMAN action — the input famine
+(`everCapturedNonDream: false`), a `local` sink, dark nights
+(`nightsSinceLastDigest > 1`), `unreachableMemos`, and a non-empty `drift` — is
+filed by step 7's `digest` itself, through the same `file-task` door, as a
+`ruling` question in `blocked/` carrying a `finding: dream-preflight::<key>`
+signature. The door DEDUPES on that signature: while the task is live it is not
+filed again, so an eleven-night famine is one task. Self-healing conditions (an
+absent sink, a superseded-sink writer) never file. You do not file these by hand
+and you do not re-ask them in a finding — read the digest's **Standing alarms**
+section for what was filed or was already open. The banners stay.
 
 **Preflight 1 — are you running the current prompt?** This skill is *distributed*:
 the copy that actually runs is a built artifact — the skill BUNDLE that
@@ -519,7 +530,7 @@ for you.
   tests → merge). It still describes the finding, so carry it into the task's
   `## Design`: an `acts` finding is a scoped prose fix, a `proposes` one is
   structural and wants the deeper treatment.
-- **`blocked/` (questions)** — the two cases the human decides:
+- **`blocked/` (questions)** — the three cases the human decides:
   - a **boundary refusal** (step 5). Pre-522 a refusal was "recorded, not
     acted" — recorded in a digest, which is write-only. File it: a refusal
     nobody reads is a refusal that decides by default.
@@ -528,6 +539,11 @@ for you.
     `dev_loop.py`). The membership lives in `dream_land.py` and **only** there;
     the names here are a reader's gloss, not the list, so a fifth procedure file
     joins that set and this clause follows it with no edit.
+  - a **ruling** (`"finding": {"kind": "ruling"}`, task 1366) — a finding whose
+    honest answer is a decision only Gabriel can make (should the parser accept
+    X? should a convention become a macro?), however ordinary its change shape.
+    Without the kind, such a finding routes as ready work and a worker would
+    implement an unruled product decision. The preflight alarms use it too.
 
   A blocked task **leads with `## Questions`**, a **bold recommendation**, and
   the sentence *"I cannot just take my own recommendation here because ___"*
@@ -594,6 +610,7 @@ python3 editor/scripts/dream.py file-task --task @finding.json
   "size": "small",
   "slug": "optional; derived from the title otherwise",
   "after": "optional task id this one must land after",
+  "signature": "optional <surface>::<symptom> dedup key — written to the task's `finding:` frontmatter; a LIVE task already carrying it means nothing is minted (`filed: false, deduped: true`)",
   "finding": { "kind": "change", "fixNow": false,
                "change": { "paths": ["editor/skills/draft-footnote.md"],
                            "intent": "tighten-wording",

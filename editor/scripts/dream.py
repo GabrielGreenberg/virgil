@@ -1027,7 +1027,8 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
               "extraSinkMemos", "extraSinkNonDreamMemos",
               "extraSinkMemosInWindow", "unreachableMemos",
               "nightsSinceLastDigest", "nightsSinceReason",
-              "acted", "proposed", "refused", "gates", "reflectOwed",
+              "acted", "proposed", "refused", "gates", "alarms",
+              "reflectOwed",
               "bootstrap", "selfNote", "dreamSha"):
         v = fm[k]
         if isinstance(v, bool):
@@ -1274,6 +1275,26 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
         out.append("- None.")
     out.append("")
 
+    alarms = fm.get("_alarms") or []
+    out.append(f"## Standing alarms — filed ({len(alarms)})")
+    out.append("_A start-of-night condition whose remedy only the human can "
+               "perform files ONE question in `blocked/` (task 001), deduped "
+               "by its `finding:` signature — so a condition that holds for "
+               "eleven nights is one task, not eleven. Self-healing conditions "
+               "(an absent memo sink) never file._")
+    if alarms:
+        for e in alarms:
+            if e.get("error"):
+                state = f"NOT filed — {e['error']}"
+            elif e.get("deduped"):
+                state = f"already open as `{e.get('id')}` ({e.get('queue')}/)"
+            else:
+                state = f"filed `{e.get('id')}` → {e.get('queue')}/"
+            out.append(f"- ⏰ **{e['signature']}** — {state}")
+    else:
+        out.append("- None.")
+    out.append("")
+
     # Counts -----------------------------------------------------------------
     out.append("## Counts")
     out.append("- by tier: " + (", ".join(f"{k} {v}" for k, v in sorted(by_tier.items())) or "—"))
@@ -1473,6 +1494,15 @@ def cmd_digest(argv: list[str]) -> int:
     filed = fm["acted"] + fm["proposed"] + fm["refused"] + fm["gates"]
     fm["reflectOwed"] = bool([r for r in recs if r["skill"] != "dream"]) or filed > 0
 
+    # Start-of-night alarms whose remedy is a HUMAN action FILE a task (task
+    # 001 Q2, ruled 2026-12-04) — the digest is a record, not a channel. The
+    # script files them, not the night, so no run can forget to; the banners
+    # below stay (this adds a channel, it moves none).
+    drift, _drift_reason = _detect_skill_drift_status()
+    fm["_alarms"] = _file_preflight_alarms(
+        _preflight_alarms(fm, drift, unreachable))
+    fm["alarms"] = len(fm["_alarms"])
+
     target = digests_root / f"{date_str}.md"
     target.parent.mkdir(parents=True, exist_ok=True)
     rotated = _rotate_prior_digest(target, iso)
@@ -1492,6 +1522,120 @@ def cmd_digest(argv: list[str]) -> int:
           f"reflect: {'owed' if fm['reflectOwed'] else 'skip (no-signal no-op)'}. "
           f"wrote {rel}{tail}")
     return 0
+
+
+# ---------------------------------------------------------------------------
+# Preflight alarms → tasks (task 001)
+# ---------------------------------------------------------------------------
+# Task 522 made the dream's FINDINGS tasks; its ALARMS still reached only the
+# digest, a write-only file (the input famine banner fired for eleven nights and
+# produced zero tasks). Each row below is a condition `select`/`digest` already
+# detect whose remedy is a HUMAN action. The table is the whole policy: a row
+# here files, a condition absent from it does not — in particular the absent
+# memo sink, which `reflect.py`'s first write heals on its own, and the
+# superseded-sink writer, which heals on the paper's next doc-open.
+
+ALARM_PREFIX = "dream-preflight::"
+
+_ALARM_DONE_WHEN = (
+    "The condition no longer holds on a later dream's preflight, or Gabriel "
+    "records here why it is accepted. While this task is open the dream will "
+    "NOT file it again (dedup on the `finding:` signature); once it lands in "
+    "`done/`, a recurrence files a fresh one.")
+
+
+def _preflight_alarms(fm: dict, drift: list[str],
+                      unreachable: list[str]) -> list[dict]:
+    """The `file-task` specs for tonight's human-remedy alarms, from the SAME
+    facts the digest banners render from — one detector, two channels."""
+    specs: list[dict] = []
+    root = fm.get("_memosRoot", "?")
+
+    def add(key: str, title: str, question: str, description: str) -> None:
+        specs.append({
+            "signature": ALARM_PREFIX + key,
+            "title": title,
+            "type": "chore",
+            "size": "small",
+            "slug": f"dream-alarm-{key}",
+            "finding": {"kind": "ruling"},
+            "sections": {"Questions": question,
+                         "Description": description,
+                         "Done when": _ALARM_DONE_WHEN},
+        })
+
+    if fm.get("memoSinkPresent", True) and not fm.get("everCapturedNonDream", True):
+        add("input-famine",
+            "The dev-dream has never read a real skill run — feed it or pause it",
+            "Feed or pause? **Feed:** on the machine where you cowork, set "
+            "`VIRGIL_DEV=1` (and `VIRGIL_INBOX` if Dropbox lives somewhere "
+            "unusual), then run any editor skill on a real paper. **Pause:** "
+            "turn off the dream's scheduled routine and write the date here so "
+            "whoever turns it back on knows what it was waiting for.",
+            f"Every memo the dream has ever read is its own self-reflection "
+            f"(`everCapturedNonDream: false`, sink `{root}`, "
+            f"`memoSinkKind: {fm.get('memoSinkKind', '?')}`). With no real input "
+            f"every pattern it can find is about its own procedure, so each "
+            f"night's work accrues to a queue only you can drain. Capture is "
+            f"automatic once a skill runs in DEV mode — this is a famine, not a "
+            f"broken layer.")
+    if fm.get("memoSinkKind") == SINK_LOCAL:
+        add("local-sink",
+            "The dev-dream's memo mailbox is local to this machine — the cowork machine can never reach it",
+            "Create `~/Dropbox/Virgil-Inbox/` on this machine (or set "
+            "`VIRGIL_INBOX`), and set `VIRGIL_DEV=1` on the cowork machine?",
+            f"The memo sink resolved to the local rung (`{root}`), so a "
+            f"reflection written on the other computer is never written at all. "
+            f"See `_common.memo_sink_kind`.")
+    nights = fm.get("nightsSinceLastDigest")
+    if isinstance(nights, int) and nights > 1:
+        add("dark-nights",
+            "The dev-dream went dark — the host ran nothing for several nights",
+            "Why did the host stop (asleep, powered off, scheduler unloaded)? "
+            "Is that acceptable, or should the schedule move?",
+            f"The dream ran on {fm.get('dreamedAt', '?')} and the previous "
+            f"digest was {nights} nights old, so {nights - 1} night(s) produced "
+            f"nothing. The dream, the task worker and the nightly deploy are "
+            f"scheduled together, so all three stopped.")
+    if unreachable:
+        shown = ", ".join(f"`{u}`" for u in unreachable[:8])
+        add("unreachable-memos",
+            "Real dev-loop memos arrived after the dream's window closed — no dream will ever read them",
+            "Read these memos by hand (nothing is lost from disk), and decide "
+            "whether the high-water marker should become a seen-set.",
+            f"{len(unreachable)} memo(s) under `{root}` were written before the "
+            f"last marker but synced after it: {shown}.")
+    if drift:
+        shown = ", ".join(f"`{d}`" for d in drift[:12])
+        add("skill-drift",
+            "The running skill bundle is stale — landed skill edits are not live",
+            "Run `npm run build:skill-bundles` on the primary checkout?",
+            f"{len(drift)} source file(s) differ from what the built bundle "
+            f"shipped: {shown}. Until the rebuild, every skill run (the dream's "
+            f"included) executes the older text.")
+    return specs
+
+
+def _file_preflight_alarms(specs: list[dict]) -> list[dict]:
+    """File each alarm through `_file_task`. Never fails the digest: an alarm
+    that could not be filed is recorded as such in the digest, beside the
+    banner that still carries it."""
+    if not specs:
+        return []
+    root = tasks_root()
+    out: list[dict] = []
+    for spec in specs:
+        sig = spec["signature"]
+        if root is None:
+            out.append({"signature": sig, "error": "no task queue resolvable"})
+            continue
+        try:
+            res = _file_task(spec, root)
+        except (Exception, SystemExit) as exc:  # die() raises SystemExit
+            out.append({"signature": sig, "error": f"file-task failed ({exc})"})
+            continue
+        out.append({"signature": sig, **res})
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1639,6 +1783,49 @@ def cmd_file_task(argv: list[str]) -> int:
             "discovery on purpose: a sandboxed loop may not mint into the "
             "human's live queue.)", code=3)
 
+    print(json.dumps(_file_task(spec, root), indent=2))
+    return 0
+
+
+def _live_task_with_finding(root: Path, signature: str) -> tuple[str, str] | None:
+    """`(id, queue)` of the LIVE task whose frontmatter `finding:` is
+    `signature`, or None. `finding:` is the queue's existing dedup signature
+    (README.md schema; AUDITOR.md §7) — one field, read by every filer, so a
+    condition that holds on eleven nights is ONE task, not eleven (task 001).
+    `done/` is history: a condition that recurs after its task landed files
+    anew, which is what the human wants to hear."""
+    want = signature.strip()
+    for sub in _LIVE_QUEUES:
+        d = root / sub
+        if not d.is_dir():
+            continue
+        for f in sorted(d.glob("*.md")):
+            try:
+                text = f.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if not text.startswith("---\n") or "\n---" not in text[4:]:
+                continue
+            front = text[4:text.index("\n---", 4)]
+            fields = dict(ln.split(":", 1) for ln in front.split("\n") if ":" in ln)
+            if (fields.get("finding") or "").split("#")[0].strip() == want:
+                tid = (fields.get("id") or "").strip()
+                if not tid:
+                    parsed = parse_task_id(f.name)
+                    tid = format_task_id(*parsed) if parsed else f.stem
+                return tid, sub
+    return None
+
+
+def _file_task(spec: dict, root: Path) -> dict:
+    """The door's body: validate, route, dedupe, mint. Shared by the CLI and
+    by `digest`'s preflight-alarm filing (task 001), so the alarms reach the
+    queue through exactly the door the night's findings take — one schema bar,
+    one router, one collision protocol.
+
+    `signature` (optional) is the finding's dedup key, written to the task's
+    frontmatter `finding:`. When a LIVE task already carries it, nothing is
+    minted and the answer is `{"filed": false, "deduped": true, "id": …}`."""
     title = (spec.get("title") or "").strip()
     if not title:
         die("file-task needs a `title`")
@@ -1661,6 +1848,15 @@ def cmd_file_task(argv: list[str]) -> int:
     if missing:
         die(f"task is below the pipeline's schema bar — missing section(s): "
             f"{', '.join(missing)} (route: {route['queue']} — {route['reason']})")
+
+    signature = (spec.get("signature") or "").strip()
+    if signature:
+        live = _live_task_with_finding(root, signature)
+        if live is not None:
+            return {"filed": False, "deduped": True, "id": live[0],
+                    "queue": live[1], "signature": signature,
+                    "reason": "a live task already carries this finding "
+                              "signature — filed once, not nightly"}
 
     refs = [str(r) for r in (spec.get("memoRefs") or []) if str(r).strip()]
     if refs:
@@ -1704,6 +1900,8 @@ def cmd_file_task(argv: list[str]) -> int:
             "after": (spec.get("after") or ""),
             "worktree": "",
         }
+        if signature:
+            fm["finding"] = signature
         order = ["Questions", "Description", "Done when", "Design", "Verify"]
         text = _render_task(fm, sections, order)
         # Write the NEW file before deleting the superseded one, never the
@@ -1720,14 +1918,16 @@ def cmd_file_task(argv: list[str]) -> int:
     else:  # pragma: no cover — 50 straight collisions is not a race, it's a bug
         die("could not mint a free task id after 50 attempts")
 
-    print(json.dumps({"filed": True,
-                      "id": task_id,
-                      "path": str(written),
-                      "queue": route["queue"],
-                      "status": route["status"],
-                      "priority": route["priority"],
-                      "reason": route["reason"]}, indent=2))
-    return 0
+    out = {"filed": True,
+           "id": task_id,
+           "path": str(written),
+           "queue": route["queue"],
+           "status": route["status"],
+           "priority": route["priority"],
+           "reason": route["reason"]}
+    if signature:
+        out["signature"] = signature
+    return out
 
 
 # ---------------------------------------------------------------------------

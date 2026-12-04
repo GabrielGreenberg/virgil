@@ -508,6 +508,10 @@ def _route_change(change: dict) -> Verdict:
 
 ROUTE_CHANGE = "change"
 ROUTE_GATE = "gate-failure"
+# A finding whose honest answer is a decision or an action only the human can
+# take — a product question, or a start-of-night alarm whose remedy is a
+# machine/config step (tasks 1366, 001). Always a question in `blocked/`.
+ROUTE_RULING = "ruling"
 
 QUEUE_INCOMING = "incoming"
 QUEUE_BLOCKED = "blocked"
@@ -551,6 +555,7 @@ def task_route(finding: dict) -> dict:
       change   the change object `classify_change` takes   (kind="change")
       fixNow   bool — the maintainer flagged it fix-now     (kind="change")
       commit   str  — the commit the redness is ATTRIBUTED to (kind="gate-failure")
+      (kind="ruling" takes no other key; `fixNow` raises its priority)
 
     The rules, and why each is here rather than in the skill's prose:
 
@@ -599,6 +604,18 @@ def task_route(finding: dict) -> dict:
                       f"red gate attributed to {commit} — a work task about the "
                       f"tree, which the worker lands under its own safety",
                       kind=ROUTE_GATE, commit=commit)
+
+    if kind == ROUTE_RULING:
+        # First-class, not the fallback below: a ruling is a shape this door
+        # UNDERSTANDS (task 1366). A product question whose change shape is
+        # ordinary would otherwise route to `incoming/` as ready work, and a
+        # worker would implement an unruled decision; a preflight alarm (task
+        # 001) names a remedy only the human can perform.
+        return _route(QUEUE_BLOCKED,
+                      PRIORITY_HIGH if finding.get("fixNow") else PRIORITY_NORMAL,
+                      "a ruling owed — a decision or action only the human can "
+                      "take, so it is a question, never ready work",
+                      kind=ROUTE_RULING)
 
     if kind != ROUTE_CHANGE:
         return _route(QUEUE_BLOCKED, PRIORITY_NORMAL,
