@@ -77,6 +77,23 @@ export interface FootnoteOptions {
   docIdRef?: RefObject<string | null> | null;
 }
 
+/**
+ * The flag-OFF twin of the reconciler's liveness clear (task 1675). Fired
+ * (deferred, AFTER any `virgil-footnote-orphaned` of the same transaction) on
+ * every transaction that changes the footnote set or order, carrying the ids of
+ * every footnote now LIVE in the document. The per-pane orphan bridge drops any
+ * orphan record whose footnote is live — the atom can never be anchored AND
+ * orphan (FN-A1-03). Liveness, not the shape of the restore, is the question:
+ * an Undo that brings a deleted footnote back does not always surface as
+ * `addedFootnotes`, and a drop from the panel is just another way to be live.
+ */
+export const FOOTNOTE_LIVE_EVENT = "virgil-footnote-live";
+
+export interface FootnoteLiveDetail {
+  liveIds: string[];
+  docId: string | null;
+}
+
 export const Footnote = Node.create<FootnoteOptions>({
   name: "footnote",
   group: "inline",
@@ -300,12 +317,27 @@ export const Footnote = Node.create<FootnoteOptions>({
           // Short-circuit the emission on the flag path; flag-OFF it is the
           // sole orphan source, byte-identical to today. The renumber pass
           // below is flag-agnostic and always runs.
-          if (diff.removedFootnotes.length > 0 && !isInlineAtomLifecycleOn()) {
+          const footnoteSetChanged =
+            diff.addedFootnotes.length > 0 ||
+            diff.removedFootnotes.length > 0 ||
+            diff.footnoteOrderChanged;
+          const legacyOrphanWeb = footnoteSetChanged && !isInlineAtomLifecycleOn();
+          // Live footnote ids after this transaction — the liveness the
+          // orphan record is DERIVED from (task 1675). Read off the structure
+          // snapshot the renumber pass below reads anyway; only a footnote
+          // change reaches here, never a plain keystroke.
+          const liveIds = legacyOrphanWeb
+            ? new Set(readDocStructure(newState).footnotes.map((f) => f.id))
+            : null;
+          if (legacyOrphanWeb && diff.removedFootnotes.length > 0) {
             // A removed entry carries the body it left with (task 1072) —
             // read from the one doc its `pos` addresses. Re-resolving that
             // pos against `oldState` was right only when the deleting step
             // opened the first transaction this appender was handed.
             for (const removed of diff.removedFootnotes) {
+              // Re-added in the same transaction (a move) — still live, so
+              // not an orphan (the reconciler's same rule).
+              if (liveIds?.has(removed.id)) continue;
               // EVERY carried attr rides the event (task 1073) — the body
               // alone orphaned a title-only footnote as an empty card and a
               // `\thanks` / `\footnote[3]` as a plain `\footnote`. The pick
@@ -332,15 +364,25 @@ export const Footnote = Node.create<FootnoteOptions>({
             }
           }
 
+          // Liveness sweep (task 1675): any orphan record whose footnote is
+          // live again — Undo of a delete, Redo of an insert, a drop back from
+          // the panel — is cleared. Scheduled AFTER this transaction's orphan
+          // events on the same lifetime, so it sees them.
+          if (liveIds) {
+            const detail: FootnoteLiveDetail = {
+              liveIds: [...liveIds],
+              docId: docIdRef?.current ?? null,
+            };
+            orphanLifetime?.setTimeout(() => {
+              window.dispatchEvent(new CustomEvent(FOOTNOTE_LIVE_EVENT, { detail }));
+            }, 0);
+          }
+
           // Renumber only when the footnote set or order changed.
           // Typing a character that doesn't touch a footnote node skips
           // entirely — `addedFootnotes`, `removedFootnotes`, and
           // `footnoteOrderChanged` are all empty.
-          const renumberMaybe =
-            diff.addedFootnotes.length > 0 ||
-            diff.removedFootnotes.length > 0 ||
-            diff.footnoteOrderChanged;
-          if (!renumberMaybe) return null;
+          if (!footnoteSetChanged) return null;
 
           const structure = readDocStructure(newState);
           const footnotes = structure.footnotes;
