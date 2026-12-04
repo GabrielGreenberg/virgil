@@ -2724,3 +2724,36 @@ bursts"); the population regexes of `reload-door.test.ts` and
 
 CI: `tex-rewrite-door.test.ts` (behaviour + census: no production caller of
 `rewriteTex` but the door; `writeTex` and the will-change event stay retired).
+
+## The replacement half: a reload REPLACES the document, it does not update it (task 1676)
+
+> **The editor seeds from its model exactly once. A path that takes the disk
+> copy over the live one is a document REPLACEMENT, and its one honest form is
+> a fresh mount — never a bare `setContent` on React state nobody renders.**
+
+Pre-1676 `useDocument.refetch` (the external-change Reload, and the conflict
+door's "use disk" side, which reuses it) only called `setContent(bundle.content)`.
+`VirgilEditor` reads `initialContent` once, so the page kept the pre-reload
+text; the conflict-paused autosave, still armed, then wrote that text back over
+the change the user had just accepted, and Undo walked history straddling
+content they had discarded.
+
+The rule, in two legs, both inside the reload's SUCCESS branch (a failed read
+replaces nothing — task 392):
+
+1. **Retire the outgoing write path first.** Cancel the armed debounce, drop
+   `latestContentRef` and the editor ref. Nothing the old editor holds may
+   reach disk after the disk has answered and the user chose it; a ref left
+   pointing at the soon-destroyed editor would also report a false "save
+   blocked" on a clean document.
+2. **Bump `contentGeneration`.** `EditorPane` keys `VirgilEditor` on it, so the
+   old editor (and its undo history) is destroyed and a new one mounts from the
+   reloaded model — re-running the mount gate (`reportDocMount`) over what was
+   actually read.
+
+The code pane's own body push (`code-pane-bridge.ts`, `setContent` with
+history) is NOT a replacement: it is the user's edit, made in another view of
+the same document, and stays undoable.
+
+CI: `useDocument.reload-replaces.test.ts` (behaviour legs + a source pin that
+the host keys the editor on the generation).
