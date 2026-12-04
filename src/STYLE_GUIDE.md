@@ -3248,6 +3248,13 @@ revert it, or cancel" — task 238). Do NOT use it to stack unrelated actions: t
 two answers must be the two ways of resolving the SAME question, and Cancel must
 stay the safe outcome, since Esc and the backdrop both resolve to it.
 
+**Three answers** (task 1558): `choose()` also takes an optional `tertiaryLabel`
+(resolving `"tertiary"`), drawn in the default tone so the cued default stays the
+primary. Same rule, one notch wider — the card-fate dialog ("these cards hang on
+the text you're deleting": Attach to previous paragraph / Keep unanchored /
+Delete cards) is the case: three resolutions of ONE question, Cancel aborting
+the delete.
+
 ### Positioning variants — one shell, principled variety
 
 `SystemDialog` has a `variant` axis so surfaces that predate it fold onto the

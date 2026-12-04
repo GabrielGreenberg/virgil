@@ -4538,6 +4538,13 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       choose: (opts) => chooseCardFateRef.current(opts),
     });
   }
+  const dragHandleCardFate = useMemo(
+    () => ({
+      handler: () => cardFateRef.current,
+      anchored: () => anchoredUuidsRef.current,
+    }),
+    [],
+  );
   // Wide-scope warning dialog for destructive lifecycle actions
   // (Archive / Delete on any kind; Duplicate on headings). Distinct
   // instance from the heading-lozenge × confirm so each owns its own
@@ -4585,6 +4592,9 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     prefs: viewPrefs?.prefs ?? readerPrefs,
     expandLeft: viewPrefs?.expandLeft ?? stubSetActive,
     expandRight: viewPrefs?.expandRight ?? stubSetActive,
+    // The grab-handle Delete puts the SAME card-fate question as Backspace
+    // (task 1558): one handler per pane, read through its ref.
+    cardFate: dragHandleCardFate,
   });
   const [dragHandleMenuState, setDragHandleMenuState] = useState<{
     ref: DragHandleRef;

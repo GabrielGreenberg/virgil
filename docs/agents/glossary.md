@@ -327,6 +327,8 @@ Self-contained subsystem under `library/` (sibling of `src/`). See [library/AGEN
 
 - **"It printed my spellcheck squiggles"** / **"the editor's marks are on the paper"** (user) — the view-only-chrome rule (task 408, widened by tasks 523 and 535): **what prints is the DOCUMENT, not the editor's current state.** The vocabulary is [src/lib/view-only-chrome.ts](../../src/lib/view-only-chrome.ts) — a `viewOnly(...)` / `chromeOnly(...)` stamp read by the writers that paint the chrome AND by the `@media print` block that must neutralise or hide it, so the two cannot drift. Covers the HIDE half (a folded section, a locked focus band, a collapsed source pod), the PAINT half (the spell squiggle, which is `text-decoration` and so prints even without "Background graphics") and the CHROME half (a NodeView's own buttons, lozenges and status lines — the figure's "Choose image…" / "Figure not found", the heading and title-field annotations, fold chevrons). See `STYLE_GUIDE.md` → "What reaches paper".
 
+- **"Card fate"** / **"what happens to my notes when I delete the text"** (user) — task 1558: a delete that would leave cards without their text asks Attach to previous paragraph / Keep unanchored / Delete cards (Cancel aborts). Gate: `CardFateGate` in [src/lib/tiptap/card-fate.ts](../../src/lib/tiptap/card-fate.ts); host: [src/cards/card-fate-host.ts](../../src/cards/card-fate-host.ts); the grab-handle Delete asks the same handler (`drag-handle-actions.ts`, `cardFate` dep). Law: `laws/a-preservation-guard-may-not-restore-the-removal-itself.md` → "The fate half".
+
 ## Pending terminology
 
 _(none — resolved 2026-11-07; the Example card's removed "question mark strip" (dialect help) needs no row.)_

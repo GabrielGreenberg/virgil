@@ -133,6 +133,31 @@ export interface CardFateHandler {
    * e.g. nowhere to attach).
    */
   settle(fate: CardFate, req: CardFateRequest): CardFateSettlement | null | false;
+  /**
+   * How many cards `req` would strand that this host can NAME. A door that
+   * has a fallback question of its own (the grab-handle Delete's per-kind
+   * confirm) asks this first, so a loss the host cannot name is never answered
+   * by `ask`'s silent fail-open. Optional — absent means "ask".
+   */
+  count?(req: CardFateRequest): number;
+}
+
+/**
+ * The request a delete of `[from, to)` in `state` WOULD raise, or null when it
+ * strands nothing — asked by a door that deletes through its own transaction
+ * rather than through the gate (the grab-handle Delete, task 1558 unit 3), so
+ * both doors put ONE question to the host. O(range).
+ */
+export function cardFateRequestForRange(
+  state: EditorState,
+  from: number,
+  to: number,
+  anchored: ReadonlySet<string>,
+): CardFateRequest | null {
+  if (to <= from) return null;
+  const probe = state.tr.delete(from, to);
+  const loss = cardLossOf(probe, anchored, state);
+  return loss ? { loss, state, range: removedRangeOf(probe) } : null;
 }
 
 // ── the loss question ────────────────────────────────────────────────────────

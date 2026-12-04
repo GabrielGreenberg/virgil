@@ -207,6 +207,10 @@ export function buildCardFateHandler(deps: CardFateHostDeps): CardFateHandler {
       return CHOICE_FATE[choice];
     },
 
+    count(req) {
+      return strandedCards(req, deps.handlers(), deps.anchorPidsOf()).length;
+    },
+
     settle(fate, req): CardFateSettlement | null | false {
       if (fate === "unanchor") return null;
       const handlers = deps.handlers();
