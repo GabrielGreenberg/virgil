@@ -38,11 +38,12 @@
  * sketched ~50-card chunks; global stages avoid per-card bookkeeping and
  * the T1 step is cheap static HTML.)
  *
- * Flag: `virgil:card-tiers`, DEFAULT OFF until soak. Off means every switch
- * site takes its legacy branch (tier 3 unconditionally) — zero new code on
- * the legacy path. Flip with
- * `localStorage.setItem("virgil:card-tiers","on")` + reload (`"1"`/`"true"`/
- * `"yes"` work too — the dialect is universal, per `src/lib/feature-flags.ts`).
+ * Flag: `virgil:card-tiers`, a kill-switch, DEFAULT ON since task 1086 (the
+ * soak measured 361 live editors → 1 on a 360-footnote paper). Off means
+ * every switch site takes its legacy branch (tier 3 unconditionally) — zero
+ * new code on the legacy path. Revert with
+ * `localStorage.setItem("virgil:card-tiers","off")` + reload (`"0"`/`"false"`/
+ * `"no"` work too — the dialect is universal, per `src/lib/feature-flags.ts`).
  *
  * Keystroke sanctity: the provider subscribes to nothing on the editor; the
  * per-card hook subscribes to the shared-IO near-zone store only where the
@@ -69,7 +70,7 @@ import {
 
 export type CardTier = 0 | 1 | 2 | 3;
 
-/** Kill-switch/soak flag — default OFF. Read per call (two dictionary hits),
+/** Kill-switch — default ON. Read per call (two dictionary hits),
  *  so flipping it needs only a reload, not a rebuild. */
 export function cardTiersEnabled(): boolean {
   return readFlag("virgil:card-tiers");

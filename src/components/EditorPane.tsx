@@ -6921,7 +6921,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     // other — share one interaction store. Mounted INSIDE EditorPane so it covers
     // both the main-app mount and the Library Reader mount.
     <CardStoreProvider store={cardStoreInst}>
-    {/* Presence tiers (perf Wave 3, flag virgil:card-tiers default OFF):
+    {/* Presence tiers (perf Wave 3, flag virgil:card-tiers, default ON since task 1086):
         one provider per pane, above every card surface — the float map and
         both docked rails are siblings whose portals keep React-tree
         position, so this single wrap covers all three surfaces in both app

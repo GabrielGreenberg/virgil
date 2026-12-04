@@ -17,12 +17,20 @@ vi.mock("@/lib/storage", async () =>
 
 // The rich/borrowed bodies mount real TipTap editors — mock to light divs so
 // the test pins the expansion wiring, not editor internals. Which testid is
-// in the DOM doubles as the expanded/collapsed probe.
+// in the DOM doubles as the expanded/collapsed probe. The collapsed body is
+// whichever presence tier is current (static by default since card tiers
+// went default-ON, task 1086; the live borrowed editor with the kill-switch
+// off), so every collapsed-body surface wears the same "borrowed" testid.
 vi.mock("@/components/RichTextField", () => ({
   default: () => <div data-testid="rtf" />,
 }));
 vi.mock("@/components/BorrowedMainText", () => ({
   BorrowedMainText: () => <div data-testid="borrowed" />,
+  default: () => <div data-testid="borrowed" />,
+}));
+vi.mock("@/components/StaticBorrowedText", () => ({
+  StaticBorrowedText: () => <div data-testid="borrowed" />,
+  BorrowedSummaryText: () => <div data-testid="borrowed" />,
   default: () => <div data-testid="borrowed" />,
 }));
 

@@ -9,9 +9,11 @@
 // edge). Those removals were doctrine-only until now; this test gives them
 // CI teeth, the same probe+grep pattern as the sibling guardrails.
 //
-// Also pinned: the Wave-4 Stage A containment block stays SCOPED under
-// `body.perf-contain` — an unscoped `contain:` rule would apply the
-// experiment to every user before its soak.
+// Also pinned: no `contain:` rule. Wave-4 Stage A shipped `contain: layout
+// style` behind the `virgil:perf-contain` flag; task 1086 measured it (no
+// typing or doc-open gain once card tiers are on) and found a visible
+// regression (it broke the line-clamp ellipsis on collapsed card bodies), so
+// it was retired rather than flipped on.
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -54,19 +56,18 @@ describe("css-invalidation guardrail — globals.css", () => {
     expect(css.includes('body[data-drop-mode-active="true"]')).toBe(true);
   });
 
-  it("every contain: rule is scoped under body.perf-contain (the Stage-A flag)", () => {
-    // `contain` changes containing-block semantics; it ships as an opt-in
-    // experiment. Find each declaration line and require the flag class in
-    // its selector block. (contain-intrinsic-size would belong to the
-    // rejected Stage B — it must not appear at all.)
+  it("has no contain: rule (Stage A was measured and RETIRED, task 1086)", () => {
+    // `contain` changes containing-block semantics and clipped the
+    // line-clamp ellipsis on collapsed card bodies, for no measured win once
+    // card presence tiers are on. A new containment rule needs a fresh
+    // measurement that shows a gain AND a visual pass, not just this edit.
+    // (contain-intrinsic-size belongs to the rejected Stage B.)
     expect(css.includes("contain-intrinsic-size")).toBe(false);
-    const blocks = css.split("}");
-    for (const block of blocks) {
-      if (!/(?:^|[;{\s])contain\s*:/.test(block)) continue;
+    for (const block of css.split("}")) {
       expect(
-        block.includes("body.perf-contain"),
-        `unscoped contain: rule in block: ${block.slice(0, 120)}`,
-      ).toBe(true);
+        /(?:^|[;{\s])contain\s*:/.test(block),
+        `contain: rule in block: ${block.slice(0, 120)}`,
+      ).toBe(false);
     }
   });
 
