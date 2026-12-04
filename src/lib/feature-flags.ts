@@ -174,23 +174,13 @@ export const FLAG_REGISTRY = {
     legacy: "off",
     note: "The WINDOW-resize publisher on the layout-gesture bus (pane parking is untouched); OFF stops publishing window gestures.",
   },
-
-  // ── soak flags (default OFF; awaiting a soak before the default flips) ───
   "virgil:card-tiers": {
-    default: false,
-    status: "soak",
+    default: true,
+    status: "kill-switch",
     readAt: "call",
     requires: [],
-    legacy: "on",
-    note: "Card presence tiers — a collapsed card body mounts machinery proportional to its usefulness instead of a live editor each.",
-  },
-  "virgil:perf-contain": {
-    default: false,
-    status: "soak",
-    readAt: "call",
-    requires: [],
-    legacy: "on",
-    note: "Wave-4 Stage A `contain: layout style` on card/omni/panel/float containers, via `body.perf-contain`.",
+    legacy: "off",
+    note: "Card presence tiers — a collapsed card body mounts machinery proportional to its usefulness (summary → static HTML → read-only editor) instead of a live editor each. Default ON since task 1086 (measured on a 360-footnote paper: 361 live editors → 1, panel-open freeze 4.5s → 1.2s, heap 237 → 104 MB); OFF reverts every switch site to the legacy live-editor branch.",
   },
 
   // ── rollout flags ───────────────────────────────────────────────────────

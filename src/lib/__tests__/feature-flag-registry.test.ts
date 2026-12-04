@@ -447,8 +447,8 @@ describe("readFlag", () => {
   });
 
   it("an unrecognised stored value falls back to the default, it does not flip the flag", () => {
-    localStorage.setItem("virgil:card-tiers", "definitely");
-    expect(readFlag("virgil:card-tiers")).toBe(false);
+    localStorage.setItem("virgil:bug-report", "definitely");
+    expect(readFlag("virgil:bug-report")).toBe(false);
     localStorage.setItem("virgil:geom-hover", "definitely");
     expect(readFlag("virgil:geom-hover")).toBe(true);
   });
@@ -467,11 +467,11 @@ describe("readFlag", () => {
     }
   });
 
-  it('the soak flags now accept "1" — the spelling every neighbouring flag used', () => {
+  it('card-tiers accepts "0"/"1" — the spelling every neighbouring flag used', () => {
+    localStorage.setItem("virgil:card-tiers", "0");
+    expect(readFlag("virgil:card-tiers")).toBe(false);
     localStorage.setItem("virgil:card-tiers", "1");
     expect(readFlag("virgil:card-tiers")).toBe(true);
-    localStorage.setItem("virgil:perf-contain", "1");
-    expect(readFlag("virgil:perf-contain")).toBe(true);
   });
 
   it("a throwing localStorage reads as the default — for a default-ON flag too", () => {
@@ -482,7 +482,7 @@ describe("readFlag", () => {
       });
     try {
       expect(readFlag("virgil:pending-changes")).toBe(true); // default ON
-      expect(readFlag("virgil:card-tiers")).toBe(false); // default OFF
+      expect(readFlag("virgil:bug-report")).toBe(false); // default OFF
       expect(readFlag("virgil:geom-hover")).toBe(true); // kill-switch ON
     } finally {
       spy.mockRestore();
@@ -490,10 +490,10 @@ describe("readFlag", () => {
   });
 
   it("an override forces the flag and `undefined` clears it", () => {
-    setFlagOverride("virgil:card-tiers", true);
-    expect(readFlag("virgil:card-tiers")).toBe(true);
-    setFlagOverride("virgil:card-tiers", undefined);
-    expect(readFlag("virgil:card-tiers")).toBe(false);
+    setFlagOverride("virgil:bug-report", true);
+    expect(readFlag("virgil:bug-report")).toBe(true);
+    setFlagOverride("virgil:bug-report", undefined);
+    expect(readFlag("virgil:bug-report")).toBe(false);
   });
 });
 

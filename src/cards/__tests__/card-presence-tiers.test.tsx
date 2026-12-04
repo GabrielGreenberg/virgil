@@ -67,6 +67,21 @@ afterEach(() => {
 });
 
 describe("card presence tiers — the collapsed borrowed switch", () => {
+  it("default (key unset): tiers are ON — T1 static, no live editor", async () => {
+    const { container } = render(
+      <CardPresenceProvider ready={true}>
+        <EditableCard {...cardProps()} />
+      </CardPresenceProvider>,
+    );
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-static-borrowed="html"]'),
+      ).not.toBeNull();
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(container.querySelector(".ProseMirror")).toBeNull();
+  });
+
   it("flag ON + ramp settled: T1 static HTML, ZERO live editors", async () => {
     localStorage.setItem("virgil:card-tiers", "on");
     const { container } = render(
@@ -102,7 +117,8 @@ describe("card presence tiers — the collapsed borrowed switch", () => {
     expect(container.querySelector(".ProseMirror")).toBeNull();
   });
 
-  it("flag OFF (default): the legacy live BorrowedMainText mounts", async () => {
+  it("flag OFF (kill-switch): the legacy live BorrowedMainText mounts", async () => {
+    localStorage.setItem("virgil:card-tiers", "off");
     const { container } = render(
       <CardPresenceProvider ready={true}>
         <EditableCard {...cardProps()} />

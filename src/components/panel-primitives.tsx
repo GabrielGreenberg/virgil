@@ -2293,9 +2293,9 @@ export function cardBodyScroll(isPoppedOut: boolean | undefined): string {
 /** Reusable class-string tokens. */
 export const PANEL = {
   /** Scrollable list container wrapping all cards. The leading
-   *  `panel-card-list` token is a STABLE hook (not a Tailwind utility) —
-   *  Wave-4 Stage A keys `body.perf-contain .panel-card-list` containment
-   *  on it, so every consumer of this constant inherits the rule.
+   *  `panel-card-list` token is a STABLE hook (not a Tailwind utility)
+   *  that every consumer of this constant inherits — a selector can key
+   *  the card list on it without a per-panel class.
    *  `panel-scroll` is the ONE panel-scroller utility (task 1175): it
    *  reserves the scrollbar gutter, so the right padding is trimmed to
    *  `pr-0.5` (2px + the 6px gutter ≈ the left's 8px) to keep the visual
