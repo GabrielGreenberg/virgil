@@ -96,6 +96,20 @@ export interface CardFateRequest {
   loss: CardLoss;
   /** The state the delete was built against (its `tr.before`). */
   state: EditorState;
+  /** The span the delete removes, in `state.doc` coordinates (the union of
+   *  every step's removed range, mapped back) — what the attach-previous
+   *  resolver walks from (`resolveDisplacedAnchorPlacement`). */
+  range: { from: number; to: number };
+}
+
+/**
+ * What a settle hands back to the gate: the card side's history replays and
+ * any transaction metas the delete must carry (e.g. a Delete fate's
+ * `DELETE_GESTURE_META` holding, so its Redo parks the cards again — task 1672).
+ */
+export interface CardFateSettlement {
+  companion?: HistoryCompanion | null;
+  meta?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -111,13 +125,14 @@ export interface CardFateHandler {
    * Settle the card side for the chosen fate, synchronously, immediately
    * before the delete lands (delete the cards / leave them for the orphan
    * guards to park / retarget them to the previous paragraph). Returns the
-   * companion that undoes and redoes that card side — bound to the delete's
-   * history event, so Undo brings the text AND its cards back together — or
-   * null when the card side needs no replay (the orphan guards' own history
-   * holding already answers Undo for "unanchor"). Return `false` to abort the
-   * delete (the settle refused — e.g. nowhere to attach).
+   * settlement: the companion that undoes and redoes that card side — bound
+   * to the delete's history event, so Undo brings the text AND its cards back
+   * together — and any metas the delete must carry; or null when the card side
+   * needs neither (the orphan guards' own history holding already answers Undo
+   * for "unanchor"). Return `false` to abort the delete (the settle refused —
+   * e.g. nowhere to attach).
    */
-  settle(fate: CardFate, req: CardFateRequest): HistoryCompanion | null | false;
+  settle(fate: CardFate, req: CardFateRequest): CardFateSettlement | null | false;
 }
 
 // ── the loss question ────────────────────────────────────────────────────────
@@ -247,6 +262,28 @@ export function cardLossOf(
   return blocks.length > 0 || anchors.length > 0 ? { blocks, anchors } : null;
 }
 
+/** The union of every step's removed range, in `tr.before` coordinates. Only
+ *  called once a loss was found (never on the typing path). */
+export function removedRangeOf(tr: Transaction): { from: number; to: number } {
+  let from = Infinity;
+  let to = -Infinity;
+  tr.steps.forEach((step, i) => {
+    for (const [a, b] of deletedRangesOf(step)) {
+      let fa = a;
+      let fb = b;
+      for (let k = i - 1; k >= 0; k--) {
+        const inv = tr.mapping.maps[k].invert();
+        fa = inv.map(fa, -1);
+        fb = inv.map(fb, 1);
+      }
+      from = Math.min(from, fa);
+      to = Math.max(to, fb);
+    }
+  });
+  if (from === Infinity) return { from: 0, to: 0 };
+  return { from, to };
+}
+
 // ── which transactions are asked ─────────────────────────────────────────────
 
 /**
@@ -313,17 +350,20 @@ export const CardFateGate = Extension.create<{
           // The document moved under the dialog: the transaction no longer
           // describes it. Drop it rather than apply a stale delete.
           if (!view.state.doc.eq(tr.before)) return;
-          const companion = handler.settle(fate, req);
-          if (companion === false) return;
+          const settlement = handler.settle(fate, req);
+          if (settlement === false) return;
           tr.setMeta(CARD_FATE_META, fate);
+          for (const [k, v] of Object.entries(settlement?.meta ?? {})) tr.setMeta(k, v);
+          const companion = settlement?.companion ?? null;
           if (companion) {
             withHistoryCompanion({ state: view.state, view }, companion, () => view.dispatch(tr));
           } else {
             view.dispatch(tr);
           }
         })
-        .catch(() => {
+        .catch((err) => {
           asking = false;
+          if (process.env.NODE_ENV !== "production") console.error("[card-fate] settle failed", err);
         });
     };
 
@@ -364,7 +404,7 @@ export const CardFateGate = Extension.create<{
           const loss = cardLossOf(tr, anchoredUuidsRef?.current ?? EMPTY, state);
           if (!loss) return true;
           if (asking) return false;
-          const req: CardFateRequest = { loss, state };
+          const req: CardFateRequest = { loss, state, range: removedRangeOf(tr) };
           // Off the dispatch: a dialog cannot open inside filterTransaction.
           queueMicrotask(() => askAndCommit(tr, req, handler));
           return false;

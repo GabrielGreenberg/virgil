@@ -72,6 +72,7 @@ import type { HeadingTypePick } from "./HeadingTypeMenu";
 import { buildEditorExtensions } from "@/lib/editor-extensions";
 import { useSpellcheckPortRef } from "@/lib/spell/spellcheck-context";
 import type { BlockAbsorbedHandlerRef } from "@/lib/tiptap/linked-anchor";
+import type { CardFateHandler } from "@/lib/tiptap/card-fate";
 import { registerEditorMount } from "@/lib/editor-census-probe";
 import { reportDocMount } from "@/lib/mount-preservation";
 import { posHostsInlineAtom } from "@/text-objects/text-object-registry";
@@ -146,6 +147,9 @@ interface EditorProps {
    *  by a join (task 514). See `BlockAbsorbedHandlerRef` in linked-anchor.ts
    *  for why this is a ref and not a window event. */
   onBlockAbsorbedRef?: BlockAbsorbedHandlerRef | null;
+  /** Ref to the host's card-fate handler (task 1558): a user's delete that
+   *  would strand cards is asked about before it lands. See `CardFateGate`. */
+  cardFateRef?: React.RefObject<CardFateHandler | null> | null;
   /* NOTE (task 120): `activeAnchorId` / `activeAnchorColor` used to live here
    * and drove a third branch of `applyHighlight`. They were a migration orphan
    * — NOTHING ever passed them (the sole `<VirgilEditor>` mount is in
@@ -443,7 +447,7 @@ function installBusStatsProbe() {
 }
 
 const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor(
-  { initialContent, onUpdate, highlightRange, onEditorReady, onCitationDrop, onConfirmFootnoteMove, onConfirmLabelRename, anchoredUuidsRef, onBlockAbsorbedRef, onOpenHeadingTypeMenu, onConfirmFigureDelete, documentClass, editable = true, docId = null },
+  { initialContent, onUpdate, highlightRange, onEditorReady, onCitationDrop, onConfirmFootnoteMove, onConfirmLabelRename, anchoredUuidsRef, onBlockAbsorbedRef, cardFateRef, onOpenHeadingTypeMenu, onConfirmFigureDelete, documentClass, editable = true, docId = null },
   ref
 ) {
   // The ONE timer scope this editor component arms through (law "a NodeView
@@ -523,6 +527,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       docIdRef,
       anchoredUuidsRef,
       onBlockAbsorbedRef: onBlockAbsorbedRef ?? null,
+      cardFateRef: cardFateRef ?? null,
       host: null,
     }),
     content: initialContent,

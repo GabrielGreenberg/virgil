@@ -318,6 +318,8 @@ import { HeadingTypeMenu, type HeadingTypePick } from "./HeadingTypeMenu";
 import { elementAnchor, type LiveAnchor } from "./menu/live-anchor";
 import { paintMenuTriggerAria } from "./menu/menu-trigger";
 import { useConfirmDialog } from "./ConfirmDialog";
+import type { CardFateHandler } from "@/lib/tiptap/card-fate";
+import { buildCardFateHandler } from "@/cards/card-fate-host";
 import {
   labelRenameConfirmCopy,
   labelClearConfirmCopy,
@@ -4511,6 +4513,31 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // Dev-only: assert the provider satisfies exactly CARD_REGISTRY's declared
   // lifecycle (the remaining gaps stay unwired; capability drift is loud).
   assertLifecycleCoverage(cardLifecycleRegistry);
+
+  // ── CARD FATE (task 1558) — a delete that strands cards ASKS first ──────
+  // Gabriel's ruling (2026-12-04, Q1 (a)): one blocking dialog — attach the
+  // cards to the previous paragraph / keep them unanchored / delete them —
+  // and Escape or click-away cancels the delete. `CardFateGate` refuses the
+  // delete and calls this; the fates settle through the existing doors
+  // (`src/cards/card-fate-host.ts`). A ref, per editor, like
+  // `onBlockAbsorbedRef` — identity-stable, assigned each render.
+  const { choose: chooseCardFate, dialog: cardFateDialog } = useConfirmDialog();
+  const chooseCardFateRef = useRef(chooseCardFate);
+  chooseCardFateRef.current = chooseCardFate;
+  const cardFateRef = useRef<CardFateHandler | null>(null);
+  const marginItemHandlersRef = useRef(marginItemHandlers);
+  marginItemHandlersRef.current = marginItemHandlers;
+  if (!cardFateRef.current) {
+    cardFateRef.current = buildCardFateHandler({
+      handlers: () => marginItemHandlersRef.current,
+      lifecycle: cardLifecycle,
+      retarget: anchorRetarget,
+      liveState: () => innerRef.current?.getEditor()?.state ?? null,
+      anchorPidsOf: () =>
+        buildCardAnchorPass(innerRef.current?.getEditor() ?? null).anchorPidsOf,
+      choose: (opts) => chooseCardFateRef.current(opts),
+    });
+  }
   // Wide-scope warning dialog for destructive lifecycle actions
   // (Archive / Delete on any kind; Duplicate on headings). Distinct
   // instance from the heading-lozenge × confirm so each owns its own
@@ -8092,6 +8119,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
                     onCitationDrop={handleCitationDrop}
                     anchoredUuidsRef={anchoredUuidsRef}
                     onBlockAbsorbedRef={onBlockAbsorbedRef}
+                    cardFateRef={cardFateRef}
                     onOpenHeadingTypeMenu={openHeadingTypeMenu}
                     onConfirmFigureDelete={handleConfirmFigureDelete}
                     onConfirmLabelRename={handleConfirmLabelRename}
@@ -8392,6 +8420,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
           )}
           {nodeViewConfirmDialog}
           {confirmMarginItemDeleteDialog}
+          {cardFateDialog}
           {confirmDragHandleActionDialog}
           {notifyDragHandleActionDialog}
           {confirmMorphDialog}
