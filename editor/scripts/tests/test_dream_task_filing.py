@@ -65,6 +65,7 @@ from dream_land import (  # noqa: E402
     QUEUE_BLOCKED,
     QUEUE_INCOMING,
     ROUTE_GATE,
+    ROUTE_RULING,
     task_route,
 )
 
@@ -600,6 +601,122 @@ class DigestGatesBucket(_QueueCase):
         self.assertIn("No task queue", text)
         self.assertNotIn("by hand", text.split("No task queue")[1].split("\n\n")[0])
         self.assertIn("file-task", text)
+
+
+class RulingKind(unittest.TestCase):
+    """Task 1366: a product question / human action is a FIRST-CLASS kind, not
+    something that reaches `blocked/` through the unrecognized-kind fallback."""
+
+    def test_a_ruling_routes_to_blocked_with_questions(self):
+        r = task_route({"kind": ROUTE_RULING})
+        self.assertEqual(r["queue"], QUEUE_BLOCKED)
+        self.assertTrue(r["questionsRequired"])
+        self.assertEqual(r["priority"], PRIORITY_NORMAL)
+        self.assertIn("ruling", r["reason"])
+        self.assertNotIn("unrecognized", r["reason"])
+
+    def test_fix_now_raises_a_ruling(self):
+        self.assertEqual(task_route({"kind": ROUTE_RULING, "fixNow": True})
+                         ["priority"], PRIORITY_HIGH)
+
+
+class SignatureDedupe(_QueueCase):
+    """Task 001: the door dedupes on the queue's `finding:` signature."""
+
+    SPEC = {"title": "An alarm", "signature": "dream-preflight::x",
+            "finding": {"kind": "ruling"},
+            "sections": {"Questions": "Q?", "Description": "D",
+                         "Done when": "W"}}
+
+    def test_a_live_signature_is_filed_once(self):
+        first = self.file_task(self.SPEC)
+        self.assertTrue(first["filed"])
+        self.assertEqual(first["queue"], QUEUE_BLOCKED)
+        text = Path(first["path"]).read_text()
+        self.assertIn("\nfinding: dream-preflight::x\n", text)
+        second = self.file_task(self.SPEC)
+        self.assertFalse(second["filed"])
+        self.assertTrue(second["deduped"])
+        self.assertEqual(second["id"], first["id"])
+        self.assertEqual(len(self.listing("blocked")), 1)
+
+    def test_a_landed_signature_files_anew(self):
+        first = self.file_task(self.SPEC)
+        src = Path(first["path"])
+        src.rename(self.queue / "done" / src.name)
+        second = self.file_task(self.SPEC)
+        self.assertTrue(second["filed"])
+        self.assertNotEqual(second["id"], first["id"])
+
+    def test_no_signature_no_finding_line(self):
+        spec = {k: v for k, v in self.SPEC.items() if k != "signature"}
+        text = Path(self.file_task(spec)["path"]).read_text()
+        self.assertNotIn("\nfinding:", text)
+
+
+class DigestFilesPreflightAlarms(_QueueCase):
+    """Task 001 Q2: an alarm whose remedy is a human action FILES a task, once."""
+
+    FAMINE = "dream-preflight::input-famine"
+
+    def setUp(self):
+        super().setUp()
+        self.memos = Path(self._tmp.name) / "memos"
+        self.digests = Path(self._tmp.name) / "digests"
+        os.environ["VIRGIL_DEV_MEMOS_DIR"] = str(self.memos)
+        os.environ["VIRGIL_DREAM_DIGESTS_DIR"] = str(self.digests)
+        os.environ["VIRGIL_INBOX"] = str(Path(self._tmp.name) / "no-inbox")
+
+    def digest(self) -> str:
+        r = subprocess.run([sys.executable, DREAM_PY, "digest",
+                            "--report", json.dumps({"selfNote": "x"})],
+                           capture_output=True, text=True, cwd=str(ROOT))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return (self.digests / "2026-09-01.md").read_text()
+
+    def with_signature(self, sig: str) -> list[Path]:
+        return [f for sub in ("incoming", "blocked", "in-progress")
+                for f in (self.queue / sub).glob("*.md")
+                if f"\nfinding: {sig}\n" in f.read_text()]
+
+    def test_the_famine_files_one_blocked_question_and_dedupes(self):
+        self.memos.mkdir()            # sink exists, has never held a real memo
+        text = self.digest()
+        hits = self.with_signature(self.FAMINE)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].parent.name, "blocked")
+        body = hits[0].read_text()
+        self.assertIn("## Questions", body)
+        self.assertIn("status: blocked", body)
+        self.assertIn("## Standing alarms", text)
+        self.assertIn(self.FAMINE, text)
+        # The banner stays — a channel was added, none moved.
+        self.assertIn("NEVER captured a real skill run", text)
+        # A second night with the condition still true mints nothing new.
+        text2 = self.digest()
+        self.assertEqual(len(self.with_signature(self.FAMINE)), 1)
+        self.assertIn("already open as", text2)
+
+    def test_an_absent_sink_is_self_healing_and_never_files(self):
+        text = self.digest()          # memos dir never created
+        self.assertEqual(self.with_signature(self.FAMINE), [])
+        self.assertIn("deaf one", text)
+
+    def test_dark_nights_file(self):
+        self.memos.mkdir()
+        self.digests.mkdir()
+        (self.digests / "2026-08-25.md").write_text(
+            "---\ndreamedAt: 2026-08-25T22:06:00Z\nmarker: \nmarkerMemo: \n---\n")
+        self.digest()
+        self.assertEqual(len(self.with_signature("dream-preflight::dark-nights")), 1)
+
+    def test_no_queue_records_the_alarm_as_unfiled(self):
+        os.environ.pop("VIRGIL_TASKS_DIR")   # pinned sinks suppress discovery
+        self.memos.mkdir()
+        text = self.digest()
+        section = text.split("## Standing alarms")[1].split("\n## ")[0]
+        self.assertIn(self.FAMINE, section)
+        self.assertIn("NOT filed", section)
 
 
 class AmendTaskDoor(_QueueCase):
