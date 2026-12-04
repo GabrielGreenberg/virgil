@@ -16,8 +16,8 @@
 // commands — no mock of the history. The card side is a small in-test store
 // (`CardStore`) that answers the SAME window events the shipped hooks answer,
 // with the SAME pure transforms they call:
-//   anchor orphaned     → `clearTextAnchorLink`   (useNotes.ts clearCardAnchor)
-//   text object orphaned→ `removeTextObjectLink`  (useTodos.ts Mode-A sweep)
+//   anchor orphaned     → `clearTextAnchorLink(…, holding)`  (useNotes.ts clearCardAnchor)
+//   text object orphaned→ `removeTextObjectLink(…, holding)` (useTodos.ts Mode-A sweep)
 //   anchors revived     → `reviveLiveLinks`       (useDormantRevival.ts)
 //   anchors archived    → `markDormant`           (useDormantRevival.ts write half)
 //   lifecycle.delete    → filter the card out     (useNotes.ts deleteNote)
@@ -25,7 +25,8 @@
 // so the verdicts here are the hooks' verdicts minus React.
 //
 // Follow-up tasks (one per ROOT CAUSE, see the task's ## Findings):
-//   1672 — URGENT. A card's reaction to its text leaving the document is a
+//   1672 — FIXED (its cells are plain `it`): departures PARK, Undo revives.
+//          Was: URGENT. A card's reaction to its text leaving the document is a
 //          forward-only sidecar write with no Undo inverse: a grab-handle
 //          Delete hard-deletes the contained cards (LOSES), and every orphan
 //          sweep strips the link for good (strands). One fix: the departure
@@ -62,7 +63,7 @@ import {
   setTextAnchorLink,
   type CardWithLinks,
 } from "@/links/links";
-import { markDormant, reviveLiveLinks } from "@/links/dormant";
+import { isDormantLink, markDormant, reviveLiveLinks } from "@/links/dormant";
 import { linkCardKey } from "@/links/link-dom-contract";
 import { commitRangeDelete } from "@/text-objects/delete-range";
 import type { CardLifecycleApi } from "@/panels/card-lifecycle-registry";
@@ -75,7 +76,7 @@ const DOC = "doc-undo-census";
 
 // ── the card side ─────────────────────────────────────────────────────────────
 
-type Card = CardWithLinks & { kind: "note"; body: string };
+type Card = CardWithLinks & { kind: "note"; body: string; archived?: boolean };
 
 /** The hooks' answers to the guards' events, with the hooks' own transforms. */
 class CardStore {
@@ -92,11 +93,15 @@ class CardStore {
       window.addEventListener(name, h);
       this.offs.push(() => window.removeEventListener(name, h));
     };
-    on<{ anchorId: string }>(ANCHOR_ORPHANED_EVENT, ({ anchorId }) =>
-      this.map((c) => (getTextAnchor(c)?.anchorId === anchorId ? clearTextAnchorLink(c, "note") : c)),
+    on<{ anchorId: string; holding?: string | null }>(ANCHOR_ORPHANED_EVENT, ({ anchorId, holding }) =>
+      this.map((c) =>
+        getTextAnchor(c)?.anchorId === anchorId ? clearTextAnchorLink(c, "note", holding) : c,
+      ),
     );
-    on<{ uuid: string }>(TEXTOBJECT_ORPHANED_EVENT, ({ uuid }) =>
-      this.map((c) => (getLinkedTextObjectIds(c).includes(uuid) ? removeTextObjectLink(c, uuid) : c)),
+    on<{ uuid: string; holding?: string | null }>(TEXTOBJECT_ORPHANED_EVENT, ({ uuid, holding }) =>
+      this.map((c) =>
+        getLinkedTextObjectIds(c).includes(uuid) ? removeTextObjectLink(c, uuid, holding) : c,
+      ),
     );
     on<{ uuids: string[]; anchorIds: string[] }>(ANCHORS_REVIVED_EVENT, ({ uuids, anchorIds }) => {
       const u = new Set(uuids);
@@ -305,7 +310,7 @@ describe("row: delete the words a note is anchored to", () => {
 
   // 1672 — the strip is a forward-only sidecar write; the revive event fires
   // on Undo but `reviveLiveLinks` only wakes DORMANT links.
-  it.fails("Undo: the note is re-anchored to its words [1672 — strands]", async () => {
+  it("Undo: the note is re-anchored to its words [1672 — was: strands]", async () => {
     const ed = mount(wordsDoc());
     store.add(noteOnWords("n1", "a1", "words", "p2"));
     userDelete(ed, rangeOfText(ed, "words"));
@@ -314,7 +319,7 @@ describe("row: delete the words a note is anchored to", () => {
     expect(textAnchored(store.get("n1"))).toBe("a1");
   });
 
-  it.fails("Undo → Redo → Undo: the note ends anchored to its words [1672 — strands]", async () => {
+  it("Undo → Redo → Undo: the note ends anchored to its words [1672 — was: strands]", async () => {
     const ed = mount(wordsDoc());
     store.add(noteOnWords("n1", "a1", "words", "p2"));
     userDelete(ed, rangeOfText(ed, "words"));
@@ -326,7 +331,7 @@ describe("row: delete the words a note is anchored to", () => {
     expect(textAnchored(store.get("n1"))).toBe("a1");
   });
 
-  it.fails("Undo after an intervening edit elsewhere: re-anchored [1672 — strands]", async () => {
+  it("Undo after an intervening edit elsewhere: re-anchored [1672 — was: strands]", async () => {
     const ed = mount(wordsDoc());
     store.add(noteOnWords("n1", "a1", "words", "p2"));
     userDelete(ed, rangeOfText(ed, "words"));
@@ -339,6 +344,17 @@ describe("row: delete the words a note is anchored to", () => {
     await undo(ed);
     expect(anchorIds(ed)).toEqual(["a1"]);
     expect(textAnchored(store.get("n1"))).toBe("a1");
+  });
+
+  it("Undo: the demotion is taken back — one live anchor, no paragraph duplicate [1672]", async () => {
+    const ed = mount(wordsDoc());
+    store.add(noteOnWords("n1", "a1", "words", "p2"));
+    userDelete(ed, rangeOfText(ed, "words"));
+    await flush();
+    await undo(ed);
+    const live = (store.get("n1")!.links ?? []).filter((l) => !isDormantLink(l));
+    expect(live).toHaveLength(1);
+    expect(getLinkedTextObjectIds(store.get("n1")!)).toEqual(["p2"]);
   });
 
   it("interior edit inside the anchored words is NOT an orphan (Undo trivially OK)", async () => {
@@ -379,7 +395,7 @@ describe("row: Undo of stamping a note's anchor mark", () => {
     expect(store.get("n1")?.body).toBe("body of n1");
   });
 
-  it.fails("Redo re-binds the note to its restored mark [1672 — strands]", async () => {
+  it("Redo re-binds the note to its restored mark [1672 — was: strands]", async () => {
     const ed = mount([P("p1", T("moved words here."))]);
     stampA1(ed);
     store.add(noteOnWords("n1", "a1", "words", "p1"));
@@ -396,14 +412,47 @@ describe("row: Undo of stamping a note's anchor mark", () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe("row: grab-handle Delete of a passage with a note in it", () => {
-  it("forward: the passage and its contained note are deleted", async () => {
+  // 1672 — the Delete PARKS its contained cards (hidden, in a `deleted:`
+  // history holding) instead of destroying them; the load reconcile finalises.
+  it("forward: the passage is deleted; its note is parked hidden, not destroyed", async () => {
     const ed = mount(wordsDoc());
     store.add(noteOnWords("n1", "a1", "words", "p2"));
     const r = blockRange(ed, "p2");
     expect(commitRangeDelete(ed, r.from, r.to, store.lifecycle())).toBe(true);
     await flush();
     expect(text(ed)).not.toContain("words");
-    expect(store.get("n1")).toBeUndefined();
+    expect(store.get("n1")?.archived).toBe(true); // hidden from every panel
+    expect(textAnchored(store.get("n1"))).toBeNull();
+    expect(store.get("n1")?.body).toBe("body of n1");
+  });
+
+  it("Undo → Redo: the note is parked hidden again [1672]", async () => {
+    const ed = mount(wordsDoc());
+    store.add(noteOnWords("n1", "a1", "words", "p2"));
+    const r = blockRange(ed, "p2");
+    commitRangeDelete(ed, r.from, r.to, store.lifecycle());
+    await flush();
+    await undo(ed);
+    expect(store.get("n1")?.archived).toBeFalsy();
+    await redo(ed);
+    expect(text(ed)).not.toContain("words");
+    expect(store.get("n1")?.archived).toBe(true);
+    expect(textAnchored(store.get("n1"))).toBeNull();
+  });
+
+  it("Undo → Redo → Undo: the note ends awake on its words [1672]", async () => {
+    const ed = mount(wordsDoc());
+    store.add(noteOnWords("n1", "a1", "words", "p2"));
+    const r = blockRange(ed, "p2");
+    commitRangeDelete(ed, r.from, r.to, store.lifecycle());
+    await flush();
+    await undo(ed);
+    await redo(ed);
+    await undo(ed);
+    expect(anchorIds(ed)).toEqual(["a1"]);
+    expect(textAnchored(store.get("n1"))).toBe("a1");
+    expect(store.get("n1")?.archived).toBeFalsy();
+    expect(store.get("n1")?.body).toBe("body of n1");
   });
 
   it("Undo: the text and the mark come back", async () => {
@@ -419,7 +468,7 @@ describe("row: grab-handle Delete of a passage with a note in it", () => {
 
   // 1672 — `cleanupLinksInRange` hard-deletes through `lifecycle.delete`; the
   // card half has no history inverse. THE DATA-LOSS CELL.
-  it.fails("Undo: the deleted note (and its body) comes back [1672 — LOSES]", async () => {
+  it("Undo: the deleted note (and its body) comes back [1672 — was: LOSES]", async () => {
     const ed = mount(wordsDoc());
     store.add(noteOnWords("n1", "a1", "words", "p2"));
     const r = blockRange(ed, "p2");
@@ -508,7 +557,7 @@ describe("row: delete a whole paragraph a card is anchored to (not margin-tracke
     expect(uuids(ed)).toContain("p2");
   });
 
-  it.fails("Undo: the card is anchored to the paragraph again [1672 — strands]", async () => {
+  it("Undo: the card is anchored to the paragraph again [1672 — was: strands]", async () => {
     const ed = mount([P("p1", T("first.")), P("p2", T("second.")), P("p3", T("last."))]);
     store.add(noteOnBlock("n2", "p2"));
     userDelete(ed, blockRange(ed, "p2"));

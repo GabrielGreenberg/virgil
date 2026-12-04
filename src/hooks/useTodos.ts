@@ -385,7 +385,7 @@ export function useTodos(docId: string | null, externalPristine?: PristineKindAp
   // below and the drop re-anchor (`modeB.release`, task 698), matching the
   // `clearCardAnchor` every sibling panel hook exposes.
   const clearCardAnchor = useCallback(
-    (anchorId: string) => {
+    (anchorId: string, holding?: string | null) => {
       update((prev) => {
         if (!prev.items.some((i) => getTextAnchor(i)?.anchorId === anchorId)) {
           return prev;
@@ -393,7 +393,7 @@ export function useTodos(docId: string | null, externalPristine?: PristineKindAp
         return {
           items: prev.items.map((i) =>
             getTextAnchor(i)?.anchorId === anchorId
-              ? clearTextAnchorLink(i, "todo")
+              ? clearTextAnchorLink(i, "todo", holding)
               : i,
           ),
         };
@@ -402,13 +402,15 @@ export function useTodos(docId: string | null, externalPristine?: PristineKindAp
     [update],
   );
 
-  useAnchorOrphaned(docId, ({ anchorId }) => {
+  useAnchorOrphaned(docId, ({ anchorId, holding }) => {
     // No kind gate: a reloaded orphan event carries the parser-default
     // `kind:"note"`, so gating on `kind === "todo"` made this panel ignore
     // its own orphaned todo mark (BUG1). `clearCardAnchor` self-filters by
     // anchorId membership (no-match early-return) — the owning panel decides.
     if (!anchorId) return;
-    clearCardAnchor(anchorId);
+    // Parked, not stripped (task 1672): an Undo that brings the mark back
+    // revives the highlight (`useDormantRevival`).
+    clearCardAnchor(anchorId, holding);
   });
 
   // Mode A orphan sweep — when a text-object block is removed from the
@@ -416,14 +418,14 @@ export function useTodos(docId: string | null, externalPristine?: PristineKindAp
   // strip the dead uuid from any todo's Mode A links. Pairs with the
   // `TextObjectOrphanGuard` PM plugin. See ACTION-MENU-DIAGNOSIS.md C3.
   // Gated on `docId` by the door (task 598).
-  useTextObjectOrphaned(docId, ({ uuid }) => {
+  useTextObjectOrphaned(docId, ({ uuid, holding }) => {
     if (typeof uuid !== "string" || !uuid) return;
     update((prev) => {
       let changed = false;
       const next = prev.items.map((i) => {
         if (!getLinkedTextObjectIds(i).includes(uuid)) return i;
         changed = true;
-        return removeTextObjectLink(i, uuid);
+        return removeTextObjectLink(i, uuid, holding);
       });
       return changed ? { items: next } : prev;
     });

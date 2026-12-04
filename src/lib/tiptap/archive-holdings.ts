@@ -115,6 +115,13 @@ export function holdingsApplyTo(transactions: readonly Transaction[]): boolean {
  *  O(batch). */
 export type HoldingsScope = "archive" | "clipboard" | RestoreScope;
 
+/** The REDO of a grab-handle DELETE (task 1672): the batch re-removes the
+ *  passage the Delete took, and its contained cards go back into the Delete's
+ *  own history holding (`deleted:…`, named by the gesture's meta) — so they
+ *  are hidden again exactly as the gesture left them, and an Undo revives them
+ *  again by liveness. Same shape as a Restore's Undo: every id the batch
+ *  removes is the holding's. */
+
 /** The Undo of a RESTORE (task 1269, Gabriel's ruling (A)): the batch takes
  *  the landed passage back off the page and INTO the snippet it came from —
  *  named by the landing's own meta, never looked up. Every id the batch
@@ -167,6 +174,12 @@ export const ARCHIVE_GESTURE_META = "virgilArchiveGesture";
  *  paste) — arms the tracker so the Undo of that paste re-carries. */
 export const CLIPBOARD_LANDING_META = "virgilClipboardLanding";
 
+/** Set by a grab-handle DELETE's transaction (`commitRangeDelete` with no
+ *  archive card half), valued with the history holding its contained cards
+ *  went dormant in (task 1672) — arms the tracker so the Redo of that Delete
+ *  parks them there again. */
+export const DELETE_GESTURE_META = "virgilDeleteGesture";
+
 /** Set by the transaction that LANDS an archive snippet (Restore — the
  *  landing door in `restore-excerpt.ts`), valued with the snippet's id — arms
  *  the tracker so the Undo of that Restore takes the passage back into the
@@ -187,23 +200,25 @@ export const ARCHIVE_RESTORE_META = "virgilArchiveRestore";
  *  The opposite direction of each (Undo of the archive / the cut, Redo of the
  *  landing / the restore) brings the ids back, and dormant links revive by
  *  liveness — no scope needed. */
-type CarryKind = "archive" | "cut" | "landing" | "restore";
+type CarryKind = "archive" | "cut" | "landing" | "restore" | "delete";
 
 const CARRY_SCOPE: Record<CarryKind, HoldingsScope> = {
   archive: "archive",
   cut: "clipboard",
   landing: "clipboard",
   restore: "archive", // unused — a restore's scope names its snippet (`scopeOf`)
+  delete: "archive", // unused — a delete's scope names its holding (`scopeOf`)
 };
 const REPLAYED_BY: Record<CarryKind, "undo" | "redo"> = {
   archive: "redo",
   cut: "redo",
   landing: "undo",
   restore: "undo",
+  delete: "redo",
 };
 
 function scopeOf(slot: { kind: CarryKind; snippetId?: string }): HoldingsScope {
-  return slot.kind === "restore" && slot.snippetId
+  return (slot.kind === "restore" || slot.kind === "delete") && slot.snippetId
     ? { restoreOf: slot.snippetId }
     : CARRY_SCOPE[slot.kind];
 }
@@ -239,12 +254,15 @@ function noteRestoreReplay(tr: Transaction, slot: CarryEventSlot, direction: "un
 function carryOf(tr: Transaction): { kind: CarryKind; snippetId?: string } | null {
   const k = carryKindOf(tr);
   if (!k) return null;
-  if (k !== "restore") return { kind: k };
-  return { kind: k, snippetId: tr.getMeta(ARCHIVE_RESTORE_META) as string };
+  if (k === "restore") return { kind: k, snippetId: tr.getMeta(ARCHIVE_RESTORE_META) as string };
+  if (k === "delete") return { kind: k, snippetId: tr.getMeta(DELETE_GESTURE_META) as string };
+  return { kind: k };
 }
 
 function carryKindOf(tr: Transaction): CarryKind | null {
   if (tr.getMeta(ARCHIVE_GESTURE_META) === true) return "archive";
+  const deleted = tr.getMeta(DELETE_GESTURE_META);
+  if (tr.docChanged && typeof deleted === "string" && deleted) return "delete";
   const restored = tr.getMeta(ARCHIVE_RESTORE_META);
   if (tr.docChanged && typeof restored === "string" && restored) return "restore";
   if (tr.getMeta(CLIPBOARD_LANDING_META) === true) return "landing";

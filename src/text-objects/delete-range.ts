@@ -57,7 +57,8 @@ import type { AppliedSpliceOps } from "@/cards/lifecycle/applied-splice";
 import { settleAppliedSpliceForCard } from "@/cards/lifecycle/run-event";
 import { cardAtomMetaForNodeName } from "@/lib/tiptap/atom-registry";
 import { LIFECYCLE_DELETE_META } from "@/lib/tiptap/linked-anchor";
-import { ARCHIVE_GESTURE_META } from "@/lib/tiptap/archive-holdings";
+import { ARCHIVE_GESTURE_META, DELETE_GESTURE_META } from "@/lib/tiptap/archive-holdings";
+import { mintHistoryHolding } from "@/links/dormant";
 import { commitDocThenCards } from "@/components/drop-mode/commit-seam";
 import { findLinkedAnchorRange } from "@/lib/linked-anchor-range";
 import { StepMap } from "@tiptap/pm/transform";
@@ -260,19 +261,31 @@ export function commitRangeDelete(
   const tr = editor.state.tr
     .delete(from, to)
     .setMeta(LIFECYCLE_DELETE_META, true);
-  // A card half is the ARCHIVE's (a Delete answers nothing — see
-  // `RangeCardDisposition`): name this history event as the archive, so only
-  // ITS Redo re-enacts the archive for the anchor guards (task 1302).
+  // A card half is the ARCHIVE's: name this history event as the archive, so
+  // only ITS Redo re-enacts the archive for the anchor guards (task 1302).
+  // A DELETE (no card half) parks its contained cards in a history holding of
+  // its own instead of deleting them (task 1672) — hidden while held, revived
+  // by an Undo, parked again by the Redo this meta arms.
+  const deleteHolding = beforeCards ? null : mintHistoryHolding("deleted");
   if (beforeCards) tr.setMeta(ARCHIVE_GESTURE_META, true);
+  else tr.setMeta(DELETE_GESTURE_META, deleteHolding);
   return commitDocThenCards(editor, tr, () => {
     const disposition = beforeCards?.();
-    cleanupLinksInRange(before, from, to, lifecycle, disposition?.carryInto ?? null);
+    cleanupLinksInRange(
+      before,
+      from,
+      to,
+      lifecycle,
+      disposition ? (disposition.carryInto ?? null) : deleteHolding,
+    );
   });
 }
 
 /** What the range's card half does with the cards it CONTAINS (task 1194).
- *  A Delete answers nothing — every contained card is deleted. An Archive
- *  answers the snippet the passage now lives in: a contained `linkedAnchor`
+ *  A Delete answers nothing here — its contained travelling cards are parked
+ *  in the Delete's own HISTORY holding instead (task 1672, `commitRangeDelete`),
+ *  so an Undo brings them back. An Archive answers the snippet the passage now
+ *  lives in: a contained `linkedAnchor`
  *  card of a kind that declares `lifecycle.carry` TRAVELS into it (its links
  *  go dormant) instead of being deleted. Inline atoms still delete — their
  *  markers ride the captured slice and their sidecar refs are rebuilt on
