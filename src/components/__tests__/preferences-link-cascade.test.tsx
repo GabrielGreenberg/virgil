@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { act, render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
+import { act, cleanup, render, screen, fireEvent } from "@testing-library/react";
 import type { EditorPreferences } from "@/hooks/usePreferences";
 
 // Something in the dialog's import graph reaches `@/lib/storage`, whose backend
@@ -45,10 +45,37 @@ function installLocalStorage() {
   });
 }
 
+/**
+ * Pay the dialog's COLD import once, in a hook with its own budget (task 948).
+ *
+ * Every test resets modules (each needs fresh module-level stores: prefs, links,
+ * panel theme/typography), so `mountDialog` re-imports the dialog per test. The
+ * re-import after `resetModules` only re-EVALUATES — the transform is cached —
+ * but the very first one used to TRANSFORM the whole PreferencesModal tree inside
+ * the first test's 5 s budget (~1.5 s alone, past 5 s under full-suite load).
+ * Warming here moves that cost out of every test.
+ */
+beforeAll(async () => {
+  await import("@/hooks/usePreferences");
+  await import("@/hooks/usePrefLinks");
+  await import("@/components/PreferencesModal");
+}, 60_000);
+
+/**
+ * Which test is running. A test that times out leaves its `mountDialog` still
+ * awaiting imports; if that await resolved after the test ended it would render
+ * into the NEXT test's DOM (the "Found multiple elements" twin failure). Each
+ * mount captures the epoch it was called in and refuses to render once it has
+ * moved on — so a stale mount is unrepresentable, not merely unlikely.
+ */
+let testEpoch = 0;
+
 beforeEach(() => { installLocalStorage(); vi.resetModules(); });
+afterEach(() => { testEpoch++; cleanup(); });
 
 /** Mount the real dialog over the real prefs store; `read()` is the live prefs. */
 async function mountDialog() {
+  const epoch = testEpoch;
   const prefsMod = await import("@/hooks/usePreferences");
   const linksMod = await import("@/hooks/usePrefLinks");
   const { default: PreferencesModal } = await import("@/components/PreferencesModal");
@@ -75,6 +102,9 @@ async function mountDialog() {
         onRestorePreset={p.restorePreset}
       />
     );
+  }
+  if (epoch !== testEpoch) {
+    throw new Error("mountDialog resolved after its test ended — refusing to render into the next test");
   }
   const { unmount } = render(<Host />);
   return { prefsMod, linksMod, unmount, read: () => live!, store: () => hook! };
