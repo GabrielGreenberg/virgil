@@ -150,6 +150,24 @@ describe("Escape means cancel — the surface census", () => {
     expect(escapeEffect).not.toMatch(/\bonClose\(\)/);
   });
 
+  it("MECHANISM — the node-edit popover's Escape CANCELS and claims the key (task 749)", () => {
+    // A bare-`document` Escape listener, outside MenuProvider: the binding
+    // census above cannot read it, so its leg is pinned here. Math used to
+    // COMMIT on Escape ("save-by-default"); the law has no carve-out.
+    const code = stripComments(
+      readFileSync(path.join(SRC, "components/NodeEditPopover.tsx"), "utf8"),
+    );
+    const at = code.indexOf("!isCancelEscape(e)");
+    expect(at, "anchor: the popover's Escape gate").toBeGreaterThan(-1);
+    const end = code.indexOf("removeEventListener", at);
+    expect(end).toBeGreaterThan(at);
+    const escapeHandler = code.slice(at, end);
+    expect(escapeHandler).toMatch(/\bcancel\(\)/);
+    expect(escapeHandler).not.toMatch(/\bcommit\(\)/);
+    // Claimed: it must not also end the dialog beneath on the same press.
+    expect(escapeHandler).toMatch(/e\.stopPropagation\(\)/);
+  });
+
   it("MECHANISM — the citation popover's cancel is NOT its commit chokepoint", () => {
     const src = stripComments(
       readFileSync(

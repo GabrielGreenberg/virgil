@@ -4,8 +4,9 @@
 // the former MathPopover + FigurePopover). Pins the two per-family behavior
 // forks that MUST survive the merge:
 //
-//   math   → save-by-default: EVERY dismissal (Enter, Escape, click-outside)
-//            commits; the visible Cancel button is the only revert (backlog #1).
+//   math   → save-by-default on Enter and click-outside; Escape CANCELS like
+//            every other surface (task 749 — escape-means-cancel, no carve-out;
+//            it used to commit), and the Cancel button reverts too.
 //   figure → Escape CANCELS (revert); click-outside COMMITS the latest edit
 //            (closing a latent FigurePopover bug where the empty-dep
 //            click-outside listener captured a stale first-render commit and
@@ -83,10 +84,32 @@ const flushRaf = () =>
   );
 
 describe("NodeEditPopover — math save-by-default (#1)", () => {
-  it("commits the edited value on Escape (saving is the default)", () => {
+  it("Escape CANCELS the edit (task 749 — Escape abandons, never saves)", () => {
     const { onSave, onClose, textarea } = setupMath("x^2");
     fireEvent.change(textarea, { target: { value: "y^3" } });
     fireEvent.keyDown(document, { key: "Escape" });
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape is CLAIMED — it does not also reach the dialog stack's window seat", () => {
+    const { onClose } = setupMath("x^2");
+    const beneath = vi.fn();
+    window.addEventListener("keydown", beneath);
+    try {
+      fireEvent.keyDown(document, { key: "Escape" });
+    } finally {
+      window.removeEventListener("keydown", beneath);
+    }
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(beneath).not.toHaveBeenCalled();
+  });
+
+  it("click-outside still COMMITS the latest edit (saving stays the default)", async () => {
+    const { onSave, onClose, textarea } = setupMath("x^2");
+    fireEvent.change(textarea, { target: { value: "y^3" } });
+    await flushRaf(); // let the click-outside listener attach
+    fireEvent.mouseDown(document.body);
     expect(onSave).toHaveBeenCalledWith("y^3");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
