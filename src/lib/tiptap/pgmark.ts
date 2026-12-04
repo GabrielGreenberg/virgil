@@ -32,9 +32,8 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 
-// Capture group 1: optional confidence ("low" or absent).
-// Capture group 2: page label.
-const PGMARK_RE = /\\pgmark(?:\[([a-zA-Z]+)\])?\{([^}]*)\}/g;
+// The one `\pgmark` spelling (group 1: confidence, group 2: page label).
+import { PGMARK_RE } from "@/lib/pgmark-text";
 
 function makeRuleWidget(): HTMLElement {
   const wrap = document.createElement("div");
