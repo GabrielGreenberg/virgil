@@ -48,6 +48,12 @@ export const ANCHORS_ARCHIVED_EVENT = "virgil-anchors-archived";
  *  back out of the archive and reads `parked`, its dormant links KEPT, so an
  *  Undo of the cut still revives it by liveness (`unparkFromSnippet`). */
 export const HOLDING_RELEASED_EVENT = "virgil-holding-released";
+/** A HISTORY REPLAY of a Restore (task 1269, Gabriel's ruling (A)): its Undo
+ *  took the landed passage back into the snippet, so the snippet UN-RETIRES
+ *  (it is the only copy again — the cards that went dormant with the passage
+ *  are in it); its Redo landed it again, so the snippet RE-RETIRES. Answered
+ *  by `useArchive`. */
+export const RESTORE_REPLAYED_EVENT = "virgil-restore-replayed";
 
 export interface AnchorOrphanedDetail {
   /** The document whose editor removed the mark; `null` = no document. */
@@ -81,6 +87,19 @@ export interface AnchorsArchivedDetail {
   uuids: string[];
   /** Departed `linkedAnchor` ids the snippet's carried marks name. */
   anchorIds: string[];
+}
+
+export interface RestoreReplayedDetail {
+  /** The document whose editor replayed the restore; `null` = no document. */
+  docId: string | null;
+  /** The snippet the replayed Restore landed. */
+  snippetId: string;
+  /** `"undo"` — the passage went back into the snippet; `"redo"` — it landed again. */
+  direction: "undo" | "redo";
+}
+
+export function dispatchRestoreReplayed(detail: RestoreReplayedDetail): void {
+  window.dispatchEvent(new CustomEvent(RESTORE_REPLAYED_EVENT, { detail }));
 }
 
 export interface HoldingReleasedDetail {
@@ -173,6 +192,14 @@ export function useAnchorsArchived(
   handler: (detail: AnchorsArchivedDetail) => void,
 ): void {
   useOrphanEvent(ANCHORS_ARCHIVED_EVENT, docId, handler);
+}
+
+/** Subscribe to history replays of a Restore (task 1269) in `docId` only. */
+export function useRestoreReplayed(
+  docId: string | null,
+  handler: (detail: RestoreReplayedDetail) => void,
+): void {
+  useOrphanEvent(RESTORE_REPLAYED_EVENT, docId, handler);
 }
 
 /** Subscribe to holdings let go with cards still in them (task 1557) in

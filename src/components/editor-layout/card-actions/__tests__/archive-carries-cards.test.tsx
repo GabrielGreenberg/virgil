@@ -83,9 +83,12 @@ import {
 import {
   ANCHORS_ARCHIVED_EVENT,
   ANCHOR_ORPHANED_EVENT,
+  RESTORE_REPLAYED_EVENT,
   TEXTOBJECT_ORPHANED_EVENT,
   type AnchorsArchivedDetail,
+  type RestoreReplayedDetail,
 } from "@/lib/tiptap/orphan-events";
+import { replayRestore } from "@/hooks/useArchive";
 import { removeTextObjectLink } from "@/links/links";
 
 function mainCtx(over: Partial<EditorExtensionsCtx> = {}): EditorExtensionsCtx {
@@ -358,10 +361,12 @@ function restore(
     content: s.content,
     carriedMarks: s.carriedMarks,
     land: (content) =>
-      restoreExcerptAtAnchor(editor, content, {
-        uuid: anchor,
-        side: s.returnBefore === anchor ? "before" : "after",
-      }) === true,
+      restoreExcerptAtAnchor(
+        editor,
+        content,
+        { uuid: anchor, side: s.returnBefore === anchor ? "before" : "after" },
+        s.id, // the landing names its snippet (task 1269, ruling (A))
+      ) === true,
     onRemap: (remap) => returnRemapped?.(s.id, remap),
     displaced: undefined,
     retarget: { returnDisplaced: () => 0 },
@@ -1255,6 +1260,178 @@ describe("task 1269 — Redo of an Archive leaves the cards dormant, not strippe
     deleteWholeTarget(editor);
     await flush();
     expect(uuidsInOrder(editor)).toContain("p-target");
+  });
+});
+
+describe("task 1269 ruling (A) — Undo of a Restore un-retires the snippet; Redo re-retires it", () => {
+  const DOC = "doc-restore-replay";
+  const listeners: Array<[string, EventListener]> = [];
+  afterEach(() => {
+    for (const [t, l] of listeners) window.removeEventListener(t, l);
+    listeners.length = 0;
+    __resetArchiveHoldingsForTests();
+  });
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const on = (type: string, fn: (d: never) => void) => {
+    const l = ((e: CustomEvent) => {
+      if (e.detail?.docId === DOC) fn(e.detail as never);
+    }) as EventListener;
+    window.addEventListener(type, l);
+    listeners.push([type, l]);
+  };
+
+  /** The app around the editor, minus React: the card hooks' listeners (as in
+   *  the Redo-of-Archive block) AND `useArchive` — its snippets, its holdings
+   *  effect, its Restore retire and its replay door (`replayRestore`). */
+  async function setup() {
+    const editor = mountDoc(doc(), {
+      docIdRef: { current: DOC },
+      anchoredUuidsRef: { current: new Set(["p-target"]) },
+    });
+    const store = fixtureStore();
+    const h = makeHarness(editor, store);
+    const cards = ["m1", "h1", "n1"];
+    const each = (step: (c: Card) => Card) => {
+      for (const id of cards) Object.assign(store.byId(id), step(store.byId(id)));
+    };
+    on(ANCHORS_ARCHIVED_EVENT, (d: AnchorsArchivedDetail) =>
+      each((c) => markDormant(c, d.snippetId, { pids: new Set(d.uuids), anchorIds: new Set(d.anchorIds) })),
+    );
+    on(ANCHOR_ORPHANED_EVENT, (d: { anchorId: string }) =>
+      each((c) => ({
+        ...c,
+        links: (c.links ?? []).filter(
+          (l) =>
+            isDormantLink(l) ||
+            (l.anchor as { textRange?: { anchorId: string } }).textRange?.anchorId !== d.anchorId,
+        ),
+      })),
+    );
+    on(TEXTOBJECT_ORPHANED_EVENT, (d: { uuid: string }) => each((c) => removeTextObjectLink(c, d.uuid)));
+    const owner = {};
+    const archive = { state: { snippets: [] as ArchivedSnippet[] }, replays: [] as string[] };
+    const publish = () => publishArchiveHoldings(DOC, owner, holdingsOf(archive.state.snippets));
+    on(RESTORE_REPLAYED_EVENT, (d: RestoreReplayedDetail) => {
+      archive.replays.push(`${d.direction}:${d.snippetId}`);
+      archive.state = replayRestore(archive.state, d.snippetId, d.direction);
+      publish();
+    });
+    await h.dispatch("archive", P_REF);
+    archive.state = { snippets: h.snippets.map((s) => ({ ...s, links: [] }) as unknown as ArchivedSnippet) };
+    publish();
+    await flush();
+    const snip = h.snippets[0];
+    /** `restoreSnippet`: land, then retire. */
+    const restoreAndRetire = () => {
+      expect(restore(editor, snip)).toBe(true);
+      archive.state = replayRestore(archive.state, snip.id, "redo"); // the retire flip
+      publish();
+    };
+    const retired = () => !!archive.state.snippets[0].archived;
+    return { editor, store, h, snip, archive, restoreAndRetire, retired, cards };
+  }
+
+  function expectDormantIn(store: ReturnType<typeof makeStore>, snipId: string) {
+    for (const id of ["m1", "h1", "n1"]) {
+      const c = store.byId(id);
+      expect(c.links, id).toHaveLength(1); // kept, not stripped
+      expect(dormantSnippetOf(c), id).toBe(snipId);
+      expect(c.archived, id).toBe(true);
+    }
+  }
+  function expectLive(store: ReturnType<typeof makeStore>, editor: Editor) {
+    expect(uuidsInOrder(editor)).toEqual(["p-before", "p-target", "p-after"]);
+    expect(markedText(editor, "A-note")).toBe("beta gamma");
+    expect(markedText(editor, "A-hl")).toBe("delta");
+    for (const id of ["m1", "h1", "n1"]) {
+      expect(store.byId(id).links!.some(isDormantLink), id).toBe(false);
+      expect(store.byId(id).archived, id).toBeUndefined();
+    }
+  }
+
+  it("Restore → Undo → Redo → Undo: the snippet and its cards follow the document every step", async () => {
+    const { editor, store, snip, archive, restoreAndRetire, retired } = await setup();
+    restoreAndRetire();
+    await flush();
+    store.revive(editor);
+    expectLive(store, editor);
+    expect(retired()).toBe(true);
+
+    editor.commands.undo(); // the Restore
+    await flush();
+    expect(archive.replays).toEqual([`undo:${snip.id}`]);
+    expect(retired()).toBe(false); // back in the Archive panel
+    expect(uuidsInOrder(editor)).toEqual(["p-before", "p-after"]); // no placeholder
+    expectDormantIn(store, snip.id);
+
+    editor.commands.redo(); // the Restore again
+    await flush();
+    store.revive(editor); // `useDormantRevival`'s liveness door
+    expect(archive.replays).toEqual([`undo:${snip.id}`, `redo:${snip.id}`]);
+    expect(retired()).toBe(true);
+    expectLive(store, editor);
+
+    editor.commands.undo(); // and back out once more
+    await flush();
+    expect(retired()).toBe(false);
+    expect(uuidsInOrder(editor)).toEqual(["p-before", "p-after"]);
+    expectDormantIn(store, snip.id);
+
+    // The un-retired snippet is a working record: a fresh Restore lands it.
+    restoreAndRetire();
+    await flush();
+    store.revive(editor);
+    expectLive(store, editor);
+    expect(retired()).toBe(true);
+  });
+
+  it("Restore → edit → Undo (the edit) → Undo (the Restore): only the Restore's own Undo un-retires", async () => {
+    const { editor, store, snip, archive, restoreAndRetire, retired } = await setup();
+    restoreAndRetire();
+    await flush();
+    store.revive(editor);
+    editor.view.dispatch(closeHistory(editor.state.tr));
+    const at = posOf(editor, "Alpha").from;
+    editor.view.dispatch(editor.state.tr.insertText("Edited ", at));
+    await flush();
+
+    editor.commands.undo(); // the edit — not the Restore
+    await flush();
+    expect(archive.replays).toEqual([]);
+    expect(retired()).toBe(true);
+    expectLive(store, editor);
+
+    editor.commands.undo(); // the Restore
+    await flush();
+    expect(archive.replays).toEqual([`undo:${snip.id}`]);
+    expect(retired()).toBe(false);
+    expect(uuidsInOrder(editor)).toEqual(["p-before", "p-after"]);
+    expectDormantIn(store, snip.id);
+  });
+
+  it("CONTROL: an ORDINARY delete of the restored passage is not an Undo of the Restore — nothing un-retires", async () => {
+    const { editor, store, archive, restoreAndRetire, retired } = await setup();
+    restoreAndRetire();
+    await flush();
+    store.revive(editor);
+    deleteWholeTarget(editor);
+    await flush();
+    expect(archive.replays).toEqual([]);
+    expect(retired()).toBe(true);
+    expect(uuidsInOrder(editor)).toContain("p-target"); // resurrected as ever
+    for (const id of ["m1", "h1", "n1"]) expect(dormantSnippetOf(store.byId(id)), id).toBeNull();
+  });
+
+  it("replayRestore: flips only that excerpt snippet, and only when the flag differs", () => {
+    const ex = { id: "s1", content: { type: "doc" }, links: [], archived: true } as unknown as ArchivedSnippet;
+    const other = { id: "s2", content: { type: "doc" }, links: [], archived: true } as unknown as ArchivedSnippet;
+    const state = { snippets: [ex, other] };
+    const undone = replayRestore(state, "s1", "undo");
+    expect(undone.snippets[0].archived).toBe(false);
+    expect(undone.snippets[1]).toBe(other);
+    expect(replayRestore(undone, "s1", "undo")).toBe(undone); // no change → same object
+    expect(replayRestore(undone, "gone", "redo")).toBe(undone); // deleted since → nothing to flip
+    expect(replayRestore(undone, "s1", "redo").snippets[0].archived).toBe(true);
   });
 });
 

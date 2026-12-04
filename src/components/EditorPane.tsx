@@ -5303,7 +5303,9 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
           // carries.
           content,
           carriedMarks: snippet?.carriedMarks,
-          land: (fresh) => innerRef.current?.restoreArchive(fresh, address) ?? false,
+          // The landing names its snippet (task 1269, ruling (A)): the Undo
+          // of this Restore un-retires it (`useArchive`'s replay door).
+          land: (fresh) => innerRef.current?.restoreArchive(fresh, address, id) ?? false,
           onRemap: (remap) => {
             for (const store of Object.values(dormantStores)) store.returnRemapped(id, remap);
           },

@@ -1,6 +1,10 @@
 "use client";
 
-import { useAnchorOrphaned, useTextObjectOrphaned } from "@/lib/tiptap/orphan-events";
+import {
+  useAnchorOrphaned,
+  useRestoreReplayed,
+  useTextObjectOrphaned,
+} from "@/lib/tiptap/orphan-events";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { generateEntityId } from "@/lib/uuid";
 import type { JSONContent } from "@tiptap/react";
@@ -124,6 +128,34 @@ export interface ArchiveCaptureRecord {
   returnBefore?: string;
   displaced?: DisplacedAnchorRecord[];
   carriedMarks?: CarriedMarkRecord[];
+}
+
+/**
+ * A HISTORY REPLAY of a Restore moves the snippet's retired flag with the
+ * document (task 1269 — Gabriel's ruling (A), 2026-12-04). The Undo of a
+ * Restore takes the passage back off the page, so the snippet is the only copy
+ * again: it UN-RETIRES — back in the Archive panel, its cards dormant in it
+ * (the guards announced them `virgil-anchors-archived` against this snippet),
+ * fully symmetric with the Undo of an Archive. The Redo lands it again: it
+ * RE-RETIRES, and the cards revive by liveness. Only an EXCERPT snippet ever
+ * lands (a whole-card snippet is reinstated, never landed), and a snippet the
+ * user deleted since is simply gone — nothing to flip. Pure, so it is pinned
+ * without React.
+ */
+export function replayRestore(
+  prev: ArchiveState,
+  snippetId: string,
+  direction: "undo" | "redo",
+): ArchiveState {
+  const retired = direction === "redo";
+  let changed = false;
+  const snippets = prev.snippets.map((s) => {
+    if (s.id !== snippetId || !!s.archived === retired) return s;
+    if (archiveOriginOf(s).kind !== "excerpt") return s;
+    changed = true;
+    return { ...s, archived: retired };
+  });
+  return changed ? { snippets } : prev;
 }
 
 export function useArchive(docId: string | null) {
@@ -324,6 +356,12 @@ export function useArchive(docId: string | null) {
   useAnchorOrphaned(docId, ({ anchorId }) => {
     if (!anchorId) return;
     clearCardAnchor(anchorId);
+  });
+
+  // Undo / Redo of a Restore (task 1269, ruling (A)) — see `replayRestore`.
+  // Through `update`, so it joins the debounce queue like every other write.
+  useRestoreReplayed(docId, ({ snippetId, direction }) => {
+    update((prev) => replayRestore(prev, snippetId, direction));
   });
 
   /**

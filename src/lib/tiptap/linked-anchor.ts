@@ -6,6 +6,7 @@ import type { MutableRefObject, RefObject } from "react";
 import {
   dispatchAnchorOrphaned,
   dispatchAnchorsArchived,
+  dispatchRestoreReplayed,
   dispatchAnchorsRevived,
   dispatchTextObjectOrphaned,
 } from "@/lib/tiptap/orphan-events";
@@ -13,6 +14,7 @@ import {
   archiveReplayTracker,
   groupHeldDepartures,
   holdingsScopeOf,
+  restoreReplaysOf,
   snippetHoldingUuid,
   type HoldingsScope,
 } from "@/lib/tiptap/archive-holdings";
@@ -206,9 +208,19 @@ export const LinkedAnchorGuard = Extension.create<{
             },
           };
         },
-        // [cost: O(1)/tx — docChanged + observer-diff removedAnchors/addedAnchors gate; then O(removed + added anchors) O(1) snapshot lookups inside a setTimeout off the dispatch — no doc walk on any path] (task 433 census; task 878; task 1193)
+        // [cost: O(1)/tx — docChanged + observer-diff removedAnchors/addedAnchors gate; then O(removed + added anchors) O(1) snapshot lookups inside a setTimeout off the dispatch, plus O(batch) WeakMap reads for a replayed Restore — no doc walk on any path] (task 433 census; task 878; task 1193; task 1269)
         appendTransaction(transactions, _oldState, newState) {
           if (!transactions.some((tr) => tr.docChanged)) return null;
+          // A history replay of a RESTORE (task 1269, ruling (A)) moves the
+          // snippet's retired flag with the document. Scheduled FIRST, so the
+          // snippet is un-retired before the departures below go dormant in it.
+          const restoreReplays = restoreReplaysOf(transactions);
+          if (restoreReplays.length > 0) {
+            setTimeout(() => {
+              const docId = docIdRef?.current ?? null;
+              for (const r of restoreReplays) dispatchRestoreReplayed({ docId, ...r });
+            }, 0);
+          }
           // Read the diff already computed by DocStructureObserver
           // (which runs before us). No doc walks — just the typed
           // delta the observer published.

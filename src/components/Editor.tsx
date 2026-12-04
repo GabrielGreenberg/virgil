@@ -281,7 +281,12 @@ export interface EditorHandle {
    *  destroying the only copy, so it must not do so on a false. */
   /** Put an archived excerpt back — at its return address when the clip has
    *  a live anchor (task 965), else at the caret. True iff it landed. */
-  restoreArchive: (content: JSONContent, address?: ExcerptReturnAddress | null) => boolean;
+  /** `snippetId` names the snippet landing (task 1269): its Undo un-retires it. */
+  restoreArchive: (
+    content: JSONContent,
+    address?: ExcerptReturnAddress | null,
+    snippetId?: string,
+  ) => boolean;
   getFootnotes: () => FootnoteInfo[];
   scrollToFootnote: (footnoteId: string, sourceEl?: HTMLElement | null) => void;
   updateFootnoteContent: (footnoteId: string, newContent: TipJSON) => void;
@@ -1025,7 +1030,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       // 0.5, below the detector's 0.25 line, so the prior section stuck.)
       if (el) scrollHeadingToActiveLine(editor.view.dom, el);
     },
-    restoreArchive(content: JSONContent, address?: ExcerptReturnAddress | null): boolean {
+    restoreArchive(content: JSONContent, address?: ExcerptReturnAddress | null, snippetId?: string): boolean {
       // The return leg of the capture law — see `restoreExcerptAtCaret`. It
       // reports whether the excerpt LANDED, which is what makes it safe for the
       // caller to then drop the archive entry holding the only copy. An
@@ -1033,10 +1038,10 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       // door only for a clip with no address, or one whose anchor vanished
       // between the panel's resolve and this click.
       if (address) {
-        const landed = restoreExcerptAtAnchor(editor, content, address);
+        const landed = restoreExcerptAtAnchor(editor, content, address, snippetId);
         if (landed !== null) return landed;
       }
-      return restoreExcerptAtCaret(editor, content);
+      return restoreExcerptAtCaret(editor, content, snippetId);
     },
     getFootnotes(): FootnoteInfo[] {
       const footnotes: FootnoteInfo[] = [];
