@@ -53,7 +53,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
+import { ReplaceStep } from "@tiptap/pm/transform";
 import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { RefObject } from "react";
 import { CARD_FATE_META, LIFECYCLE_DELETE_META } from "@/lib/tiptap/linked-anchor";
@@ -139,14 +139,14 @@ function anchorIdOf(attrs: Record<string, unknown>): string {
   return typeof attrs.anchorId === "string" ? attrs.anchorId : "";
 }
 
-/** The ranges a step REMOVES, in the coordinates of the doc it applies to. */
+/**
+ * The range a step REMOVES, in the coordinates of the doc it applies to. Only a
+ * `ReplaceStep` can take text away: a `ReplaceAroundStep` (lift / wrap / list
+ * toggle) keeps its gap and strips only container tokens — a DISSOLUTION, whose
+ * cards are `MarginaliaAnchorGuard`'s EXCEPTION 3 / the re-parent transfer
+ * (task 499), never a lost passage. So it is not asked about.
+ */
 function deletedRangesOf(step: unknown): Array<[number, number]> {
-  if (step instanceof ReplaceAroundStep) {
-    const out: Array<[number, number]> = [];
-    if (step.gapFrom > step.from) out.push([step.from, step.gapFrom]);
-    if (step.to > step.gapTo) out.push([step.gapTo, step.to]);
-    return out;
-  }
   if (step instanceof ReplaceStep) {
     return step.to > step.from ? [[step.from, step.to]] : [];
   }
@@ -331,11 +331,10 @@ export const CardFateGate = Extension.create<{
       new Plugin({
         key: cardFateGateKey,
         view(v) {
+          // The view object is stable for the plugin's lifetime, so no
+          // `update` hook is needed to track it (keystroke census, task 925).
           liveView = v;
           return {
-            update(v2) {
-              liveView = v2;
-            },
             destroy() {
               liveView = null;
               if (disarmTimer !== null) clearTimeout(disarmTimer);
