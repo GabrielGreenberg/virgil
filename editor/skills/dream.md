@@ -649,7 +649,15 @@ does.
 of the old step 6 that survives whole, because it was never about landing:
 
 1. In the primary checkout on `main`: `npx tsc --noEmit` · `npx vitest run` ·
-   every `editor/scripts/tests/test_*.py`. All three families, no shortcuts.
+   `node scripts/lib/python-suites.mjs`. All three families, no shortcuts.
+   The Python leg is that ONE runner (task 622), never a loop of your own over
+   `test_*.py` files: it discovers every suite under BOTH silos' `scripts/`
+   (editor AND library), runs each with `--standalone` so pytest need not be
+   installed, and FAILS a suite that exits 0 having run nothing. A bare
+   `python3 <file>` loop is a vacuous green (most suites have no `__main__`),
+   `python3 -m pytest` is a false red where pytest is absent, and both skip the
+   library suites (task 1509, measured 2026-11-07). Spell it the same way in
+   the `## Verify` of every task you file.
 2. **Green** → record it in the report's `selfNote` line and stop. The dream is
    the only thing that runs the full sweep unattended every night.
 3. **Red** → **attribute it before you file it.** A red gate is evidence about

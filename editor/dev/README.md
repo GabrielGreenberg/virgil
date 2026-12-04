@@ -573,8 +573,13 @@ single-skill prose edit lands inline; a cross-skill survey edit is surfaced
 (`proposes`, landed inline + flagged) and **not** auto-worktree'd; the
 iterations stream is DEV-ungated.
 
-Run the whole editor suite with:
+Run every Python suite (editor AND library) with the one runner (task 622):
 
 ```bash
-for t in editor/scripts/tests/test_*.py; do python3 "$t"; done
+node scripts/lib/python-suites.mjs
 ```
+
+Not a bare `for t in …/test_*.py; do python3 "$t"; done` loop: most suites
+have no `__main__`, so that loop exits 0 having run nothing (task 1509). The
+runner discovers the suites, runs each `--standalone`, and fails one that ran
+no tests.
