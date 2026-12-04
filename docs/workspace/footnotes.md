@@ -1,4 +1,4 @@
-<!-- last-verified: 450ff97c 2026-11-17 -->
+<!-- last-verified: ce7f0854 2026-12-04 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#cowork-pattern -->
 <!-- covers-code: src/lib/tiptap/footnote.ts, src/lib/footnote-commands.ts, src/lib/types.ts, src/hooks/useOrphanedFootnotes.ts, src/cards/has-content.ts, editor/scripts/create_card.py, editor/scripts/apply_response.py -->
 
