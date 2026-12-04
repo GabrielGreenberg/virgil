@@ -174,14 +174,19 @@ export function ToolGutter(p: ToolGutterProps) {
   const selectedId =
     selectedIdSet(selected?.id ?? null, selectedBibKey, diagnostics.selectedErrorId);
 
-  // The DIVIDER between the two halves — shown whenever both lozenges are,
-  // open or closed (Gabriel, 2026-11-09): the halves always keep their
-  // shares, so opening or closing a tool or a list never MOVES the lists
-  // lozenge, and the boundary can be dragged with nothing open. Dragged
+  // The halves SPLIT (and the DIVIDER between them shows) only while both
+  // lozenges show AND the top half is open — a tool is open (Gabriel,
+  // 2026-12-04, superseding the 2026-11-09 "split with nothing open" rule).
+  // With the top closed the halves STACK: the lists lozenge sits right under
+  // the tools lozenge (`data-stacked`, the card gap), and an open list fills
+  // the rest. With a tool open, closing or opening a list never moves the
+  // lists lozenge — only the top half opening or closing does. Dragged
   // through the ONE pane-resize engine: the halves' share is a CSS var on
   // the gutter, written imperatively per frame and committed to the store
   // once, on release.
-  const split = tools.length > 0 || !!p.leading;
+  const hasToolsRow = tools.length > 0 || !!p.leading;
+  const split = hasToolsRow && !!activeTool;
+  const stacked = hasToolsRow && !activeTool;
   const rootRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -233,10 +238,11 @@ export function ToolGutter(p: ToolGutterProps) {
       data-top-open={activeTool ? "" : undefined}
       data-bottom-open={activeList ? "" : undefined}
       data-split={split ? "" : undefined}
+      data-stacked={stacked ? "" : undefined}
       style={{ [SPLIT_VAR]: String(state.split) } as React.CSSProperties}
     >
       <div ref={topRef} className="tool-gutter-half" data-gutter-half="top">
-        {(tools.length > 0 || p.leading) && (
+        {hasToolsRow && (
           <div className="gutter-lozenge tool-gutter-tools" role="toolbar" aria-label="Tools">
             {p.leading}
             {tools.map((t) => {

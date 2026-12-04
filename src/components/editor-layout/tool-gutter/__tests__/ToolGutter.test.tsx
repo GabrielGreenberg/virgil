@@ -2,8 +2,8 @@
 /**
  * The tool gutter (task 1440, split in round 3): tools write their body in
  * the top half, list icons write one list in the bottom half, "+" adds an
- * icon and "…" removes one, the halves keep their split (and the divider)
- * whether or not anything is open,
+ * icon and "…" removes one, the halves split (with the divider) only while a
+ * tool is open and otherwise stack (task 1679),
  * a row click goes through the editor's own jump door and selects the card,
  * and a to-do's box ticks without a jump.
  */
@@ -140,21 +140,46 @@ describe("ToolGutter", () => {
     expect(open()).toEqual([]);
   });
 
-  it("the halves keep their split, and the divider shows, whether or not anything is open", () => {
+  it("the halves split (with the divider) only while a tool is open; with the top closed they stack (task 1679)", () => {
     mount();
     const gutter = () => document.querySelector("[data-tool-gutter]")!;
-    // Footnotes open, no tool: still split, so the lists lozenge stays put.
-    expect(gutter().hasAttribute("data-split")).toBe(true);
-    expect(document.querySelector("[data-gutter-divider]")).not.toBeNull();
+    const divider = () => document.querySelector("[data-gutter-divider]");
+    const expectStacked = () => {
+      expect(gutter().hasAttribute("data-stacked")).toBe(true);
+      expect(gutter().hasAttribute("data-split")).toBe(false);
+      expect(divider()).toBeNull();
+    };
+    const expectSplit = () => {
+      expect(gutter().hasAttribute("data-split")).toBe(true);
+      expect(gutter().hasAttribute("data-stacked")).toBe(false);
+      expect(divider()).not.toBeNull();
+    };
+    const halves = () =>
+      [...gutter().children]
+        .map((c) => c.getAttribute("data-gutter-half") ?? (c.hasAttribute("data-gutter-divider") ? "divider" : "?"));
+    // List only (footnotes open, no tool): stacked under the tools lozenge.
+    expect(gutter().hasAttribute("data-bottom-open")).toBe(true);
+    expectStacked();
+    expect(halves()).toEqual(["top", "bottom"]);
+    // Both open: split, divider between the halves.
     fireEvent.click(document.querySelector('[data-gutter-tool-button="outline"]')!);
-    expect(document.querySelector("[data-gutter-divider]")).not.toBeNull();
-    // Closing the list (and then the tool) keeps both: nothing moves.
+    expectSplit();
+    expect(halves()).toEqual(["top", "divider", "bottom"]);
+    // Tool only: still split — closing the list does not move the lists lozenge.
     fireEvent.click(document.querySelector('[data-gutter-list-button="footnotes"]')!);
     expect(gutter().hasAttribute("data-bottom-open")).toBe(false);
-    expect(gutter().hasAttribute("data-split")).toBe(true);
-    expect(document.querySelector("[data-gutter-divider]")).not.toBeNull();
+    expectSplit();
+    // None open: stacked.
     fireEvent.click(document.querySelector('[data-gutter-tool-button="outline"]')!);
-    expect(document.querySelector("[data-gutter-divider]")).not.toBeNull();
+    expect(gutter().hasAttribute("data-top-open")).toBe(false);
+    expectStacked();
+  });
+
+  it("the stacked state sets the lists lozenge at the card gap under the tools lozenge", () => {
+    const css = readFileSync(path.resolve(__dirname, "../../../../app/globals.css"), "utf8");
+    expect(css).toMatch(
+      /\.tool-gutter\[data-stacked\] > \[data-gutter-half="bottom"\] \{\s*margin-top: var\(--gutter-inset\);/,
+    );
   });
 
   it("every icon can leave through the … menu, the defaults included, and + brings one back", () => {
