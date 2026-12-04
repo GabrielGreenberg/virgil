@@ -336,7 +336,7 @@ describe("task 393 — an anchored passage archives", () => {
     expect(canMountInCardBody(reloaded, "excerpt").ok).toBe(true);
   });
 
-  it("CARRIES the Mode-B anchored card where a plain Delete deletes it — the same population", async () => {
+  it("CARRIES the Mode-B anchored card, as a plain Delete now does too — the same population", async () => {
     // RENEGOTIATED IN PLACE (task 1194). Tasks 393 and 491 pinned this as an
     // EQUALITY: archive and delete sent a Mode-B card down the same
     // `lifecycle.delete`, because "a Mode-B anchor names the TEXT RANGE, and
@@ -348,6 +348,10 @@ describe("task 393 — an anchored passage archives", () => {
     // the VERB: Delete still deletes, Archive carries — the card's link goes
     // dormant in the snippet, and the snippet records the mark it rode on.
     // The Mode-A twin is in `archive-retarget-displaced-anchors.test.tsx`.
+    // RENEGOTIATED AGAIN (task 1672): a Delete no longer deletes either — it
+    // carries the same cards into a `deleted:` HISTORY holding of its own, so
+    // an Undo of the Delete brings them back. Same population, same verb; the
+    // destinations differ (a snippet vs. the Delete's holding).
     const archived = mountDoc(anchoredSectionDoc());
     const a = makeHarness(archived);
     await a.dispatch("archive", HEADING_REF);
@@ -356,10 +360,10 @@ describe("task 393 — an anchored passage archives", () => {
     const d = makeHarness(deleted);
     await d.dispatch("delete", HEADING_REF);
 
-    expect(d.lifecycleCalls).toContain(CARD_KEY);
-    expect(a.carryCalls).toEqual(d.lifecycleCalls);
+    expect(d.carryCalls).toContain(CARD_KEY);
+    expect(a.carryCalls).toEqual(d.carryCalls);
     expect(a.lifecycleCalls).toEqual([]);
-    expect(d.carryCalls).toEqual([]);
+    expect(d.lifecycleCalls).toEqual([]);
     // Both remove the same text; only Archive keeps a copy.
     expect(archived.state.doc.textContent).toBe(deleted.state.doc.textContent);
   });
