@@ -14,11 +14,18 @@
  * + a Cancel button; figure shows a kind label + an Esc-cancels hint) via a
  * per-family view branch, but the load-bearing DISMISSAL / COMMIT logic is now
  * shared. Per-family behavior forks that are preserved verbatim:
- *   - math   → Escape COMMITS (save-by-default; the visible Cancel button is
- *              the only revert), plain Enter (no Shift) commits.
- *   - figure → Escape CANCELS (revert), `graphicsBlock` (single-line) commits
- *              on plain Enter, `figureBlock` (multi-line body) commits only on
- *              Mod+Enter.
+ *   - math   → plain Enter (no Shift) commits; Shift+Enter is a newline.
+ *   - figure → `graphicsBlock` (single-line) commits on plain Enter,
+ *              `figureBlock` (multi-line body) commits only on Mod+Enter.
+ *
+ * Escape CANCELS for BOTH families (task 749, Gabriel's ruling 2026-12-04 —
+ * the escape-means-cancel law has no carve-out). Math used to COMMIT on
+ * Escape ("save-by-default"); saving stays the default on the other two
+ * channels — click-away and Enter both commit — so only the key the user
+ * presses to ABANDON stopped saving. The Escape is also CLAIMED
+ * (`claimGestureKey`): the listener sits on `document` bubble, below the
+ * dialog stack's `window` bubble seat, so an unclaimed Escape would end the
+ * popover AND the dialog beneath it in one press.
  *
  * The shared `valueRef` mirror (was math-only) means click-outside now commits
  * the LATEST edit for figures too — closing a latent `FigurePopover` bug where
@@ -37,6 +44,7 @@ import { NEVER_SPELLCHECK_PROPS } from "@/lib/spellcheck-policy";
 import { isCommitEnter, isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
 import { chordPress, FIELD_COMMIT_SHORTCUT } from "@/lib/portable-chord";
 import { pressProps } from "@/lib/press-props";
+import { claimGestureKey } from "@/lib/pane-resize/pointer-invariants";
 
 export type NodeEditFamily = "math" | "figure";
 
@@ -169,18 +177,20 @@ export default function NodeEditPopover({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Escape → math COMMITS (save-by-default), figure CANCELS (revert).
+  // Escape → CANCEL (revert), both families (task 749 — escape-means-cancel).
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!isCancelEscape(e)) return;
-      e.preventDefault();
+      // Claim the key (preventDefault + stopPropagation — one press ends
+      // exactly one thing): this popover owns Escape while open, so it must
+      // not ALSO reach the dialog stack's window listener (task 749).
+      claimGestureKey(e);
       // The first press ends the popover; a held Escape's repeats end nothing
       // (no second commit/cancel before unmount) and are eaten until keyup, so
       // they cannot reach the dialog or editor beneath (task 1448).
       if (e.repeat) return;
       swallowRepeatsUntilKeyup(e);
-      if (isMath) commit();
-      else cancel();
+      cancel();
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
@@ -241,7 +251,7 @@ export default function NodeEditPopover({
         />
         <div className="math-popover-footer">
           <div className="math-popover-hint">
-            <Kbd keys="Enter" /> or <Kbd keys="Esc" /> to save
+            <Kbd keys="Enter" /> to save · <Kbd keys="Esc" /> to cancel
             {isDisplay && (
               <>
                 {" "}
