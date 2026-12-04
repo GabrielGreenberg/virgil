@@ -518,6 +518,14 @@ export const TextObjectOrphanGuard = Extension.create<{
 // an anchored block MUST still resurrect (the guard's legitimate job).
 export const LIFECYCLE_DELETE_META = "virgilLifecycleDelete";
 
+// The user ANSWERED where a deleted passage's cards go (task 1558 — the
+// card-fate dialog, `card-fate.ts`): Delete them / Keep unanchored / Attach to
+// the previous paragraph. The value is the chosen `CardFate`. Like the
+// lifecycle meta above it marks a DELIBERATE removal, so the resurrection guard
+// stands down (EXCEPTION 6): the cards' fate was decided by the user, and a
+// blank stand-in line would contradict every one of the three answers.
+export const CARD_FATE_META = "virgilCardFate";
+
 // ─────────────────────────────────────────────────────────────────────────────
 // MarginaliaAnchorGuard — prevents paragraph deletion from orphaning the
 // cards attached to it. When a UUID-bearing block vanishes and it had
@@ -640,6 +648,11 @@ export const MarginaliaAnchorGuard = Extension.create<{
           // do NOT resurrect its uuid. O(1) meta read per transaction; runs
           // before any diff work (keystroke sanctity).
           if (transactions.some((t) => t.getMeta(LIFECYCLE_DELETE_META))) {
+            return null;
+          }
+          // EXCEPTION 6 (task 1558) — the user chose the cards' fate in the
+          // card-fate dialog. Same O(1) meta read, same reason: deliberate.
+          if (transactions.some((t) => t.getMeta(CARD_FATE_META))) {
             return null;
           }
 
