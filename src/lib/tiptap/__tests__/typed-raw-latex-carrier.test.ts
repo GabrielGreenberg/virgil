@@ -105,7 +105,7 @@ describe("a typed \\command takes the carrier", () => {
     "\\emph{hi} there",
     "{\\bf hi} there",
     "\\cmd[opt]{x} tail",
-    "\\textcolor{red}{hi}",
+    "\\textcolor{ForestGreen}{hi}",
     "\\definecolor{c}{rgb}{0,0,1} tail",
   ];
 

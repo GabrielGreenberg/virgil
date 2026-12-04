@@ -32,6 +32,7 @@ import {
 } from "@/lib/footnote-content";
 import {
   WRAPPER_MARK_ROWS,
+  XCOLOR_BASE_COLOURS,
   SPELLING_MARK_TYPES,
   SPELLING_ATTR,
   NEST_ATTR,
@@ -351,6 +352,48 @@ describe("nested wrappers round-trip as read — a census over the table (task 1
 
   it("a recolour drops the as-read hex spelling (canonical uppercase)", () => {
     const ed = mountMain("A \\textcolor[HTML]{ff8800}{word} b.");
+    ed.commands.setTextSelection({ from: 3, to: 7 });
+    ed.commands.setTextColor("#00aa11");
+    expect(serializeToLatex(ed.getJSON() as JSONContent)).toContain("\\textcolor[HTML]{00AA11}{word}");
+  });
+});
+
+// ── 4c · xcolor base names are the colour mark, kept by name (task 1365) ─────
+
+describe("an xcolor base name is the textColor mark and saves back by name (task 1365)", () => {
+  const names = Object.keys(XCOLOR_BASE_COLOURS);
+
+  it("every base name round-trips byte-identically — JSON path and a mounted editor", () => {
+    const input = names.map((n) => `A \\textcolor{${n}}{word ${n}} z.`).join("\n\n");
+    mainStable(input);
+    const ed = mountMain(input);
+    expect(body(serializeToLatex(ed.getJSON() as JSONContent))).toBe(input);
+  });
+
+  it("paints xcolor's value, not CSS's, and stores the name", () => {
+    const ed = mountMain("A \\textcolor{green}{word} b.");
+    const mark = (ed.getJSON().content?.[0]?.content ?? [])
+      .flatMap((n) => n.marks ?? [])
+      .find((m) => m.type === "textColor");
+    expect(mark?.attrs).toMatchObject({ color: "#00FF00", spelling: "green" });
+  });
+
+  it("adjacent runs in a name and in its hex stay two wrappers", () => {
+    mainStable("\\textcolor{red}{a}\\textcolor[HTML]{FF0000}{b}");
+  });
+
+  it("an extended name, or a base name in the wrong case, stays raw LaTeX", () => {
+    for (const x of ["\\textcolor{ForestGreen}{x}", "\\textcolor{Blue}{x}"]) {
+      mainStable(x);
+      const ed = mountMain(x);
+      expect(JSON.stringify(ed.getJSON())).not.toContain("textColor");
+      ed.destroy();
+      editor = null;
+    }
+  });
+
+  it("a recolour through the picker drops the name (canonical [HTML])", () => {
+    const ed = mountMain("A \\textcolor{blue}{word} b.");
     ed.commands.setTextSelection({ from: 3, to: 7 });
     ed.commands.setTextColor("#00aa11");
     expect(serializeToLatex(ed.getJSON() as JSONContent)).toContain("\\textcolor[HTML]{00AA11}{word}");
