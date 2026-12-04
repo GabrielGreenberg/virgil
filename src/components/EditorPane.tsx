@@ -8056,6 +8056,11 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
                 })()}
                 {(initialContent ?? docHook.content) != null && (
                   <VirgilEditor
+                    // Task 1676 — a reload is a document REPLACEMENT: the
+                    // editor seeds from `initialContent` once, so the reloaded
+                    // model reaches the page only through a fresh mount (and
+                    // the pre-reload undo history dies with the old editor).
+                    key={docHook.contentGeneration}
                     ref={innerRef}
                     initialContent={(initialContent ?? docHook.content) as JSONContent}
                     onUpdate={(editor, tx) => {

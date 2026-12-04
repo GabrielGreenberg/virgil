@@ -138,6 +138,17 @@ export function useDocument() {
     watcherRef.current = watcher;
   }, [watcher]);
   const [content, setContent] = useState<JSONContent | null>(null);
+  // THE REPLACEMENT GENERATION (task 1676). The editor seeds from `content`
+  // exactly ONCE, at creation (`Editor.tsx` → `useEditor({ content })`), so a
+  // later `setContent` changes the React value and nothing the user sees. A
+  // reload is therefore not a content update — it is a document REPLACEMENT,
+  // and its one honest form is a fresh mount: the host keys the editor on this
+  // counter, so a bump destroys the old editor (its undo history, which
+  // straddles text the user just chose to discard, goes with it) and mounts a
+  // new one from the reloaded model — re-running the write path's mount gate
+  // (`reportDocMount`) over what was actually read. Bumped ONLY by a reload
+  // that succeeded; the first load is generation 0.
+  const [contentGeneration, setContentGeneration] = useState(0);
   const [loading, setLoading] = useState(true);
   // The autosave's coalescer (task 1327 — the ONE trailing-debounce + maxWait
   // primitive, `@/lib/write-coalescer`). Its `pending` is "a debounced write
@@ -958,7 +969,21 @@ export function useDocument() {
     pendingDelimitersRef.current = null;
     return readDocBundle(docId)
       .then((bundle) => {
+        // Task 1676 — RETIRE the outgoing editor's write path BEFORE the new
+        // model is published. The disk has answered and the user chose it, so
+        // nothing the old editor holds may reach disk any more: an armed
+        // debounce (a conflict's paused autosave re-arms itself and is still
+        // pending here) would otherwise fire on the old editor and write the
+        // pre-reload text straight back over the change the user just
+        // accepted — or, once that editor is destroyed by the remount below,
+        // report a false "save blocked" on a document that is clean. Dropping
+        // the editor ref leaves `currentModel()` honestly null until the new
+        // editor's first update re-points it.
+        saveCoalescer.cancel();
+        latestContentRef.current = null;
+        editorRef.current = null;
         setContent(bundle.content);
+        setContentGeneration((g) => g + 1);
         lastSavedRef.current = bundle.content;
         setLoading(false);
         // …and NOW the unlanded-work state and its mirror may go (task 391).
@@ -988,7 +1013,7 @@ export function useDocument() {
         // nobody heard fail.
         noteSaveBlocked(docId, "error");
       });
-  }, [docId]);
+  }, [docId, saveCoalescer]);
 
   /**
    * "Keep my version" (task 364) — write the live model over the externally
@@ -1230,6 +1255,8 @@ export function useDocument() {
 
   return {
     content,
+    // Task 1676: the host keys its editor on this — see its declaration.
+    contentGeneration,
     loading,
     onUpdate,
     refetch,
