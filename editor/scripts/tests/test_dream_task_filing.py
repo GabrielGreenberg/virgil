@@ -59,6 +59,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 import _common  # noqa: E402
 import dream  # noqa: E402
+import dream_land  # noqa: E402
 from dream_land import (  # noqa: E402
     PRIORITY_HIGH,
     PRIORITY_NORMAL,
@@ -390,6 +391,85 @@ class Filing(_QueueCase):
         names = self.listing("incoming")
         self.assertEqual(len(names), 1, names)
         self.assertTrue(names[0].startswith("2026-09-01-100-"), names)
+
+
+class Vocabulary(_QueueCase):
+    """Task 1350. The size/type/priority/status vocabularies have ONE home —
+    the queue README's schema block — and the door READS it. The restated set
+    dropped `medium`, so a night could not file a medium task at all."""
+
+    REAL_QUEUE = Path.home() / "virgil-tasks"
+
+    def readme(self, size_line: str):
+        (self.queue / "README.md").write_text(
+            "# queue\n\n## Task file schema\n\n```\n---\n"
+            "id: 2026-07-03-001      # YYYY-MM-DD-NNN\n"
+            "type: bug               # bug | feature | chore | research | other\n"
+            "priority: normal        # low | normal | high | urgent\n"
+            f"{size_line}\n"
+            "status: ready           # ready | in-progress | blocked | done\n"
+            "---\n```\n", encoding="utf-8")
+
+    def spec(self, **over) -> dict:
+        s = {"title": "A medium finding", "type": "chore", "size": "medium",
+             "finding": {"kind": "change", "change": SKILL_CHANGE},
+             "sections": _sections()}
+        s.update(over)
+        return s
+
+    def test_a_medium_task_files_with_the_fallback_vocabulary(self):
+        out = self.file_task(self.spec())
+        body = Path(out["path"]).read_text()
+        self.assertIn("size: medium", body)
+
+    def test_a_medium_task_files_against_a_README_schema(self):
+        self.readme("size: small  # small | medium | large | unknown")
+        self.assertTrue(self.file_task(self.spec())["filed"])
+
+    def test_the_README_is_READ_not_restated(self):
+        """A schema that does not define `medium` refuses it — proof the door
+        takes its vocabulary from the README rather than a private copy."""
+        self.readme("size: small  # small | large")
+        err = self.file_task(self.spec(), expect_ok=False)
+        self.assertIn("unknown task size 'medium'", err)
+
+    def test_an_unparseable_field_falls_back_PER_FIELD(self):
+        self.readme("size: small  # whatever you like")
+        v = dream.task_vocab(self.queue)
+        self.assertEqual(v["size"], dream._FALLBACK_VOCAB["size"])
+        self.assertEqual(v["status"],
+                         frozenset({"ready", "in-progress", "blocked", "done"}))
+
+    def test_the_routers_constants_are_in_the_fallback_vocabulary(self):
+        v = dream._FALLBACK_VOCAB
+        for q in (QUEUE_INCOMING, QUEUE_BLOCKED):
+            self.assertIn(dream_land._route(q, PRIORITY_NORMAL, "")["status"],
+                          v["status"])
+        for p in (PRIORITY_NORMAL, PRIORITY_HIGH):
+            self.assertIn(p, v["priority"])
+
+    @unittest.skipUnless((Path.home() / "virgil-tasks" / "README.md").is_file(),
+                         "no live queue on this machine")
+    def test_the_fallback_is_a_superset_of_the_live_README(self):
+        parsed = dream.parse_schema_vocab(
+            (self.REAL_QUEUE / "README.md").read_text(encoding="utf-8"))
+        self.assertEqual(set(parsed), set(dream._SCHEMA_FIELDS),
+                         "the README schema stopped stating a field's values")
+        for field, values in parsed.items():
+            self.assertLessEqual(values, dream._FALLBACK_VOCAB[field], field)
+
+    @unittest.skipUnless((Path.home() / "virgil-tasks" / "done").is_dir(),
+                         "no live queue on this machine")
+    def test_every_size_in_done_is_in_the_parsed_schema(self):
+        v = dream.task_vocab(self.REAL_QUEUE)
+        seen = set()
+        for f in (self.REAL_QUEUE / "done").glob("*.md"):
+            for line in f.read_text(encoding="utf-8").splitlines()[:30]:
+                if line.startswith("size:"):
+                    seen.add(line.split(":", 1)[1].split("#")[0].strip())
+                    break
+        seen.discard("")
+        self.assertLessEqual(seen, v["size"])
 
 
 class TaskIdGrammar(unittest.TestCase):
