@@ -18,6 +18,7 @@ import {
   snippetHoldingUuid,
   type HoldingsScope,
 } from "@/lib/tiptap/archive-holdings";
+import { historyCompanionTracker } from "@/lib/tiptap/history-companions";
 import { hasLiveAnchor, hasLiveBlock, readDiffFor } from "@/lib/tiptap/doc-structure";
 import {
   classifyBlockDepartures,
@@ -196,6 +197,9 @@ export const LinkedAnchorGuard = Extension.create<{
       // `holdingsApplyTo` gives this guard and the two block guards. Mounted
       // here because this guard is unconditional wherever the others run.
       archiveReplayTracker(),
+      // Card-side writes bound to a verb's history event (task 1674) —
+      // Undo/Redo of the event replays them. Same depth bookkeeping as above.
+      historyCompanionTracker(),
       new Plugin({
         key: new PluginKey("linkedAnchorGuard"),
         view(v) {

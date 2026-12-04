@@ -47,6 +47,7 @@
  * "The mark IS the address" below), never by searching for its text.
  */
 
+import { isHistoryCompanionArmed } from "@/lib/tiptap/history-companions";
 import type { Editor, JSONContent } from "@tiptap/react";
 import type { CardKind } from "@/panels/_shared/types";
 import { Fragment } from "@tiptap/pm/model";
@@ -625,7 +626,10 @@ function stampLocatedSpan(
     const tr = editor.state.tr;
     if (!writeLinkedAnchorMark(tr, { from: contentStart + from, to: contentStart + to }, attrs))
       return false;
-    tr.setMeta("addToHistory", false);
+    // A mark-only stamp stays out of history (task 933) — unless a verb's
+    // card write rides it as a history companion (task 1674: a DELETE's
+    // Apply / suggested-preview, undone with its card).
+    if (!isHistoryCompanionArmed(editor)) tr.setMeta("addToHistory", false);
     if (tr.docChanged) editor.view.dispatch(tr);
     return true;
   }

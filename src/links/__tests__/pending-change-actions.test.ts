@@ -376,14 +376,34 @@ describe("commit determinism reads appliedChange, not the transient preview", ()
     expect(keepPendingChange).toHaveBeenCalledTimes(1);
   });
 
-  it("Cross while previewing ORIGINAL settles on the original already in the doc (delete mode)", () => {
+  it("Cross while previewing ORIGINAL passes back through the suggested view, then reverts FROM THE MARK (task 1674)", () => {
     setPreviewDir("doc-9", "c1", "original");
     const deps = makeDeps(true, deleteAc);
+    revertPendingChange.mockReturnValueOnce({ ok: true });
     dismissSuggestion(editor, "c1", "doc-9", deps);
 
-    // Task 1641: the original-preview already IS the dismissed state (original
-    // text, no mark) — there is nothing left to splice, and a mark-less revert
-    // would only search for text that is not there.
+    // Task 1674: Dismiss must be a history event of its own that the card's
+    // `rejected` flip can ride — otherwise Cmd-Z reaches the PREVIEW's event,
+    // restores the blue mark, and leaves a rejected card under it. So the
+    // re-apply restores the mark first and the revert resolves from it (never
+    // a mark-less search for text that is not there — task 1641).
+    expect(applyPendingChange).toHaveBeenCalledTimes(1);
+    expect(revertPendingChange).toHaveBeenCalledTimes(1);
+    expect(applyPendingChange.mock.invocationCallOrder[0]).toBeLessThan(
+      revertPendingChange.mock.invocationCallOrder[0],
+    );
+    expect(deps.setSuggestionStatus).toHaveBeenCalledWith("c1", "rejected");
+    expect(getPreviewDir("doc-9", "c1")).toBe("suggested");
+  });
+
+  it("Cross while previewing ORIGINAL whose suggested view no longer fits settles on the original already in the doc", () => {
+    setPreviewDir("doc-9", "c1", "original");
+    const deps = makeDeps(true, deleteAc);
+    applyPendingChange.mockReturnValueOnce({ ok: false, reason: "stale" });
+    dismissSuggestion(editor, "c1", "doc-9", deps);
+
+    // The original-preview already IS the dismissed state (original text, no
+    // mark): nothing left to splice (task 1641).
     expect(revertPendingChange).not.toHaveBeenCalled();
     expect(deps.setSuggestionStatus).toHaveBeenCalledWith("c1", "rejected");
     expect(getPreviewDir("doc-9", "c1")).toBe("suggested");
