@@ -174,20 +174,28 @@ export function DragHandleMenu({ anchorRect, onSelect, onClose, triggerEl = null
       const verdict = verdictOf(row, ctx);
       // Task 1538: the row's key verb (Delete's Backspace/Delete) is the
       // registry's `keyAliases`, copied by the shared decorator — not decided here.
-      return decorateCardRow(row, verdict, () => {
-        if (!live) {
-          onSelect(row.id as DragHandleAction);
-          return;
-        }
-        // Asked at CLICK time, not render time: a transaction that landed
-        // since the last frame is already folded in. Null = the target went
-        // stale in that gap — refuse by closing, never act on shifted text.
-        const now = live.current();
-        if (!now) {
-          onClose();
-          return;
-        }
-        onSelect(row.id as DragHandleAction, now);
+      // Task 228 (dispatch half): the decorator re-asks the row's gate at
+      // CLICK time with `gate()`'s ctx, and refuses by closing — a refused
+      // click never dispatches, and never leaves an apparently dead menu open.
+      return decorateCardRow(row, verdict, {
+        gate: () => {
+          if (!live) return ctx;
+          // Asked at CLICK time, not render time: a transaction that landed
+          // since the last frame is already folded in. Null = the target went
+          // stale in that gap — refuse by closing, never act on shifted text.
+          const now = live.current();
+          if (!now) return null;
+          return {
+            ...ctx,
+            ref: now,
+            canEdit: canEdit && surfaceEditableNow(editor ?? null),
+          } as ActionContext;
+        },
+        dispatch: (at) => {
+          if (!live) onSelect(row.id as DragHandleAction);
+          else onSelect(row.id as DragHandleAction, at.ref as DragHandleRef);
+        },
+        onRefuse: onClose,
       });
     });
   }, [target, kind, editor, canEdit, onSelect, onClose, live]);
