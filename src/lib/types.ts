@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/react";
 import type { Link } from "@/links/_shared/types";
 import type { FootnoteMarkupAttrs } from "@/lib/footnote-source-attrs";
 import type { SuggestionStatus } from "@/cards/suggestion-status";
+import type { Category } from "@/lib/word-count-core";
 
 export interface ParagraphMeta {
   title?: string;
@@ -760,9 +761,18 @@ export type CutterCard = FamilyCard;
 export interface CutterGoal {
   /** Desired final word count for the document. */
   target: number;
-  /** Live word count snapshotted at the moment the goal was set, used to
-   *  compute progress without replaying cut history. */
-  initialWords: number;
+  /** The paper's PER-CATEGORY word tallies snapshotted at the moment the goal
+   *  was set — the baseline progress is measured from (task 1688). Stored
+   *  unfiltered, by category, so the baseline resolves through the SAME
+   *  include-set as the live count at READ time (`includedWords`): toggling a
+   *  Word Count category moves baseline and current together, and the bar keeps
+   *  reporting words actually cut. A filtered scalar here would be frozen on
+   *  whatever include-set was in force at goal start (task 122's doctrine). */
+  initialCounts?: Partial<Record<Category, number>>;
+  /** LEGACY (pre-1688) — a single filtered total captured at goal start. Read
+   *  only as the fallback for a goal that carries no `initialCounts`; never
+   *  written. */
+  initialWords?: number;
   /** ISO timestamp the goal was set. */
   setAt: string;
 }

@@ -4,12 +4,18 @@
  * The Cutter panel's card store — a THIN WRAPPER over the shared
  * comment/suggestion family (`useCommentSuggestionFamily`, task 201). The whole
  * card surface lives in the family; this file adds only what is Cutter's own:
- * the `goal` slice (a word-count cut target with its start baseline) and the
+ * the `goal` slice (a word-count cut target with its per-category start baseline) and the
  * legacy `cuts` sidecar shape.
  */
 
 import { useCallback, useMemo } from "react";
 import type { CutterState, CutterCard, CutterGoal } from "@/lib/types";
+import {
+  ALL_CATEGORIES,
+  includedWords,
+  type Category,
+  type IncludeSet,
+} from "@/lib/word-count-core";
 import { normalizeRichContent, richJsonToPlainText } from "@/lib/footnote-content";
 import { getTextAnchorFromLinks } from "@/links/links";
 import { migrateCardLinks } from "@/links/migrate-card";
@@ -26,18 +32,56 @@ const EMPTY_STATE: CutterState = { cards: [], goal: null };
 
 const migrateCard = makeFamilyCardMigrator("cutter");
 
+/** Sanitize a stored per-category baseline: finite, non-negative counts under
+ *  KNOWN categories only (an unknown key is dropped, a bad value rejects the
+ *  map). `null` = no usable map. */
+function migrateInitialCounts(
+  raw: unknown,
+): Partial<Record<Category, number>> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const out: Partial<Record<Category, number>> = {};
+  for (const cat of ALL_CATEGORIES) {
+    if (!(cat in src)) continue;
+    const v = src[cat];
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return null;
+    out[cat] = Math.round(v);
+  }
+  return out;
+}
+
 function migrateGoal(raw: unknown): CutterGoal | null {
   if (!raw || typeof raw !== "object") return null;
   const g = raw as Partial<CutterGoal>;
+  if (typeof g.target !== "number" || typeof g.setAt !== "string") return null;
+  if (!Number.isFinite(g.target) || g.target < 0) return null;
+  // Task 1688: the per-category baseline wins; a legacy goal carrying only the
+  // filtered scalar `initialWords` still loads (no data loss, no prompt) and
+  // keeps reading it as its baseline.
+  const initialCounts = migrateInitialCounts(g.initialCounts);
+  if (initialCounts) return { target: g.target, initialCounts, setAt: g.setAt };
   if (
-    typeof g.target !== "number" ||
     typeof g.initialWords !== "number" ||
-    typeof g.setAt !== "string"
+    !Number.isFinite(g.initialWords) ||
+    g.initialWords < 0
   )
     return null;
-  if (!Number.isFinite(g.target) || g.target < 0) return null;
-  if (!Number.isFinite(g.initialWords) || g.initialWords < 0) return null;
   return { target: g.target, initialWords: g.initialWords, setAt: g.setAt };
+}
+
+/**
+ * THE cut-goal baseline, in words, under the LIVE include-set (task 1688) —
+ * the one place it is resolved, so the strip's two sides (`baseline − current`)
+ * always share a ruler. A pre-1688 goal has only the filtered scalar it was
+ * stored with and nothing to re-filter, so it falls back to that.
+ */
+export function cutGoalBaselineWords(
+  goal: Pick<CutterGoal, "initialCounts" | "initialWords">,
+  include: IncludeSet,
+): number {
+  return goal.initialCounts
+    ? includedWords(goal.initialCounts, include)
+    : (goal.initialWords ?? 0);
 }
 
 function migrateCutterShape(raw: unknown): CutterState {
@@ -119,20 +163,24 @@ export function useCutter(
   );
 
   const setGoal = useCallback(
-    (target: number, currentWords: number) => {
+    (target: number, currentCounts: Partial<Record<Category, number>>) => {
       if (!Number.isFinite(target) || target < 0) return;
-      if (!Number.isFinite(currentWords) || currentWords < 0) return;
+      const counts = migrateInitialCounts(currentCounts);
+      if (!counts) return;
       update((prev) => {
-        // `initialWords`/`setAt` are the baseline captured at goal START — the
+        // `initialCounts`/`setAt` are the baseline captured at goal START — the
         // SSOT for cut-so-far progress. Editing an existing goal only changes the
         // TARGET; it must never re-baseline (that's what Clear ✕ is for). Deciding
         // the baseline HERE (not at each call site) makes every caller — the
         // strip's edit path and any future one — preserve it by construction.
+        // The baseline is the UNFILTERED per-category tally (task 1688): the
+        // strip filters it through the live include-set at read time, exactly
+        // as it filters the current count.
         const goal: CutterGoal = prev.goal
           ? { ...prev.goal, target: Math.round(target) }
           : {
               target: Math.round(target),
-              initialWords: Math.round(currentWords),
+              initialCounts: counts,
               setAt: new Date().toISOString(),
             };
         return { ...prev, goal };

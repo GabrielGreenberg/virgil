@@ -28,13 +28,13 @@ describe("countNoun (task 1540)", () => {
 describe("goal strips pluralize their counts (task 1540)", () => {
   it("Cutter: one word reads '1 word' and '1 word to cut'", () => {
     const { container } = render(
-      <CutterGoalStrip goal={GOAL} currentWords={2} onSetGoal={noop} onClearGoal={noop} />,
+      <CutterGoalStrip goal={GOAL} currentWords={2} baselineWords={GOAL.initialWords!} onSetGoal={noop} onClearGoal={noop} />,
     );
     expect(container.textContent).toContain("1 word to cut");
     expect(container.textContent).not.toContain("1 words");
     cleanup();
     const { container: c2 } = render(
-      <CutterGoalStrip goal={null} currentWords={1} onSetGoal={noop} onClearGoal={noop} />,
+      <CutterGoalStrip goal={null} currentWords={1} baselineWords={null} onSetGoal={noop} onClearGoal={noop} />,
     );
     expect(c2.textContent).toContain("1 word");
     expect(c2.textContent).not.toContain("1 words");
@@ -42,7 +42,7 @@ describe("goal strips pluralize their counts (task 1540)", () => {
 
   it("Cutter: two words to cut stays plural", () => {
     const { container } = render(
-      <CutterGoalStrip goal={GOAL} currentWords={3} onSetGoal={noop} onClearGoal={noop} />,
+      <CutterGoalStrip goal={GOAL} currentWords={3} baselineWords={GOAL.initialWords!} onSetGoal={noop} onClearGoal={noop} />,
     );
     expect(container.textContent).toContain("2 words to cut");
   });

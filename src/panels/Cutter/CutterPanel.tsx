@@ -2,7 +2,7 @@
 
 import { dockedJumpDoors, type DockedJumpGate } from "@/links/card-anchor-rows";
 import type { CardMorphHandler } from "@/cards/types";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type { Editor } from "@tiptap/react";
 import type {
   CutterCard,
@@ -12,7 +12,12 @@ import type {
 } from "@/lib/types";
 import { ItemMenu, PANEL } from "@/components/panel-primitives";
 import { useWordCountConfig } from "@/hooks/useWordCountConfig";
-import { includedTotals, type CategoryCounts } from "@/lib/word-count-core";
+import {
+  includedTotals,
+  type Category,
+  type CategoryCounts,
+} from "@/lib/word-count-core";
+import { cutGoalBaselineWords } from "@/hooks/useCutter";
 import { PanelThemeMenuRow } from "@/components/PanelThemePicker";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
 import { CardViewModeMenuItems } from "@/panels/_shared/CardViewModeMenu";
@@ -49,7 +54,7 @@ export default function CutterPanel({
 }: {
   cards: CutterCard[];
   goal: CutterGoal | null;
-  onSetGoal: (target: number, currentWords: number) => void;
+  onSetGoal: (target: number, currentCounts: Record<Category, number>) => void;
   onClearGoal: () => void;
   onAddComment: (anchorRect?: DOMRect) => CutterCommentCardData;
   onAddSuggestion: (anchorRect?: DOMRect) => CutterSuggestionCardData;
@@ -83,10 +88,21 @@ export default function CutterPanel({
   // (task 122). It used to read the precomputed
   // unfiltered `counts.total`, so with the default config (comments OFF) a
   // document the panel called 10 words drove a goal measured against 15, and
-  // the baseline `initialWords` this strip captures on first set was frozen
-  // on that other ruler for the goal's whole life.
+  // the baseline this strip captures on first set was frozen on that other
+  // ruler for the goal's whole life.
   const { config: wordCountConfig } = useWordCountConfig();
   const currentWords = includedTotals(wordCounts, wordCountConfig.include).words;
+  // …and the BASELINE goes through the same include-set (task 1688): the goal
+  // stores per-category tallies, so a Word Count toggle mid-goal moves both
+  // sides of the subtraction together. A legacy goal (scalar `initialWords`,
+  // pre-1688) has no categories to filter and falls back to its scalar.
+  const baselineWords = goal
+    ? cutGoalBaselineWords(goal, wordCountConfig.include)
+    : null;
+  const onCommitGoal = useCallback(
+    (target: number) => onSetGoal(target, wordCounts.words),
+    [onSetGoal, wordCounts.words],
+  );
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = cards.map((c) =>
@@ -127,7 +143,8 @@ export default function CutterPanel({
         <CutterGoalStrip
           goal={goal}
           currentWords={currentWords}
-          onSetGoal={onSetGoal}
+          baselineWords={baselineWords}
+          onSetGoal={onCommitGoal}
           onClearGoal={onClearGoal}
         />
       }
