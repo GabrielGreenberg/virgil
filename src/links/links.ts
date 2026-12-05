@@ -46,6 +46,7 @@ import { heldCopyOf, isDormantLink, markDormant } from "./dormant";
 import { generateEntityId } from "@/lib/uuid";
 import { transactionAdmitted } from "@/lib/tiptap/transaction-admitted";
 import { isHistoryCompanionArmed } from "@/lib/tiptap/history-companions";
+import { joinFreshCardEvent } from "@/lib/tiptap/card-history-event";
 import {
   linkCardKeyFromToken,
   linkIdSelector,
@@ -501,7 +502,11 @@ function dispatchLinkedAnchorMark(
   const tr = editor.state.tr;
   const admitted = writeLinkedAnchorMark(tr, range, attrs);
   if (!admitted) return false;
-  if (!opts.history) tr.setMeta("addToHistory", false);
+  // A STRIP made right after a card event (task 1677 — a deleted card's own
+  // mark) joins that event, so one Undo brings the mark and its card back
+  // together. Only strips: a stamp is never a card event's consequence.
+  const joined = attrs === null && !opts.history && tr.docChanged && joinFreshCardEvent(editor, tr);
+  if (!opts.history && !joined) tr.setMeta("addToHistory", false);
   if (opts.ignoreReadOnly) tr.setMeta("ignoreReadOnly", true);
   if (tr.docChanged) editor.view.dispatch(tr);
   return true;

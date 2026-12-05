@@ -67,6 +67,7 @@ export function reconcileCardStore(
   store: CardStore,
   signal: CardLifecycleSignal,
 ): void {
+  if (signal.type === "card-archived") return; // nothing keyed on it
   if (signal.type === "card-deleted") {
     pruneCardStoreFor(store, signal.kind, signal.id);
   } else {
@@ -80,6 +81,7 @@ export function reconcileCardFloat(
   floats: CardLifecycleFloatOps,
   signal: CardLifecycleSignal,
 ): void {
+  if (signal.type === "card-archived") return;
   if (signal.type === "card-deleted") {
     floats.closeCardPopout(cardPopKey(signal.kind, signal.id));
   } else {

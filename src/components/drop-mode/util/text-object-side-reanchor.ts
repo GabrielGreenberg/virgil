@@ -20,6 +20,7 @@ import {
 } from "@/links/links";
 import { buildCardAnchorPass } from "@/links/card-anchor-rows";
 import { parseAnyKey } from "@/floats/float-key";
+import { recordCardEdit } from "@/cards/lifecycle/card-event-history";
 import type { DropCtx, DropSpec, ParagraphAnchorApi } from "../types";
 
 export interface ParagraphSideSpecOptions {
@@ -66,6 +67,10 @@ export function textObjectSideReanchorSpec(
       if (!api) return false;
       const id = extractId(cardKey);
       if (!id || !api.exists(id)) return false;
+      // UNDO (task 1677): the move is an event on the one undo timeline. Record
+      // it BEFORE the edit — the event holds the card as it is now, and the
+      // old mark's strip below joins it, so one Cmd-Z puts card and mark back.
+      recordCardEdit(ctx.mainEditor, id);
       // Phase 4: if the card carries a Mode B textRange anchor, snapshot
       // it onto `card.originalAnchor` BEFORE remove+add wipes the link
       // (note/highlight only — the kinds whose type records one).

@@ -525,7 +525,7 @@ export function useNotes(docId: string | null, externalPristine?: PristineKindAp
   );
 
   // Dormant-link revival on re-insertion (task 1193) — see useDormantRevival.
-  const { carry, returnRemapped, release, settle } = useDormantRevival<NotesState, NoteCardItem>(
+  const { carry, returnRemapped, release, settle, readRecord, putRecord } = useDormantRevival<NotesState, NoteCardItem>(
     docId,
     update,
     state,
@@ -787,6 +787,8 @@ export function useNotes(docId: string | null, externalPristine?: PristineKindAp
       returnRemapped,
       release,
       settle,
+      readRecord,
+      putRecord,
       loaded,
       loadError,
       preserveModeBAnchor,
@@ -824,6 +826,8 @@ export function useNotes(docId: string | null, externalPristine?: PristineKindAp
       returnRemapped,
       release,
       settle,
+      readRecord,
+      putRecord,
       loaded,
       loadError,
       preserveModeBAnchor,

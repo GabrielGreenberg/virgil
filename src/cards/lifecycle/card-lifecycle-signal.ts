@@ -47,6 +47,9 @@ export interface CardDeletedSignal {
   type: "card-deleted";
   kind: CardKind;
   id: string;
+  /** The record as it was BEFORE the event (task 1677) — what an Undo of the
+   *  action puts back. Absent when the executor had no record in hand. */
+  before?: unknown;
 }
 
 /** A card morphed in place (kind flipped, id preserved). Consumers RE-KEY any
@@ -57,9 +60,21 @@ export interface CardMorphedSignal {
   fromKind: CardKind;
   toKind: CardKind;
   id: string;
+  /** The FROM-kind record before the morph (task 1677). */
+  before?: unknown;
 }
 
-export type CardLifecycleSignal = CardDeletedSignal | CardMorphedSignal;
+/** A card was archived (set aside; the record survives with its flag flipped).
+ *  Nothing in `cardStore` is keyed on it — the signal exists so the pane can
+ *  put the action on the undo timeline (task 1677). */
+export interface CardArchivedSignal {
+  type: "card-archived";
+  kind: CardKind;
+  id: string;
+  before?: unknown;
+}
+
+export type CardLifecycleSignal = CardDeletedSignal | CardMorphedSignal | CardArchivedSignal;
 
 /** Where the executor hands a lifecycle signal: the ONE pane's own card store
  *  (task 739). A required `CardLifecycleDeps` field, bound per pane by

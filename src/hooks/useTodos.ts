@@ -270,7 +270,7 @@ export function useTodos(docId: string | null, externalPristine?: PristineKindAp
   );
 
   // Dormant-link revival on re-insertion (task 1193) — see useDormantRevival.
-  const { carry, returnRemapped, release, settle } = useDormantRevival<TodoState, TodoItem>(
+  const { carry, returnRemapped, release, settle, readRecord, putRecord } = useDormantRevival<TodoState, TodoItem>(
     docId,
     update,
     state,
@@ -491,6 +491,8 @@ export function useTodos(docId: string | null, externalPristine?: PristineKindAp
       returnRemapped,
       release,
       settle,
+      readRecord,
+      putRecord,
       loaded,
       loadError,
       setTodoAnchor,
@@ -521,6 +523,8 @@ export function useTodos(docId: string | null, externalPristine?: PristineKindAp
       returnRemapped,
       release,
       settle,
+      readRecord,
+      putRecord,
       loaded,
       loadError,
       setTodoAnchor,

@@ -499,7 +499,13 @@ export async function runCardLifecycleEvent(
     // SIGNAL — the D6 seam: the pane's sink re-keys ITS cardStore
     //    {fromKind,id}→{toKind,id} (task 739: this pane's, never every pane's)
     //    and remaps its popped float key in lockstep (789).
-    deps.signal({ type: "card-morphed", fromKind: ev.fromKind, toKind: morph.to, id: ev.id });
+    deps.signal({
+      type: "card-morphed",
+      fromKind: ev.fromKind,
+      toKind: morph.to,
+      id: ev.id,
+      before: ev.card,
+    });
 
     // FINALIZE — a pending proposal morphed out of the suggestion kind has
     //    stopped being a proposal; its Task ends (task 1046).
@@ -520,6 +526,9 @@ export async function runCardLifecycleEvent(
     }
     // MUTATE (flip the archived flag).
     await deps.mutate();
+    // SIGNAL — nothing in the card store is keyed on an archive, but the pane
+    //    puts the action on the undo timeline from here (task 1677).
+    deps.signal({ type: "card-archived", kind: ev.kind, id: ev.id, before: ev.card });
     // FINALIZE — an archived AI proposal ends the Task it answers (1046),
     //    unless SETTLE already finalized it.
     finalizeEndedRecord(ev, settled, deps);
@@ -561,7 +570,7 @@ export async function runCardLifecycleEvent(
 
   // SIGNAL — the D6 seam: the pane's sink prunes any ref keyed on {kind,id}
   //    in ITS cardStore (task 739) and closes the card's popped float (789).
-  deps.signal({ type: "card-deleted", kind: ev.kind, id: ev.id });
+  deps.signal({ type: "card-deleted", kind: ev.kind, id: ev.id, before: ev.card });
 
   // FINALIZE — a deleted AI proposal ends the Task it answers (task 1046).
   finalizeEndedRecord(ev, settled, deps);

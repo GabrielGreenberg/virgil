@@ -1,0 +1,420 @@
+// @vitest-environment jsdom
+//
+// Task 2026-12-04-1677 — Cmd-Z undoes CARD ACTIONS, on one timeline with text.
+//
+// Pins: a card-only action is an event of its own on the main editor's history
+// (Undo pops it in its turn among text edits, Redo replays it, a new edit
+// discards it from the redo stack); a mark strip the same gesture makes joins
+// it; the pane recorder turns every lifecycle signal into such an event; and
+// the app-level Cmd-Z routes to that timeline only when no text field owns the
+// press. Mounted on the FULL main-editor extension stack, so every real plugin
+// sees the no-op step.
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/storage", async () =>
+  (await import("@/lib/__tests__/_mock-storage")).mockStorageModule(),
+);
+
+import { Editor } from "@tiptap/core";
+import type { JSONContent } from "@tiptap/core";
+import { closeHistory, redoDepth, undoDepth } from "@tiptap/pm/history";
+import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-extensions";
+import { linkCardKey } from "@/links/link-dom-contract";
+import { removeLinkedAnchor } from "@/links/links";
+import {
+  CARD_EVENT_JOIN_MS,
+  cardSwapCompanion,
+  recordCardEvent,
+  type CardImage,
+  type CardRecordDoor,
+} from "@/lib/tiptap/card-history-event";
+import {
+  makeCardEventRecorder,
+  recordCardEdit,
+  registerCardRecordDoors,
+  swapSlotsFor,
+} from "@/cards/lifecycle/card-event-history";
+import type { CardLifecycleSignal } from "@/cards/lifecycle/card-lifecycle-signal";
+import {
+  handleTimelineUndoKey,
+  ownsItsOwnUndo,
+  timelineUndoDirection,
+} from "@/lib/tiptap/timeline-undo-key";
+
+const editors: Editor[] = [];
+afterEach(() => {
+  while (editors.length) editors.pop()!.destroy();
+  document.body.innerHTML = "";
+  vi.useRealTimers();
+});
+
+function mount(content: JSONContent[]): Editor {
+  const element = document.createElement("div");
+  document.body.appendChild(element);
+  const ctx: EditorExtensionsCtx = {
+    surface: "main",
+    editableRef: { current: true },
+    cardContext: false,
+    callbacks: {},
+    docIdRef: { current: "doc-1677" },
+    anchoredUuidsRef: { current: new Set() },
+    host: null,
+  };
+  const ed = new Editor({
+    element,
+    editable: true,
+    extensions: buildEditorExtensions(ctx),
+    content: { type: "doc", content },
+  });
+  editors.push(ed);
+  return ed;
+}
+
+const P = (uuid: string, ...content: JSONContent[]): JSONContent => ({
+  type: "paragraph",
+  attrs: { uuid },
+  ...(content.length ? { content } : {}),
+});
+const T = (text: string): JSONContent => ({ type: "text", text });
+const MARKED = (text: string, anchorId: string, cardId: string): JSONContent => ({
+  type: "text",
+  text,
+  marks: [
+    { type: "linkedAnchor", attrs: { anchorId, kind: "note", linkCard: linkCardKey("note", cardId) } },
+  ],
+});
+
+/** A synchronous in-memory store with a record door. */
+function memStore(initial: { id: string; [k: string]: unknown }[]) {
+  let cards = initial.slice();
+  const door: CardRecordDoor = {
+    read(id) {
+      const index = cards.findIndex((c) => c.id === id);
+      return index < 0 ? null : { record: cards[index], index };
+    },
+    put(id, image: CardImage | null) {
+      const at = cards.findIndex((c) => c.id === id);
+      if (!image) {
+        cards = cards.filter((c) => c.id !== id);
+        return;
+      }
+      const rec = image.record as { id: string };
+      if (at >= 0) cards[at] = rec;
+      else cards.splice(Math.min(image.index, cards.length), 0, rec);
+    },
+  };
+  return {
+    door,
+    ids: () => cards.map((c) => c.id),
+    get: (id: string) => cards.find((c) => c.id === id),
+    remove: (id: string) => (cards = cards.filter((c) => c.id !== id)),
+    replace: (rec: { id: string }) => (cards = cards.map((c) => (c.id === rec.id ? rec : c))),
+  };
+}
+
+function typeAtEnd(ed: Editor, text: string): void {
+  const tr = ed.state.tr.insertText(text, ed.state.doc.content.size - 1);
+  closeHistory(tr); // each typed burst its own event, independent of timing
+  ed.view.dispatch(tr);
+}
+
+function anchorIds(ed: Editor): string[] {
+  const out: string[] = [];
+  ed.state.doc.descendants((n) => {
+    for (const m of n.marks) if (m.type.name === "linkedAnchor") out.push(m.attrs.anchorId);
+  });
+  return out;
+}
+
+const note = (id: string, title = `title of ${id}`) => ({ id, kind: "note", title, links: [] });
+
+describe("a card-only action is an event on the undo timeline", () => {
+  it("records an event, leaves the document byte-identical, and Undo / Redo swap the card", () => {
+    const ed = mount([P("p1", T("hello"))]);
+    const store = memStore([note("n1"), note("n2")]);
+    const docBefore = ed.state.doc;
+
+    // The delete: the store drops n1, then the event records what it replaced.
+    const before = store.door.read("n1");
+    store.remove("n1");
+    const recorded = recordCardEvent(
+      ed,
+      cardSwapCompanion([{ door: store.door, id: "n1", image: before }]),
+    );
+    expect(recorded).toBe(true);
+    expect(ed.state.doc.eq(docBefore)).toBe(true);
+    expect(undoDepth(ed.state)).toBe(1);
+
+    ed.commands.undo();
+    expect(store.ids()).toEqual(["n1", "n2"]); // back, at its own position
+    expect(ed.state.doc.eq(docBefore)).toBe(true);
+
+    ed.commands.redo();
+    expect(store.ids()).toEqual(["n2"]);
+    ed.commands.undo();
+    expect(store.get("n1")).toEqual(note("n1"));
+  });
+
+  it("interleaves with text edits newest-first", () => {
+    const ed = mount([P("p1", T("a"))]);
+    const store = memStore([note("n1")]);
+    typeAtEnd(ed, "b");
+    const before = store.door.read("n1");
+    store.remove("n1");
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]));
+    typeAtEnd(ed, "c");
+    expect(ed.state.doc.textContent).toBe("abc");
+
+    ed.commands.undo(); // the newest: typing "c"
+    expect(ed.state.doc.textContent).toBe("ab");
+    expect(store.ids()).toEqual([]);
+    ed.commands.undo(); // then the card delete
+    expect(store.ids()).toEqual(["n1"]);
+    expect(ed.state.doc.textContent).toBe("ab");
+    ed.commands.undo(); // then typing "b"
+    expect(ed.state.doc.textContent).toBe("a");
+  });
+
+  it("an edit after Undo discards the card event's redo, by the history's own rule", () => {
+    const ed = mount([P("p1", T("a"))]);
+    const store = memStore([note("n1")]);
+    const before = store.door.read("n1");
+    store.remove("n1");
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]));
+    ed.commands.undo();
+    expect(store.ids()).toEqual(["n1"]);
+    typeAtEnd(ed, "x");
+    expect(redoDepth(ed.state)).toBe(0);
+    ed.commands.redo(); // nothing to redo — the card stays
+    expect(store.ids()).toEqual(["n1"]);
+  });
+
+  it("typing right after a card event opens its own event (never merges into the card's)", () => {
+    const ed = mount([P("p1", T("a"))]);
+    const store = memStore([note("n1")]);
+    const before = store.door.read("n1");
+    store.remove("n1");
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]));
+    // No closeHistory: an immediate keystroke, inside the grouping delay.
+    ed.view.dispatch(ed.state.tr.insertText("z", ed.state.doc.content.size - 1));
+    expect(undoDepth(ed.state)).toBe(2);
+    ed.commands.undo();
+    expect(ed.state.doc.textContent).toBe("a");
+    expect(store.ids()).toEqual([]);
+  });
+});
+
+describe("a deleted card's own mark strip joins its card event", () => {
+  it("one Undo brings back the mark AND the card", () => {
+    const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n1"), T(" here."))]);
+    const store = memStore([note("n1")]);
+    const before = store.door.read("n1");
+    store.remove("n1");
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]));
+    removeLinkedAnchor(ed, "a1"); // deleteMarginItem's order: delete, then strip
+    expect(anchorIds(ed)).toEqual([]);
+    expect(undoDepth(ed.state)).toBe(1); // ONE event
+
+    ed.commands.undo();
+    expect(anchorIds(ed)).toEqual(["a1"]);
+    expect(store.ids()).toEqual(["n1"]);
+
+    ed.commands.redo();
+    expect(anchorIds(ed)).toEqual([]);
+    expect(store.ids()).toEqual([]);
+  });
+
+  it("a strip long after the card event stays out of history (task 933 unchanged)", () => {
+    vi.useFakeTimers();
+    const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n9"), T(" here."))]);
+    const store = memStore([note("n1")]);
+    const before = store.door.read("n1");
+    store.remove("n1");
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]));
+    vi.advanceTimersByTime(CARD_EVENT_JOIN_MS + 1);
+    removeLinkedAnchor(ed, "a1");
+    expect(undoDepth(ed.state)).toBe(1);
+    ed.commands.undo(); // pops the card event only
+    expect(store.ids()).toEqual(["n1"]);
+    expect(anchorIds(ed)).toEqual([]);
+  });
+
+  it("a strip with no card event before it stays out of history", () => {
+    const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n1"), T(" here."))]);
+    removeLinkedAnchor(ed, "a1");
+    expect(undoDepth(ed.state)).toBe(0);
+  });
+});
+
+describe("the pane recorder: every lifecycle signal becomes a card event", () => {
+  function harness(stores: Record<string, ReturnType<typeof memStore>>, kindStore: Record<string, string>) {
+    const ed = mount([P("p1", T("a"))]);
+    const base = vi.fn<(s: CardLifecycleSignal) => void>();
+    const sink = makeCardEventRecorder({
+      base,
+      doorOf: (kind) => (kindStore[kind] ? stores[kindStore[kind]].door : null),
+      getEditor: () => ed,
+    });
+    return { ed, base, sink };
+  }
+
+  it("delete: Undo restores the record; Redo removes it again and re-prunes the pane", () => {
+    const notes = memStore([note("n1"), note("n2")]);
+    const { ed, base, sink } = harness({ notes }, { note: "notes" });
+    const before = notes.get("n1");
+    // The executor signals before the store re-renders — the read still sees it.
+    sink({ type: "card-deleted", kind: "note", id: "n1", before });
+    notes.remove("n1");
+    expect(base).toHaveBeenCalledTimes(1);
+    ed.commands.undo();
+    expect(notes.ids()).toEqual(["n1", "n2"]);
+    ed.commands.redo();
+    expect(notes.ids()).toEqual(["n2"]);
+    expect(base).toHaveBeenLastCalledWith({ type: "card-deleted", kind: "note", id: "n1" });
+  });
+
+  it("archive: Undo un-archives (the record's pre-image comes back)", () => {
+    const notes = memStore([note("n1")]);
+    const { ed, sink } = harness({ notes }, { note: "notes" });
+    const before = notes.get("n1");
+    notes.replace({ ...note("n1"), archived: true } as never);
+    sink({ type: "card-archived", kind: "note", id: "n1", before });
+    ed.commands.undo();
+    expect(notes.get("n1")).toEqual(note("n1"));
+    ed.commands.redo();
+    expect((notes.get("n1") as { archived?: boolean }).archived).toBe(true);
+  });
+
+  it("morph across two stores: Undo moves the record home and re-keys the pane", () => {
+    const reports = memStore([{ id: "r1", kind: "report-request", text: "please" }]);
+    const notes = memStore([]);
+    const { ed, base, sink } = harness(
+      { reports, notes },
+      { "report-request": "reports", note: "notes" },
+    );
+    const before = reports.get("r1");
+    sink({ type: "card-morphed", fromKind: "report-request", toKind: "note", id: "r1", before });
+    reports.remove("r1");
+    notes.door.put("r1", { record: { id: "r1", kind: "note", title: "please" }, index: 0 });
+    ed.commands.undo();
+    expect(reports.get("r1")).toEqual(before);
+    expect(notes.ids()).toEqual([]);
+    expect(base).toHaveBeenLastCalledWith({
+      type: "card-morphed",
+      fromKind: "note",
+      toKind: "report-request",
+      id: "r1",
+    });
+    ed.commands.redo();
+    expect(reports.ids()).toEqual([]);
+    expect(notes.get("r1")).toEqual({ id: "r1", kind: "note", title: "please" });
+  });
+
+  it("a blank card of a content kind is not recorded; a highlight always is", () => {
+    const door = memStore([]).door;
+    const blank = { id: "n1", kind: "note", title: "", content: { type: "doc", content: [{ type: "paragraph" }] }, links: [] };
+    expect(swapSlotsFor({ type: "card-deleted", kind: "note", id: "n1", before: blank }, () => door)).toBeNull();
+    const hl = { id: "h1", kind: "highlight", links: [] };
+    expect(swapSlotsFor({ type: "card-deleted", kind: "highlight", id: "h1", before: hl }, () => door)).not.toBeNull();
+  });
+
+  it("a kind with no record door (an inline atom) is not recorded", () => {
+    expect(
+      swapSlotsFor({ type: "card-deleted", kind: "footnote", id: "f1", before: { id: "f1", body: "x" } }, () => null),
+    ).toBeNull();
+  });
+});
+
+describe("a card MOVED to another paragraph (a drop) is an event too", () => {
+  it("one Undo puts the card's links AND its old mark back; Redo moves it again", () => {
+    const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n1"), T(" here.")), P("p2", T("there"))]);
+    const store = memStore([{ ...note("n1"), links: ["p1"] }]);
+    const off = registerCardRecordDoors(ed, [memStore([]).door, store.door]);
+    // The drop path's order: record, strip the old mark, rewrite the links.
+    expect(recordCardEdit(ed, "n1")).toBe(true);
+    removeLinkedAnchor(ed, "a1");
+    store.replace({ ...note("n1"), links: ["p2"] } as never);
+    expect(undoDepth(ed.state)).toBe(1);
+
+    ed.commands.undo();
+    expect(anchorIds(ed)).toEqual(["a1"]);
+    expect(store.get("n1")).toEqual({ ...note("n1"), links: ["p1"] });
+    ed.commands.redo();
+    expect(anchorIds(ed)).toEqual([]);
+    expect(store.get("n1")).toEqual({ ...note("n1"), links: ["p2"] });
+    off();
+    expect(recordCardEdit(ed, "n1")).toBe(false); // the departed pane's doors are gone
+  });
+
+  it("a card no registered store holds records nothing", () => {
+    const ed = mount([P("p1", T("a"))]);
+    const off = registerCardRecordDoors(ed, [memStore([]).door]);
+    expect(recordCardEdit(ed, "ghost")).toBe(false);
+    expect(undoDepth(ed.state)).toBe(0);
+    off();
+  });
+
+  it("a stale cleanup never removes a newer registration", () => {
+    const ed = mount([P("p1", T("a"))]);
+    const store = memStore([note("n1")]);
+    const offOld = registerCardRecordDoors(ed, [memStore([]).door]);
+    const offNew = registerCardRecordDoors(ed, [store.door]);
+    offOld();
+    expect(recordCardEdit(ed, "n1")).toBe(true);
+    offNew();
+  });
+});
+
+describe("the app-level Cmd-Z", () => {
+  const key = (k: string, mods: Partial<KeyboardEvent> = {}) =>
+    ({ key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mods }) as KeyboardEvent;
+
+  it("reads the undo / redo chords", () => {
+    expect(timelineUndoDirection(key("z", { metaKey: true }))).toBe("undo");
+    expect(timelineUndoDirection(key("Z", { metaKey: true, shiftKey: true }))).toBe("redo");
+    expect(timelineUndoDirection(key("y", { ctrlKey: true }))).toBe("redo");
+    expect(timelineUndoDirection(key("z"))).toBeNull();
+    expect(timelineUndoDirection(key("z", { metaKey: true, altKey: true }))).toBeNull();
+  });
+
+  it("a text field keeps its own undo; a button or panel does not", () => {
+    const input = document.createElement("input");
+    const ce = document.createElement("div");
+    ce.setAttribute("contenteditable", "true");
+    const inner = document.createElement("span");
+    ce.appendChild(inner);
+    const button = document.createElement("button");
+    document.body.append(input, ce, button);
+    expect(ownsItsOwnUndo(input)).toBe(true);
+    expect(ownsItsOwnUndo(inner)).toBe(true);
+    expect(ownsItsOwnUndo(button)).toBe(false);
+    expect(ownsItsOwnUndo(document.body)).toBe(false);
+  });
+
+  it("from a card's chrome, Cmd-Z pops the timeline — the card comes back", () => {
+    const ed = mount([P("p1", T("a"))]);
+    const store = memStore([note("n1")]);
+    const before = store.door.read("n1");
+    store.remove("n1");
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]));
+    const button = document.createElement("button");
+    document.body.appendChild(button);
+    const e = new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true, cancelable: true });
+    Object.defineProperty(e, "target", { value: button });
+    expect(handleTimelineUndoKey(e, () => ed)).toBe(true);
+    expect(e.defaultPrevented).toBe(true);
+    expect(store.ids()).toEqual(["n1"]);
+  });
+
+  it("a press a field already claimed is left alone", () => {
+    const ed = mount([P("p1", T("a"))]);
+    const undo = vi.spyOn(ed.commands, "undo");
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    const e = new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true, cancelable: true });
+    Object.defineProperty(e, "target", { value: input });
+    expect(handleTimelineUndoKey(e, () => ed)).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+  });
+});

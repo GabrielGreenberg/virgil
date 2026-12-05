@@ -411,7 +411,7 @@ export function useReports(
   );
 
   // Dormant-link revival on re-insertion (task 1193) — see useDormantRevival.
-  const { carry, returnRemapped, release, settle } = useDormantRevival<ReportsState, ReportItem>(
+  const { carry, returnRemapped, release, settle, readRecord, putRecord } = useDormantRevival<ReportsState, ReportItem>(
     docId,
     update,
     state,
@@ -605,6 +605,8 @@ export function useReports(
       returnRemapped,
       release,
       settle,
+      readRecord,
+      putRecord,
       loaded,
       loadError,
       deleteCard,
@@ -634,6 +636,8 @@ export function useReports(
       returnRemapped,
       release,
       settle,
+      readRecord,
+      putRecord,
       loaded,
       loadError,
       deleteCard,

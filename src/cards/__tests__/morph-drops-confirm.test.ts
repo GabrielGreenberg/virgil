@@ -186,7 +186,14 @@ describe("runCardLifecycleEvent — morph", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(mutate).toHaveBeenCalledOnce();
     expect(cap.signals).toEqual([
-      { type: "card-morphed", fromKind: "revision-suggestion", toKind: "revision-comment", id: "s1" },
+      // The pre-image rides the signal (task 1677) — what an Undo puts back.
+      {
+        type: "card-morphed",
+        fromKind: "revision-suggestion",
+        toKind: "revision-comment",
+        id: "s1",
+        before: { id: "s1", author: "human", status: "pending" },
+      },
     ]);
   });
 });
