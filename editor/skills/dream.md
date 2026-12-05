@@ -445,8 +445,8 @@ This is the judgment the scripts can't do. Over the selected memos:
   skills (e.g. the same anchor-resolution ambiguity in footnote + citation +
   note) is a **cross-skill** pattern — which routes to *propose* (step 4).
 - **Apply the lenses.** Walk `rejectionCorpus` (what did users turn down, and
-  did the skill mis-read the ask?), `silentEditAudit` (did a silent L1 apply do
-  the right thing unsupervised?), `refusalPatterns` (is a skill refusing things
+  did the skill mis-read the ask?), `silentEditAudit` (did a `silent-applied` row —
+  pre-943 only — do the right thing unsupervised?), `refusalPatterns` (is a skill refusing things
   it should handle?).
 - Ground anything unclear in the text: `python3 editor/scripts/get_para_context.py <docPath> <uuid>`
   with the memo's `paragraphIds`.

@@ -123,10 +123,10 @@ source request in place.
    ```bash
    t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-txt.XXXXXX")
 
-   # Path (a) — suggestion → L3 propose: the card lands, the Task is left
+   # Path (a) — suggestion → propose: the card lands, the Task is left
    # AWAITING REVIEW (status: in-progress), the change not applied until
    # /editor/accept-suggestion (a --range anchor still lands —
-   # _safety-levels.md). Copy `original_text` byte-for-byte from the .tex and
+   # _proposals.md). Copy `original_text` byte-for-byte from the .tex and
    # carry every marker of the original through verbatim, adding none; what
    # the door refuses (nothing lands) is create-card.md#what-the-proposal-door-refuses.
    cat > "$t/original" <<'TXT'

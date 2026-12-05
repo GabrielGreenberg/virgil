@@ -241,7 +241,7 @@ describe("bridgeCardAiRequestFlag idempotency (re-toggle classes)", () => {
 
   // --- answered L3 proposal: `in-progress` + `resultId` (task 043) ---
   //
-  // An L3 (safetyLevel 3 / propose) responder leaves its request `in-progress`
+  // A proposing responder (`complete-task --propose`) leaves its request `in-progress`
   // while stamping `resultId` the moment its proposal card lands, and clears the
   // source card's `aiRequest` flag in the same commit. The drain
   // (`list_requests.py`) treats such a row as ANSWERED (the user owns

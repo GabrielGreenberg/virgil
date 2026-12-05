@@ -484,8 +484,9 @@ special:
   `paragraphIds` (Mode A), carry Atom links, both, or **neither** — a "review the
   whole doc" Task has no anchor.
 - **It carries the lifecycle machine** the other kinds don't: `status` (where it
-  is) + `result` (how it ended) + an optional per-Task `safetyLevel` (1/2/3). The
-  *vocabulary and the `safetyLevel` → subcommand mapping* are owned by
+  is) + `result` (how it ended). (The per-Task `safetyLevel` is retired — task
+  943; how an answer lands is the card kind's call.) The *vocabulary and the
+  kind → subcommand mapping* are owned by
   [VIRGIL.md → Cowork pattern](../architecture/VIRGIL.md#cowork-pattern) and
   [structure.md → the write path](structure.md#the-write-path) — don't re-derive
   them; this doc only records that the Task *is* where they live.

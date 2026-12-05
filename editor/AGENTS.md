@@ -16,7 +16,7 @@ Claude to do something" signals while they write:
    `note`, `report`, `citation`, `todo`, `suggestion`,
    `style-merge`. Two-field vocabulary (`EDITOR_SKILLS_V1` §7): `status`
    (`pending | in-progress | complete | failed`) + `result` (outcome, set on a
-   terminal status) + optional `safetyLevel` (1/2/3). Legacy
+   terminal status). (The per-Task `safetyLevel` is retired — task 943.) Legacy
    `status: draft | submitted` still parse and read as open.
 2. **Card-level `aiRequest: boolean` flags** on notes, highlights, todos,
    cutter-comments, revision-comments, report-requests, and footnotes
@@ -62,9 +62,9 @@ The skill set turns those signals into responses:
   stale-guarded) + status→accepted + Task done — or **rejected** (status→rejected
   + Task done, `.tex` untouched). Both resolve via `card_by_id.py` and route an
   `accept` / `reject` op through `apply_response.py` (one atomic, pen-protected
-  commit). This closes the L3 *apply* loop: **all three safety levels ride the
-  contract — L1 silent, L2 auto+comment, L3 propose→accept→splice.** With
-  **chip 14** the L3 *draft* side joins it (the propose responders above), so
+  commit). This closes the proposal *apply* loop: **every create mode rides the
+  contract — direct, and propose→accept→splice.** With
+  **chip 14** the proposal *draft* side joins it (the propose responders above), so
   **every editor skill now writes through `apply_response.py` — the legacy
   default-apply path is fully retired and the legacy/v1 split is dissolved
   (Phase 4 complete).**

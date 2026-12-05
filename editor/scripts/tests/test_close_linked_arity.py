@@ -114,7 +114,7 @@ def two_row_fixture(doc, card_id):
     write(doc, "ai-requests.json", {"requests": [
         {"id": "r-answered", "kind": "todo", "status": "in-progress",
          "resultId": "rev-1", "linkedTo": link, "text": "answered L3",
-         "paragraphIds": [], "createdAt": ISO, "safetyLevel": 3},
+         "paragraphIds": [], "createdAt": ISO},
         {"id": "r-fresh", "kind": "todo", "status": "pending",
          "linkedTo": link, "text": "re-toggled", "paragraphIds": [],
          "createdAt": ISO},

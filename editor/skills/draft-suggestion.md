@@ -125,7 +125,7 @@ this skill.
    anything else → `revisions.json`), copies the source card's anchor when the
    Task has one (else anchors at `paragraphIds[0]` / `--anchor`), stamps
    `instructions` (the drain row's `text`) and `aiOriginRequestId` (never for a
-   `virtual:` id), and lands it through the L3 **propose** path (task 1044).
+   `virtual:` id), and lands it through the **propose** path (task 1044).
    You supply only the three texts, through `@` scratch files
    ([`_op-json.md`](_op-json.md) — `original_text` is lifted from the user's
    `.tex`, and bash eats `` ``quotes'' `` and `$math$` in a quoted argv):
@@ -161,7 +161,7 @@ this skill.
    nothing lands — is [create-card.md → "What the proposal door refuses"](create-card.md#what-the-proposal-door-refuses). On success
    the card lands `pending`, the Task is left **awaiting review** (`status:
    in-progress`, `resultId` → the card), the replacement is not applied (a `--range` anchor still lands —
-   [_safety-levels.md](_safety-levels.md)), and the
+   [_proposals.md](_proposals.md)), and the
    source card's `aiRequest` flag (if any) is lowered. Re-running on a Task
    whose proposal already exists returns a `noop` naming that card — reply
    `Skipped … (already answered).` ([Idempotency](#idempotency)). The

@@ -94,7 +94,7 @@ check(v.mode == LAND_PROPOSES, "rename intent → proposes (even on one skill)")
 # contract-adjacent content in a lone skill prompt → proposes (not acts)
 v = verdict({"paths": ["editor/skills/draft-suggestion.md"], "intent": "tighten-wording",
              "oldText": "draft via complete-task --propose",
-             "newText": "draft via write-silent at safetyLevel 1"})
+             "newText": "draft via complete-task (direct, no proposal)"})
 check(v.mode == LAND_PROPOSES, "contract-adjacent skill-prompt edit → proposes")
 
 # unspecified intent on a lone skill prompt → propose (acts is opt-in only)

@@ -122,7 +122,7 @@ A Card is "almost everything else." Operationally:
   + the lossy-morph unbridge). The `CardKind`
   union itself is unchanged — this is data-model metadata, not a new kind.
 - **Tasks** live in `ai-requests.json` with a lifecycle the others lack
-  (`status` / `result` / `safetyLevel`); the Inbox surfaces them. (The legacy
+  (`status` / `result`); the Inbox surfaces them. (The legacy
   `"ai"` CardKind was retired in #55b — unlinked note/todo requests now migrate
   to real cards with a per-card `aiRequest` flag; the `AiRequest` store remains
   the parallel Task structure.)

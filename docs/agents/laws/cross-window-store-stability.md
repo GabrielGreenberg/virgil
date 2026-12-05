@@ -744,7 +744,7 @@ edit) was reverted with no error.
   sidecar the rule leaves untouched resolves to `UNCHANGED` and is not
   rewritten).
 - `create_card.py`'s pre-read of `ai-requests.json` is routing only (anchor,
-  safety level, kind check); it writes nothing, and the authoritative state is
+  kind check); it writes nothing, and the authoritative state is
   the in-pen merge — a row that went terminal meanwhile collides on `status`
   and refuses.
 

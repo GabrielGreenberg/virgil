@@ -38,7 +38,7 @@ Report Request by appending a **Report card authored by AI** to
 1. **Load.** The source Report Request from
    `<docPath>/virgil/reports.json` `cards[]` via `linkedTo.cardId` (the
    `report-request` card). Its `text` / `content` is what report the user
-   wants; the Task itself (`linkedTo`, `paragraphIds`, safety level) is its
+   wants; the Task itself (`linkedTo`, `paragraphIds`) is its
    drain row ([_request-load.md](_request-load.md)). Pull paragraph context for the request's anchor:
    ```bash
    python3 editor/scripts/get_para_context.py <docPath> <uuid> --neighbors=2
@@ -64,9 +64,8 @@ Report Request by appending a **Report card authored by AI** to
    (`author: "ai"` → the "AI" byline, never "Claude"), anchors it to the
    paragraph, flips the Task's `status`/`result`, clears the source flag,
    stamps the `aiOriginRequestId` back-pointer, and bumps the version,
-   atomically under the pen. A Report Request with no `safetyLevel` is a direct
-   create; if it carries one, `create_card.py` honors it (see
-   [_safety-levels.md](_safety-levels.md)). The title and body are free text, so they reach
+   atomically under the pen. A report is a direct create (see
+   [_proposals.md](_proposals.md)). The title and body are free text, so they reach
    the helper through heredoc scratch files, never as quoted argv — see
    [`_op-json.md`](_op-json.md).
 

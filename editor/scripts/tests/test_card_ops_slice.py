@@ -447,7 +447,7 @@ print("\n=== back-compat: create-card still lands a card through the contract ==
 sb = sandbox()
 orig_notes = len(load(sb, "notes.json")["cards"])
 r = run(CREATE, str(sb), "--kind=note", "--body", "A fresh note via create-card.",
-        "--anchor", "4402", "--safety-level", "1")
+        "--anchor", "4402")
 check(r.returncode == 0, f"create_card exited 0 (stderr={r.stderr.strip()[:120]})")
 check(len(load(sb, "notes.json")["cards"]) == orig_notes + 1, "create-card appended a note (create path intact)")
 

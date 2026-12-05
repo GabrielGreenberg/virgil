@@ -8,13 +8,13 @@ description: |
   need to land it (`create-card --kind=<kind> …`). This skill does NOT compose
   content — the body/key is supplied by you (chat) or the calling skill; per
   kind it builds the sidecar entry + any LaTeX atom marker and routes the write
-  through `apply_response.py` (atomic, pen-protected, status/result set per the
-  Task's safety level). Does NOT trigger for composing prose (that's chat's job),
+  through `apply_response.py` (atomic, pen-protected; a carded create lands
+  directly). Does NOT trigger for composing prose (that's chat's job),
   or for system/derived kinds (ai / error / archive / bib / highlight). The
   responder outputs (a suggestion proposal, a Revisions sibling comment) land
   through the SAME script (`--kind=suggestion|comment`), but are invoked by
   the answer-* / draft-suggestion skills that decide on them, not routed here. Args: <docPath> [<requestId>] --kind=<kind> [--body <text>]
-  [--citekey <k>] [--anchor <uuid>] [--safety-level 1|2|3] [per-kind flags].
+  [--citekey <k>] [--anchor <uuid>] [per-kind flags].
 ---
 
 # /editor/create-card $ARGUMENTS
@@ -53,7 +53,7 @@ createable-kind taxonomy), grouped by linkage class:
 **The proposal family — same script, responder-owned** (task 1044):
 `--kind=suggestion` builds a `revision-suggestion` / `cutter-suggestion` (the
 PANEL is derived from the Task: a Cutter thread → `cutter.json`, else
-`revisions.json`) and lands it as an L3 **proposal**; `--kind=comment` builds a
+`revisions.json`) and lands it as a **proposal**; `--kind=comment` builds a
 Revisions thread's sibling reply (`revision-comment`, a direct create). The
 door copies the source card's anchor, mints ids / timestamps / the self-link,
 stamps `instructions` + `aiOriginRequestId`, and refuses on the contract below.
@@ -119,15 +119,13 @@ full reasoning.
   responder `suggestion` / `comment` take it; `footnote` / `citation` /
   `example` refuse it. The script wraps exactly that span in a `\vlid…\vlidend`
   pair (the id is allocated — never write one yourself) and writes the
-  `linkedRange` link, in one commit — at every safety level, since the pair is
+  `linkedRange` link, in one commit — a proposal included, since the pair is
   the card's anchor, not a proposed edit. It REFUSES (nothing written) a span
   that is absent, repeats (add `--range-occurrence N`, or lengthen it), cuts a
   command or sits inside a `{…}` argument or `$…$` math, or overlaps another
   anchored range — pick whole words of plain prose, or a whole construct.
   For a `suggestion`, the range must contain `--original`.
 - `--range-occurrence N` — which occurrence (1-based) of a repeated `--range`.
-- `--safety-level 1|2|3` — overrides the Task's `safetyLevel` for this run
-  (carded kinds only; see Safety). Omit for a direct create.
 - `--accept-task-kind <kind>` — extra Task kind(s) a Workflow-A create may drain
   (a **cross-kind answer** — e.g. a `note` answering a `todo` Task, as
   `/editor/answer-todo-request` does). Repeatable. Without it, the Task's kind
@@ -143,7 +141,7 @@ full reasoning.
   row), and the revise-not-create refusal still applies — a footnote/citation
   flag is revised, never answered with a second atom. `--synthesize` with a
   REAL Task id is refused (that Task already has a row).
-- **Re-running is safe.** A Task that is already terminal, or an L3 proposal
+- **Re-running is safe.** A Task that is already terminal, or a proposal
   whose card already landed (`in-progress` + `resultId`), returns
   `{"noop": true, "cardId": …}` naming the existing answer — never a second card.
 > **Free-text flags take `@<file>`.** `--task-text`, `--body`, `--title`,
@@ -166,8 +164,8 @@ full reasoning.
   (the Task's toast), e.g. to note a tradeoff the user may want to re-route.
 - `--unanchored` — `citation` only: build the card the user DRAGS into place
   (`unanchored: true`, no `.tex` splice, no anchor read) — the
-  [`find-citation`](find-citation.md) card. Always a direct create, whatever the
-  Task's safety level (it touches no prose; the drag is the review).
+  [`find-citation`](find-citation.md) card. Always a direct create (it touches
+  no prose; the drag is the review).
 - `--bib-entry "@<file>"` — `citation` only: ONE new BibTeX entry defining a
   cited key, appended to `references.bib` in the SAME atomic commit as the card.
   Refused when the key is already in the `.bib` or is not among `--citekey`.
@@ -202,20 +200,17 @@ just decides the inputs and invokes it.
    python3 editor/scripts/cards_for_paragraph.py <docPath> <uuid>
    ```
 
-2. **Pick the safety level.** Carded kinds are **direct-create** by default: if
-   the Task carries no `safetyLevel`, the card simply lands (the user opted in by
-   asking). If the Task carries `safetyLevel: 1|2|3`, respect it; in Workflow B,
-   ask the user when they haven't standardized one — *no implicit default beyond
-   the direct-create case* (spec §8). `create_card.py` maps the level to the
-   subcommand: 1 → `write-silent`, 2 → `write-with-comment` (a sibling note rides
-   along), 3 → `complete-task --propose` (drafted, awaiting
-   review — the change is not applied; a `--range` anchor still lands, see
-   [_safety-levels.md](_safety-levels.md)); none → `complete-task` (direct-created). **`example` is the exception**
-   — it is a direct tex-only create with no Task and no safety levels (see below).
+2. **How it lands is the kind's call — there is nothing to pick.** Every carded
+   kind is a **direct create**: the card lands and the Task closes
+   `direct-created` (the user opted in by asking). Only the responder
+   `--kind=suggestion` is a proposal (drafted, awaiting review — see
+   [_proposals.md](_proposals.md)). There is no per-Task level to read or ask
+   about (task 943 retired it). **`example`** is a direct tex-only create with
+   no Task at all (see below).
 
 3. **Run the create.**
 
-   Workflow A — a Task already exists (anchor + level read from the request):
+   Workflow A — a Task already exists (anchor read from the request):
    ```bash
    t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-txt.XXXXXX")
    cat > "$t/body" <<'TXT'
@@ -236,7 +231,7 @@ just decides the inputs and invokes it.
    <the user's ask>
    TXT
    python3 editor/scripts/create_card.py <docPath> --kind=<kind> \
-       --body "@$t/body" --anchor <uuid> [--safety-level N] \
+       --body "@$t/body" --anchor <uuid> \
        --task-text "@$t/ask"; rc=$?
    rm -rf "$t"
    exit "$rc"
@@ -271,10 +266,10 @@ just decides the inputs and invokes it.
    ```
    Done: create-card <kind> <cardId> for <requestId> (<subcommand>). Output: <sidecar>.json + document.tex (+ ai-requests.json, notifications, version).
    ```
-   For a Level-3 proposal, say the card is *drafted and awaiting review* — it's in
+   For a proposal, say the card is *drafted and awaiting review* — it's in
    the panel, the change it proposes is not applied (a footnote/citation's
    marker is not spliced), but a `--range` card's `\vlid` pair IS in the `.tex`
-   ([_safety-levels.md](_safety-levels.md)).
+   ([_proposals.md](_proposals.md)).
 
 ## Per-kind notes
 
@@ -315,7 +310,7 @@ just decides the inputs and invokes it.
   (`\vexid{}\ex…\xe`, or `\pex` with `\vxid{}\a` rows) and exists ONLY there —
   there is no example sidecar (`examples.json` is retired, task 726: the app
   neither reads nor writes it). So the skill writes only the `.tex` — no sidecar
-  append, no Task (its lifecycle is "none"). It is a direct create; `--safety-level` and `<requestId>` don't apply.
+  append, no Task (its lifecycle is "none"). It is a direct create; a `<requestId>` doesn't apply.
 
 ## Safety
 

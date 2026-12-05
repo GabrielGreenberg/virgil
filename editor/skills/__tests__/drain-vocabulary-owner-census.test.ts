@@ -10,8 +10,8 @@
 //    reconciling against ai-requests.json saw those rows "missing". A paragraph
 //    that spells an open-status set must name the owner.
 // 2. The Task outcome vocabulary (`silent-applied` / `auto-applied` /
-//    `direct-created`) is spelled once, in `_safety-levels.md` beside the level
-//    mapping it follows. Its only copy lived inline in review.md. A paragraph
+//    `direct-created`) is spelled once, in `_proposals.md` beside the create
+//    modes it follows (task 943 retired the safety levels it once followed). Its only copy lived inline in review.md. A paragraph
 //    that re-lists all three must cite the include (a markdown TABLE that
 //    classifies results — reflect.md's tiering — is a consumer, not a mapping).
 // 3. review.md's kind-only `suggestion` fallback glossed draft-suggestion's
@@ -25,7 +25,7 @@ import { join } from "node:path";
 import { readRepo as read, repoRoot } from "./_review-routes";
 
 const SKILLS = "editor/skills";
-const INCLUDE = "_safety-levels.md";
+const INCLUDE = "_proposals.md";
 
 /** An inline open-status set: two or more status tokens, then "are open". */
 const OPEN_SET = /`(?:pending|in-progress|draft|submitted)`[\s\S]{0,120}?`(?:pending|in-progress|draft|submitted)`[\s\S]{0,160}?\bare open\b/i;
@@ -102,7 +102,7 @@ describe("drain vocabulary owner census (task 1597)", () => {
     expect(openSetViolations(read(`${SKILLS}/${f}`))).toEqual([]);
   });
 
-  it.each(skillFiles)("%s re-lists no outcome vocabulary without citing _safety-levels.md", (f) => {
+  it.each(skillFiles)("%s re-lists no outcome vocabulary without citing _proposals.md", (f) => {
     expect(outcomeViolations(read(`${SKILLS}/${f}`))).toEqual([]);
   });
 

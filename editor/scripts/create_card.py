@@ -5,13 +5,14 @@ apply_response.py contract (EDITOR_SKILLS_V1 §10).
 This is the `create-card` mechanical primitive. The body/key is user/chat
 supplied — this script composes no content; per kind it builds the sidecar
 entry, the .tex atom marker (for atom-bearing kinds), and routes the write to
-the right apply_response subcommand based on the Task's safety level.
+apply_response's `complete-task`.
 
-  Safety level → subcommand (spec §8, owned by apply_response):
-    1 → write-silent            (lands silently; result: silent-applied)
-    2 → write-with-comment      (lands + a sibling note; result: auto-applied)
-    3 → complete-task --propose (proposed, .tex untouched; awaiting review)
-    none → complete-task        (direct create the user opted into; direct-created)
+  How a create lands is the KIND's call, never a per-Task level (task 943
+  retired `AiRequest.safetyLevel` — no app surface ever wrote it):
+    carded kinds          → complete-task            (lands now; direct-created)
+    --kind=suggestion     → complete-task --propose  (drafted; the change waits
+                                                      for the user's accept/reject)
+    --kind=comment        → complete-task            (direct-created)
 
 Kinds — the create-able CardKind set (SSOT: docs/workspace/cards.md, the
 createable-kind taxonomy). Each is a small, uniform addition on the *same*
@@ -32,7 +33,7 @@ check-coherence.SKETCH.md Check 5 for the absent-panel allowlist.
 
 Workflow A (a Task already exists — the UI-initiated path):
   create_card.py <docPath> <requestId> --kind=<k> [--body "<text>" | …]
-    Anchor + safetyLevel are read from the request. A sidecar-only carded card
+    The anchor is read from the request. A sidecar-only carded card
     (note/todo/report/report-request) is stamped with an `aiOriginRequestId`
     back-pointer to the Task (the editor's Accept/Reject/Redo affordance —
     AGENTS.md "Future work"). To answer a Task whose kind differs from the card
@@ -43,7 +44,7 @@ Workflow A (a Task already exists — the UI-initiated path):
 
 Workflow B (chat-initiated — no pre-existing Task):
   create_card.py <docPath> --kind=<k> [--body "<text>" | …] --anchor <uuid> \
-      [--safety-level N] [--task-text "<the user's ask>"]
+      [--task-text "<the user's ask>"]
     The Task is synthesized on the fly (apply_response --synthesize-task).
 
 Unanchored citation (find-citation's result — task 1238):
@@ -253,25 +254,6 @@ def _anchor_link(card_kind: str, card_id: str, anchor_uuid: str,
     }
 
 
-def _comment_note_card(anchor_uuid: str, detail: str, label: str) -> dict:
-    """A Level-2 sibling comment: a Virgil-authored note anchored to the same
-    paragraph as the card just written, explaining what landed."""
-    note_id = str(uuid.uuid4())
-    return {
-        "kind": "note",
-        "id": note_id,
-        # A supplied (non-blank) title → `titleAuto: False`, "keep, always".
-        # This one is composed by Virgil rather than typed, but the bit is not
-        # "who wrote it" — it is "may the loader DISCARD it?", and this title
-        # is the card's only label. See `_common.title_fields`.
-        **title_fields("note", f"Virgil added a {label}"),
-        "content": _jsoncontent(f"Added a {label} here: {_snippet(detail, 80)}"),
-        "createdAt": now_iso(),
-        "aiRequest": False,
-        "links": [_anchor_link("note", note_id, anchor_uuid)],
-    }
-
-
 def _require_body(a: argparse.Namespace, kind: str) -> str:
     if not a.body:
         die(f"--body <text> is required for --kind={kind} (content is composed upstream, not here)")
@@ -280,7 +262,7 @@ def _require_body(a: argparse.Namespace, kind: str) -> str:
 
 # ---------------------------------------------------------------------------
 # Per-kind card/insert builders. Each returns a KindBuild; the generic carded
-# flow (below) assembles the op and dispatches by safety level. The card shapes
+# flow (below) assembles the op and lands it through complete-task. The card shapes
 # mirror src/lib/types.ts field-for-field (docs/workspace/sidecars.md).
 # ---------------------------------------------------------------------------
 
@@ -293,8 +275,6 @@ class KindBuild:
     result_id: str       # the card id to surface + use as the Task resultId
     id_key: str          # result-json alias for result_id (back-compat: footnoteId)
     summary: str         # one-line toast / synthesized-Task text
-    comment_label: str   # noun used in the L2 sibling comment
-    detail: str          # body snippet shown in the L2 sibling comment
     warnings: list[str] = field(default_factory=list)  # surfaced on the result json
     bib_edit: dict | None = None  # a `bibEdit` riding the same atomic op (citation --bib-entry)
 
@@ -311,8 +291,6 @@ def _build_footnote(doc: Path, a: argparse.Namespace, ctx: "Ctx") -> KindBuild:
         result_id=fid,
         id_key="footnoteId",
         summary=f"Drafted footnote: {_snippet(body)}",
-        comment_label="footnote",
-        detail=body,
     )
 
 
@@ -368,8 +346,6 @@ def _build_citation(doc: Path, a: argparse.Namespace, ctx: "Ctx") -> KindBuild:
         result_id=cid,
         id_key="citationId",
         summary=summary,
-        comment_label="citation",
-        detail=command,
         warnings=warnings,
         bib_edit={"mode": "append", "entry": rider["entry"]} if rider else None,
     )
@@ -412,8 +388,6 @@ def _build_note(doc: Path, a: argparse.Namespace, ctx: "Ctx") -> KindBuild:
         result_id=nid,
         id_key="cardId",
         summary=f"Added note: {_snippet(body)}",
-        comment_label="note",
-        detail=body,
     )
 
 
@@ -442,8 +416,6 @@ def _build_todo(doc: Path, a: argparse.Namespace, ctx: "Ctx") -> KindBuild:
         result_id=tid,
         id_key="cardId",
         summary=f"Added todo: {_snippet(body)}",
-        comment_label="todo",
-        detail=body,
     )
 
 
@@ -474,8 +446,6 @@ def _build_report(doc: Path, a: argparse.Namespace, ctx: "Ctx") -> KindBuild:
         result_id=rid,
         id_key="cardId",
         summary=f"Drafted report: {_snippet(a.title or body)}",
-        comment_label="report",
-        detail=a.title or body,
     )
 
 
@@ -503,8 +473,6 @@ def _build_report_request(doc: Path, a: argparse.Namespace, ctx: "Ctx") -> KindB
         result_id=rid,
         id_key="cardId",
         summary=f"Filed report request: {_snippet(body)}",
-        comment_label="report request",
-        detail=body,
     )
 
 
@@ -593,7 +561,6 @@ assert ALL_KINDS == set(CARDED_BUILDERS) | TEX_ONLY_KINDS, "ALL_KINDS drifted fr
 class Ctx:
     request_id: str | None
     anchor: str | None  # None only for an `unanchored` create
-    safety: int | None
     selected_text: str | None
     synthesize: bool
     is_virtual: bool = False
@@ -610,7 +577,7 @@ class Ctx:
 
 
 def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set[str]) -> "Ctx | dict":
-    """Resolve the anchor / safety level / selection / Task identity for a create.
+    """Resolve the anchor / selection / Task identity for a create.
 
     The ONE resolver both create paths (carded and proposal) run, so the three
     questions every create must answer are asked once, whatever the flags
@@ -620,7 +587,7 @@ def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set
          (`_refuse_create_on_flagged_card`, task 1048) — asked of the Task's
          `linkedTo` or the virtual id's {panel, cardId}, with or without
          --synthesize.
-      2. Is the Task already answered? A terminal row, OR an L3 proposal that
+      2. Is the Task already answered? A terminal row, OR a proposal that
          already landed its card (`in-progress` + `resultId` — the ONE
          `is_request_open` predicate the drain uses) returns the idempotent
          no-op naming that card; a re-run never lands a second answer.
@@ -629,7 +596,7 @@ def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set
          apply_response appends are the same id (never a virtual id on the
          card and a fresh one on the row).
 
-    Workflow A (a real requestId): read anchor / safety / selection off the
+    Workflow A (a real requestId): read anchor / selection off the
     Task. A virtual card-flag id (`virtual:<panel>:<cardId>`): a direct reply to
     that card, or — with --synthesize — a fresh Task linked to it. Workflow B
     (no requestId): synthesize; --anchor is required. --synthesize with a REAL
@@ -637,7 +604,6 @@ def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set
     second row with the same id."""
     request_id = a.request
     anchor = a.anchor
-    safety = a.safety_level
     synthesize = bool(a.synthesize)
     unanchored = bool(getattr(a, "unanchored", False))
 
@@ -669,10 +635,10 @@ def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set
             return {"ok": True, "noop": True, "reason": "request already answered",
                     "requestId": request_id}
         if not synthesize:
-            return Ctx(request_id=request_id, anchor=anchor, safety=safety,
+            return Ctx(request_id=request_id, anchor=anchor,
                        selected_text=None, synthesize=False, is_virtual=True, linked=linked,
                        unanchored=unanchored)
-        return Ctx(request_id=AR._gen_request_id(), anchor=anchor, safety=safety,
+        return Ctx(request_id=AR._gen_request_id(), anchor=anchor,
                    selected_text=None, synthesize=True, linked=linked, unanchored=unanchored)
 
     if request_id and synthesize:
@@ -683,7 +649,7 @@ def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set
     if not request_id:
         if not anchor and not unanchored:
             die("--anchor <uuid> is required when there is no existing request")
-        return Ctx(request_id=AR._gen_request_id(), anchor=anchor, safety=safety,
+        return Ctx(request_id=AR._gen_request_id(), anchor=anchor,
                    selected_text=None, synthesize=True, unanchored=unanchored)
 
     ar = read_json(sidecar(doc, "ai-requests.json"), default={"requests": []})
@@ -695,8 +661,9 @@ def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set
         die(f"request {request_id} is kind={req.get('kind')!r}, not {a.kind} "
             f"(expected one of {sorted(accept_task_kinds)})")
     if is_terminal_status(req.get("status")):
-        return {"ok": True, "noop": True, "reason": "request already terminal", "requestId": request_id}
-    if not is_request_open(req):  # an L3 proposal whose card already landed
+        return {"ok": True, "noop": True, "reason": "request already terminal",
+                "requestId": request_id, "cardId": req.get("resultId")}
+    if not is_request_open(req):  # a proposal whose card already landed
         return {"ok": True, "noop": True, "reason": "request already answered",
                 "requestId": request_id, "cardId": req.get("resultId")}
     linked = req.get("linkedTo") if isinstance(req.get("linkedTo"), dict) else None
@@ -711,10 +678,8 @@ def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set
         if not pids:
             die("request has no paragraphIds; cannot anchor the card (pass --anchor)")
         anchor = pids[0]
-    if safety is None and req.get("safetyLevel") is not None:
-        safety = req.get("safetyLevel")
     stored = req.get("paragraphIds") or []
-    return Ctx(request_id=request_id, anchor=anchor, safety=safety,
+    return Ctx(request_id=request_id, anchor=anchor,
                selected_text=live["selectedText"], synthesize=False,
                request=req, request_text=live["text"],
                stored_para=stored[0] if stored else None, linked=linked,
@@ -936,26 +901,12 @@ def _create_carded(doc: Path, a: argparse.Namespace) -> dict:
         op["paragraphIds"] = [ctx.anchor] if ctx.anchor else []
         if ctx.selected_text:
             op["selectedText"] = ctx.selected_text
-        if ctx.safety is not None:
-            op["safetyLevel"] = ctx.safety
-    if ctx.safety == 2 and not ctx.unanchored:
-        op["comment"] = {
-            "panel": "notes",
-            "card": _comment_note_card(ctx.anchor, build.detail, build.comment_label),
-        }
 
-    # Safety level → subcommand. No level ⇒ a direct create the user opted into.
-    # An UNANCHORED card is always a direct create: it touches no prose — the
-    # user's own drag is its review — and a level-3 proposal would withhold its
-    # `.bib` rider (proposals apply no paper writes), leaving a card that cites
-    # a key the bibliography never received.
-    if ctx.safety is None or ctx.unanchored:
-        sub, propose = "complete-task", False
-    else:
-        sub = AR.SAFETY_LEVEL_SUBCOMMAND[ctx.safety]
-        propose = ctx.safety == 3
-
-    result = AR.run_write_subcommand(doc, sub, op, propose=propose, synthesize=ctx.synthesize)
+    # A carded create is a DIRECT create — the user opted in by asking (task
+    # 943: the per-Task safety level that once routed this is retired; how a
+    # create lands is the kind's call, and every carded kind lands now).
+    sub = "complete-task"
+    result = AR.run_write_subcommand(doc, sub, op, propose=False, synthesize=ctx.synthesize)
     result["cardId"] = build.result_id
     result[build.id_key] = build.result_id
     result["subcommand"] = sub
@@ -1161,13 +1112,9 @@ def _create_proposal(doc: Path, a: argparse.Namespace) -> dict:
         op["paragraphIds"] = [anchor_uuid]
         if ctx.selected_text:
             op["selectedText"] = ctx.selected_text
-        op["safetyLevel"] = 3 if kind == "suggestion" else (ctx.safety or None)
-        if op["safetyLevel"] is None:
-            op.pop("safetyLevel")
 
-    # A suggestion is ALWAYS an L3 proposal (the .tex waits for accept); a
-    # sibling comment is a terminal direct create. The Task's safetyLevel picks
-    # nothing here.
+    # A suggestion is ALWAYS a proposal (the .tex waits for accept); a sibling
+    # comment is a terminal direct create. The kind decides (task 943).
     propose = kind == "suggestion"
     result = AR.run_write_subcommand(doc, "complete-task", op, propose=propose,
                                      synthesize=ctx.synthesize)
@@ -1214,9 +1161,6 @@ def _create_example(doc: Path, a: argparse.Namespace) -> dict:
     if a.request:
         die("--kind=example is created directly (Task-less — cards.md lifecycle 'none'); "
             "pass --anchor, not a requestId")
-    if a.safety_level is not None:
-        die("--kind=example is a direct tex-only create; safety levels (which gate card "
-            "lifecycle) don't apply — omit --safety-level")
     if a.range is not None:
         die("--range does not apply to --kind=example: an example is a block, placed after "
             "the paragraph")
@@ -1279,7 +1223,6 @@ def main(argv: list[str]) -> int:
                         "(a Mode-B text-range anchor: \\vlid…\\vlidend in the .tex); @<path> reads a file")
     p.add_argument("--range-occurrence", type=int, dest="range_occurrence",
                    help="which occurrence of --range (1-based) when the span repeats in the paragraph")
-    p.add_argument("--safety-level", type=int, choices=[1, 2, 3], dest="safety_level")
     p.add_argument("--synthesize", action="store_true", help="synthesize the Task (chat path)")
     p.add_argument("--task-text", dest="task_text", type=text_arg,
                    help="the user's ask, recorded on a synthesized Task; @<path> reads a file")

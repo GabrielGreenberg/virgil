@@ -95,14 +95,13 @@ contract. The **footnote-specific** steps `create_card.py` performs:
 (The body arrives as `--body @<path>` — a quoted-heredoc scratch file, never a
 hand-quoted shell argument; task 815.)
 
-then hand off to the contract, which dispatches by the Task's `safetyLevel` and
-commits atomically under the pen. The `safetyLevel` → subcommand mapping and the
-atomic-commit semantics are **general** — see
-[structure.md → the write path](structure.md#the-write-path). For footnotes
-specifically, a Level-3 `--propose` drafts the entry into `footnotes.json` while
-leaving the `.tex` untouched until the user accepts; every other level lands the
-`\vfid{}\footnote{}` splice and the `footnotes.json` entry together, atomically,
-alongside `ai-requests.json` + `notifications.json` + `version.txt`.
+then hand off to the contract, which commits atomically under the pen. The
+kind → subcommand mapping and the atomic-commit semantics are **general** — see
+[structure.md → the write path](structure.md#the-write-path). A footnote is a
+direct create: the `\vfid{}\footnote{}` splice and the `footnotes.json` entry land
+together, atomically, alongside `ai-requests.json` + `notifications.json` +
+`version.txt`. (The per-Task `safetyLevel` that could once make it a proposal is
+retired — task 943.)
 
 ## The per-card AI-request flag (#55a)
 

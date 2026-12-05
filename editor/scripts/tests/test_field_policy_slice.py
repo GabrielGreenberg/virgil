@@ -156,8 +156,7 @@ def propose(doc, *, card_id, task_id, anchor):
     return subprocess.run(
         [sys.executable, APPLY, str(doc), "complete-task", json.dumps({
             "requestId": task_id, "panel": "revisions", "card": card, "kind": "suggestion",
-            "text": "please revise", "paragraphIds": [anchor], "safetyLevel": 3,
-            "summary": "Drafted a suggestion", "clearSourceFlag": False,
+            "text": "please revise", "paragraphIds": [anchor], "summary": "Drafted a suggestion", "clearSourceFlag": False,
         }), "--propose", "--synthesize-task"],
         capture_output=True, text=True, env=dict(os.environ))
 

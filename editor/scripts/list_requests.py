@@ -7,7 +7,7 @@ request — that the `/editor/review` umbrella consumes:
   1. `virgil/ai-requests.json` — entries with an open status (anything that
      is not a terminal `complete` / `failed`; legacy `draft` / `submitted` and
      v1 `pending` / `in-progress` are open) — EXCEPT an `in-progress` row that
-     already carries a `resultId` (an L3 proposal whose card has been drafted:
+     already carries a `resultId` (a proposal whose card has been drafted:
      the user owns accept/reject in the editor, so the drain never re-nags).
   2. `virgil/bib-review-requests.json` — entries with status == "pending".
   3. The card-flag sidecars (notes / highlights / todos / cutter / revisions /
@@ -81,13 +81,13 @@ def list_ai_requests(
     bridged: set[tuple[str, str]] = set()
     for r in state.get("requests", []) or []:
         # The ONE canonical "is this request still open to the drain?" rule.
-        # Open == not-terminal AND not an L3 proposal that has already produced
+        # Open == not-terminal AND not a proposal that has already produced
         # its card. Two clauses, one gate:
         #
         #   1. `complete` / `failed` are the v1 terminal statuses; legacy
         #      `draft`/`submitted` and v1 `pending`/`in-progress` (and a
         #      status-absent row) are otherwise open.
-        #   2. An L3 propose responder deliberately leaves its Task
+        #   2. A proposing responder deliberately leaves its Task
         #      `in-progress` (run_write_subcommand `complete-task --propose`)
         #      while stamping `resultId` the moment its proposal card lands
         #      (apply_response.cmd_write). Once that card exists, the USER owns
@@ -119,14 +119,11 @@ def list_ai_requests(
                 "linkedTo": linked,
                 "extra": {
                     "status": r.get("status"),
-                    # Two-field vocab (§7) + the safety level the responder routes
-                    # on: the umbrella surfaces these and the dispatched subskill
-                    # reads safetyLevel off the Task (create_card.py picks the
-                    # subcommand from it: 1→silent, 2→+comment, 3→propose, none→
-                    # direct). `result` is set only on a terminal row (so it's
-                    # null for an open one) — carried for symmetry.
+                    # Two-field vocab (§7). `result` is set only on a terminal
+                    # row (so it's null for an open one) — carried for symmetry.
+                    # (No safetyLevel: task 943 retired the per-Task level — how
+                    # an answer lands is the responder kind's call.)
                     "result": r.get("result"),
-                    "safetyLevel": r.get("safetyLevel"),
                     "createdAt": r.get("createdAt"),
                     "resultId": r.get("resultId"),
                     "payload": r.get("payload"),

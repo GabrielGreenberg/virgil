@@ -110,8 +110,8 @@ two paths:
    `create_card.py --kind=note` — it builds the `UserNote`, anchors it (Mode A),
    stamps the `aiOriginRequestId` back-pointer, flips the Task's `status`/`result`,
    clears the source flag, and bumps the version, all atomically under the pen.
-   The subcommand is chosen from the Task's `safetyLevel`
-   ([_safety-levels.md](_safety-levels.md)) — you don't pick it. Carry the title via
+   A note is a direct create — there is no mode to pick
+   ([_proposals.md](_proposals.md)). Carry the title via
    `--title`. Don't pass `--margin`: which side a note's margin chrome sits on
    follows the Notes panel's dock and is resolved live by the app.
 
@@ -182,7 +182,7 @@ two paths:
    replaces the old "hand-build the note JSON, then call `apply_response.py`"
    dance — one `create_card.py` call now owns the build + apply.
 
-   **Path (a) — doc-edit → suggestion (L3 propose).**
+   **Path (a) — doc-edit → suggestion (propose).**
    One `create_card.py --kind=suggestion` call builds and lands the
    suggestion card (task 1044): the door anchors it to the source note's own
    anchor, files it in `revisions.json`, mints the id / self-link, stamps
@@ -217,9 +217,9 @@ two paths:
    The card lands and the Task is left **awaiting review** (`status:
    in-progress`), the change not applied until the user accepts via
    `/editor/accept-suggestion` (a `--range` anchor still lands —
-   [_safety-levels.md](_safety-levels.md)). Leave the source note intact (the user's
+   [_proposals.md](_proposals.md)). Leave the source note intact (the user's
    prompt); `clearSourceFlag: true` clears the note's `aiRequest` flag when the
-   request was bridged from one. This is the L3 propose path — *not* legacy
+   request was bridged from one. This is the propose path — *not* legacy
    default-apply; it never applies the replacement itself.
 
 5. **Reply.** One line, per path:

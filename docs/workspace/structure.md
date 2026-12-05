@@ -144,14 +144,13 @@ create-card --kind=<k>  →  create_card.py  →  apply_response.py <subcommand>
                                                └─ release the pen (restore prior collab state; rewrite pen-context as `holder: null`, never delete — task 496)
 ```
 
-Subcommand by the Task's `safetyLevel`:
+Subcommand by the card KIND (task 943 retired the per-Task `safetyLevel` and
+the `write-silent` / `write-with-comment` subcommands only it reached):
 
-| safetyLevel | subcommand | effect |
+| kind | subcommand | effect |
 |---|---|---|
-| _none_ (direct create) | `complete-task` | change lands; `result: direct-created` |
-| `1` — silent | `write-silent` | lands, no surfaced card; `result: silent-applied` |
-| `2` — change + comment | `write-with-comment` | lands + a sibling comment; `result: auto-applied` |
-| `3` — propose | `complete-task --propose` | drafted only; `.tex` untouched; Task left awaiting review (`accepted`/`rejected`) |
+| carded create (footnote, citation, note, todo, report, report-request) | `complete-task` | change lands; `result: direct-created` |
+| suggestion (revision- / cutter-suggestion) | `complete-task --propose` | drafted only; the change waits (a `--range` anchor pair still lands); Task left awaiting review (`accepted`/`rejected`) — [_proposals.md](../../editor/skills/_proposals.md) |
 
 Also: `complete-only` (status flip, no card — and, when the op carries paper-file
 `*Edit`s, it lands those in the same atomic commit: `style-merge`'s preamble

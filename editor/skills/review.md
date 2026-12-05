@@ -45,19 +45,18 @@ with `/loop /editor/review`.
    ```json
    {"source":"ai-requests","kind":"footnote","id":"...","text":"...",
     "paragraphIds":[...], "selectedText":"...", "linkedTo":{...},
-    "extra":{"status":"pending","result":null,"safetyLevel":2,"resultId":null}}
+    "extra":{"status":"pending","result":null,"resultId":null}}
    {"source":"bib-review","kind":"bib-review","id":"<bibKey>","text":"...","extra":{"type":"fields"}}
    {"source":"card-flag","kind":"todo","id":"virtual:todos:<cardId>",...}
    ```
    Which rows are open is `list_requests.py`'s decision, not this skill's —
    its one gate is `_common.is_request_open`. Trust its output; don't
    re-derive "open" from `ai-requests.json`. That file holds rows the drain
-   deliberately leaves out — terminal ones, and an answered Level-3 proposal
-   (`in-progress` WITH a `resultId`; see "Safety level + outcome" below) — so
+   deliberately leaves out — terminal ones, and an answered proposal
+   (`in-progress` WITH a `resultId`; see "How an answer lands" below) — so
    reconciling against it shows rows "missing" that are answered, not lost.
    Each `ai-requests` row carries the two-field outcome vocabulary
-   (`extra.status` + `extra.result`) and the `extra.safetyLevel` the
-   responder routes on (1/2/3 or null).
+   (`extra.status` + `extra.result`).
 
    Stderr ends with `# <N> open: …` — surface this count up front so
    the user sees how much you're about to do.
@@ -148,14 +147,14 @@ with `/loop /editor/review`.
    marker file exists — so this line is inert in a normal or end-user session
    — leave it in unconditionally.
 
-   **Safety level + outcome.** A Task may carry a `safetyLevel` (1/2/3). The
-   umbrella doesn't build cards or pick subcommands — the dispatched subskill
-   reads the level off the Task and routes its card-create through
-   `create_card.py` → `apply_response.py`. What each level does, which paths
-   sit outside the level, and the `status`/`result` each one stamps are stated
-   once in [_safety-levels.md](_safety-levels.md) — don't re-list them here.
-   Surface the level in the banner (below) and echo the subskill's stamped
-   outcome. A Level-3 proposal is the one the drain treats specially: its Task
+   **How an answer lands.** The umbrella doesn't build cards or pick
+   subcommands — the dispatched subskill routes its card-create through
+   `create_card.py` → `apply_response.py`, and the card KIND decides how it
+   lands: a carded create is direct, a suggestion is a proposal (there is no
+   per-Task level — task 943 retired it). The modes, what is never a proposal,
+   and the `status`/`result` each stamps are stated once in
+   [_proposals.md](_proposals.md) — don't re-list them here. Echo the
+   subskill's stamped outcome. A proposal is the one the drain treats specially: its Task
    stays `in-progress` with a `resultId`, so a later `/editor/review` does NOT
    re-list it (step 2) — the user, not the drain, closes it via accept/reject.
 
@@ -170,7 +169,7 @@ with `/loop /editor/review`.
 4. **Surface progress as you go.** Before each dispatch, print:
    ```
    ════════════════════════════════════════════════════════════
-   AI REQUEST · <kind> · <id> · safety <N|direct>
+   AI REQUEST · <kind> · <id>
    ────────────────────────────────────────────────────────────
    <verbatim text from the request>
    ════════════════════════════════════════════════════════════

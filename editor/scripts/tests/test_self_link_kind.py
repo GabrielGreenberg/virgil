@@ -97,7 +97,7 @@ for panel, filename, want in [
         "links": [link(cid, "suggestion", cid), link(cid, "note", "some-other-card")],
     }
     op = {"panel": panel, "card": card, "kind": "suggestion", "text": "t",
-          "paragraphIds": [], "safetyLevel": 3, "summary": "test"}
+          "paragraphIds": [], "summary": "test"}
     r = subprocess.run([sys.executable, APPLY, str(doc), "complete-task", json.dumps(op), "--propose", "--synthesize-task"],
                        capture_output=True, text=True, env=dict(os.environ))
     check(r.returncode == 0, f"{panel}: apply_response succeeded ({r.stderr.strip()[-200:]})")

@@ -117,9 +117,10 @@ for kind, fn in sorted(CC.CARDED_BUILDERS.items()):
     else:
         check("titleAuto" not in src,
               f"create_card.{fn.__name__} ({kind}) does not auto-title → no bit")
-# The two writers outside the dispatch map.
-check("title_fields(" in inspect.getsource(CC._comment_note_card),
-      "create_card._comment_note_card (the L2 sibling note) stamps the bit")
+# The writer outside the dispatch map. (create_card._comment_note_card — the
+# level-2 sibling note — was retired with AiRequest.safetyLevel, task 943.)
+check(not hasattr(CC, "_comment_note_card"),
+      "the retired level-2 sibling-note builder stays deleted (task 943)")
 check("title_fields(" in inspect.getsource(AR._archive_title),
       "apply_response._archive_title (the archive snippet) stamps the bit")
 
@@ -130,8 +131,7 @@ sb = sandbox()
 
 # 1. A todo whose body is exactly the heuristic's shape. THE severity driver:
 #    bit-less, this body was erased on the next open and the loss persisted.
-r = run(CREATE, str(sb), "--kind=todo", "--body", "Task 2", "--anchor", "4402",
-        "--safety-level", "1")
+r = run(CREATE, str(sb), "--kind=todo", "--body", "Task 2", "--anchor", "4402")
 check(r.returncode == 0, f"create todo exited 0 (stderr={r.stderr.strip()[:120]})")
 todo = by_id(sb, "todos.json", "items", out_of(r).get("cardId")) or {}
 check(todo.get("text") == "Task 2", 'the todo body is "Task 2" on disk')
@@ -140,7 +140,7 @@ check(todo.get("titleAuto") is False,
 
 # 2. A report titled in the heuristic's shape.
 r = run(CREATE, str(sb), "--kind=report", "--body", "Body.", "--title", "Report 3",
-        "--anchor", "4402", "--safety-level", "1")
+        "--anchor", "4402")
 check(r.returncode == 0, f"create report exited 0 (stderr={r.stderr.strip()[:120]})")
 rep = by_id(sb, "reports.json", "cards", out_of(r).get("cardId")) or {}
 check(rep.get("title") == "Report 3" and rep.get("titleAuto") is False,
@@ -149,25 +149,21 @@ check(rep.get("title") == "Report 3" and rep.get("titleAuto") is False,
 # 3. The common agent case: no --title at all → blank + machine default, the
 #    SAME provenance the app stamps (useReports.addReport FORK-1).
 r = run(CREATE, str(sb), "--kind=report", "--body", "Untitled body.",
-        "--anchor", "4402", "--safety-level", "1")
+        "--anchor", "4402")
 rep2 = by_id(sb, "reports.json", "cards", out_of(r).get("cardId")) or {}
 check(rep2.get("title") == "" and rep2.get("titleAuto") is True,
       "an untitled agent report is stamped machine-default, like an app-created one")
 
-# 4. A note + its Level-2 sibling comment note (safety level 2 mints one).
-r = run(CREATE, str(sb), "--kind=note", "--body", "A note body.", "--anchor", "4402",
-        "--safety-level", "2")
-check(r.returncode == 0, f"create note (L2) exited 0 (stderr={r.stderr.strip()[:120]})")
+# 4. A note (no sibling comment: the level-2 path is retired, task 943).
+r = run(CREATE, str(sb), "--kind=note", "--body", "A note body.", "--anchor", "4402")
+check(r.returncode == 0, f"create note exited 0 (stderr={r.stderr.strip()[:120]})")
 notes = load(sb, "notes.json")["cards"]
 nid = out_of(r).get("cardId")
 note = next((c for c in notes if c.get("id") == nid), {})
 check(note.get("title") == "" and note.get("titleAuto") is True,
       "an untitled agent note is stamped machine-default")
-sibling = next((c for c in notes
-                if str(c.get("title", "")).startswith("Virgil added a")), None)
-check(sibling is not None, "the L2 sibling comment note landed")
-check(sibling is not None and sibling.get("titleAuto") is False,
-      "the sibling's composed title is KEEP-always (False) — the loader must not drop it")
+check(not any(str(c.get("title", "")).startswith("Virgil added a") for c in notes),
+      "no 'Virgil added a …' sibling comment note lands")
 
 # 5. Archiving a card: the snippet's derived title is content → keep it.
 r = run(APPLY, str(sb), "archive", json.dumps({"cardId": nid}))
@@ -178,7 +174,7 @@ check(snip.get("titleAuto") is True and snip.get("title") == "",
       "a card with nothing to derive from archives as a blank machine default")
 
 r = run(CREATE, str(sb), "--kind=note", "--body", "Another body.", "--title",
-        "A real note title", "--anchor", "4402", "--safety-level", "1")
+        "A real note title", "--anchor", "4402")
 nid2 = out_of(r).get("cardId")
 r = run(APPLY, str(sb), "archive", json.dumps({"cardId": nid2}))
 snip2 = by_id(sb, "archive.json", "snippets", nid2) or {}

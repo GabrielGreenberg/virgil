@@ -313,7 +313,7 @@ defers is REMEMBERED and replayed when writes drain, rather than discarded.
 ```ts
 AiRequest {
   id; kind: AiRequestKind; text; createdAt;
-  status: AiRequestStatus; result?: AiRequestResult; safetyLevel?: 1 | 2 | 3;
+  status: AiRequestStatus; result?: AiRequestResult;   // (safetyLevel retired, task 943)
   resultId?;                 // pointer to the produced card (≠ result)
   payload?: AiRequestPayload;
   paragraphIds?: string[];   // Mode-A anchor(s) (%!v: markers)
