@@ -12,7 +12,9 @@ modes remain (`create_card.py` → `apply_response.py complete-task`):
   (`--kind=suggestion`: revision- or cutter-suggestion). The card is drafted and
   the Task left `in-progress` with no `result` yet — the proposal card's id is
   stamped as the Task's `resultId`, and the user's accept/reject closes it
-  later (`/editor/accept-suggestion`, `/editor/reject-suggestion`).
+  later (`/editor/accept-suggestion`, `/editor/reject-suggestion`). What the
+  proposal door refuses before any write is stated by the door's own doc —
+  [create-card.md → "What the proposal door refuses"](create-card.md#what-the-proposal-door-refuses).
 
 A Task row on disk that still carries a stale `safetyLevel` is ignored: it lands
 exactly as a level-less row does. This is the one place the outcome vocabulary
