@@ -49,7 +49,7 @@ export const FIELD_COMMIT_SHORTCUT = "Mod+Enter";
  *   - `"held"`  — the auto-repeat tail of a held chord: the caller swallows it
  *                 (`preventDefault`) and changes nothing, so a held ⌘/ cannot
  *                 flicker a toggle and a held ⌘S cannot fire a save per repeat
- *                 (the `useCloseFloatChord` shape, task 1095).
+ *                 (the `useCloseChord` shape, task 1095).
  *
  * The match is `matchesPortableChord` — the same string the hint renders — and
  * the deliberateness is `key-intent`'s, so neither is re-spelled per binding.
