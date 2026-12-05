@@ -173,8 +173,8 @@ export const SIDECAR_VALUE: Readonly<Record<string, SidecarValueEntry>> =
     // non-issue: it is written only on a deliberate "Add to dictionary".
     "dictionary.json": { tier: "content", store: "disk", mount: true },
     "document-settings.json": { tier: "content", store: "disk", mount: true },
-    // Per-example SOURCE metadata (task 1678): `{ v: 1, byId }`, keyed by the
-    // example's `\vexid` — the citekey + locator it came from, which the
+    // Per-example SOURCE metadata (task 1678): `{ examples: [{ id, source }] }`,
+    // keyed by the example's `\vexid` — the citekey + locator it came from, which the
     // `.tex` has no place for. The example itself stays the `\ex … \xe` block
     // (task 726 retired the file's old "panel-only display title" rows; a
     // pre-726 file is read tolerantly by `migrateExampleSources`). Written only

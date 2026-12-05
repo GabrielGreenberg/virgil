@@ -3,6 +3,8 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
 import type { ExampleInfo } from "@/components/Editor";
 import { useExampleSourcesContextOrNull } from "@/components/editor-layout/contexts/example-sources";
+import { Input } from "@/components/field-primitives";
+import { isCancelEscape, isCommitEnter, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
 import {
   citationCommandsIn,
   displayLocator,
@@ -49,11 +51,15 @@ export function ExampleSourceLine({ example }: { example: ExampleInfo }) {
   const cancel = () => setDraft(null);
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
-    if (e.key === "Enter") {
+    if (isCommitEnter(e)) {
       e.preventDefault();
       commit();
-    } else if (e.key === "Escape") {
+    } else if (isCancelEscape(e)) {
       e.preventDefault();
+      // Closes a surface holding a draft: a held Escape's repeats must not go
+      // on to close the enclosing card / float (task 1448).
+      if (e.repeat) return;
+      swallowRepeatsUntilKeyup(e);
       cancel();
     }
   };
@@ -66,18 +72,20 @@ export function ExampleSourceLine({ example }: { example: ExampleInfo }) {
         onClick={(e) => e.stopPropagation()}
       >
         <span className="text-ink-muted">Source</span>
-        <input
+        <Input
           aria-label="Source citekey"
-          className="card-mono text-xs rounded border border-edge-subtle bg-surface px-1.5 py-0.5 min-w-0 w-32 focus-ring"
+          density="dense"
+          className="card-mono min-w-0 w-32"
           placeholder="citekey"
           autoFocus
           value={draft.citekey}
           onChange={(e) => setDraft({ ...draft, citekey: e.target.value })}
           onKeyDown={onKeyDown}
         />
-        <input
+        <Input
           aria-label="Source locator"
-          className="text-xs rounded border border-edge-subtle bg-surface px-1.5 py-0.5 min-w-0 w-24 focus-ring"
+          density="dense"
+          className="min-w-0 w-24"
           placeholder="ex. 38"
           value={draft.locator}
           onChange={(e) => setDraft({ ...draft, locator: e.target.value })}
@@ -86,7 +94,7 @@ export function ExampleSourceLine({ example }: { example: ExampleInfo }) {
         <button type="button" className="text-xs text-ink-muted hover:text-ink-body underline focus-ring" onClick={commit}>
           Save
         </button>
-        <button type="button" className="text-xs text-ink-muted hover:text-ink-body focus-ring" onClick={cancel} title="Cancel (Escape)">
+        <button type="button" className="text-xs text-ink-muted hover:text-ink-body focus-ring" onClick={cancel} data-hint="Cancel (Escape)">
           Cancel
         </button>
       </div>
@@ -107,7 +115,7 @@ export function ExampleSourceLine({ example }: { example: ExampleInfo }) {
           {label ? (
             <span className="text-ink-body">{label}</span>
           ) : (
-            <span className="text-ink-body" title="Not in this paper's bibliography">
+            <span className="text-ink-body" data-hint="Not in this paper's bibliography">
               <span className="card-mono">{source.citekey}</span>
               <span className="italic"> (not in bibliography)</span>
             </span>
@@ -131,7 +139,7 @@ export function ExampleSourceLine({ example }: { example: ExampleInfo }) {
         <button
           type="button"
           className="text-xs text-ink-muted hover:text-ink-body underline focus-ring"
-          title={`Insert ${ctx.citeCommandFor(source)} at the end of the example`}
+          data-hint={`Insert ${ctx.citeCommandFor(source)} at the end of the example`}
           onClick={() => ctx.citeSource(example.exampleId, source)}
         >
           Cite source

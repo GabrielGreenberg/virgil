@@ -9,7 +9,11 @@ import { formatMinimalCitation } from "@/lib/bib-parser";
 import { getBus } from "@/lib/tiptap/doc-structure/bus";
 import { recordCardEvent, cardSwapCompanion } from "@/lib/tiptap/card-history-event";
 import { citeExampleSource } from "@/lib/tiptap/example-cite-insert";
-import { exampleSourceCiteCommand, type ExampleSource } from "@/lib/example-sources";
+import {
+  exampleSourceCiteCommand,
+  type ExampleSource,
+  type ExampleSourceRow,
+} from "@/lib/example-sources";
 import { useExampleSources } from "@/hooks/useExampleSources";
 import type { ExampleSourcesContextValue } from "./contexts/example-sources";
 
@@ -59,7 +63,7 @@ export function useExampleSourcesHost(deps: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 
-  const rowFor = useCallback((id: string) => byId[id], [byId]);
+  const rowFor = useCallback((id: string) => byId.get(id), [byId]);
 
   const setSource = useCallback(
     (id: string, source: ExampleSource | null) => {
@@ -71,14 +75,14 @@ export function useExampleSourcesHost(deps: {
         cardSwapCompanion([
           {
             id,
-            image: before ? { record: before, index: 0 } : null,
+            image: before ? { record: before.row, index: before.index } : null,
             door: {
               read: (rid) => {
-                const row = readRow(rid);
-                return row ? { record: row, index: 0 } : null;
+                const now = readRow(rid);
+                return now ? { record: now.row, index: now.index } : null;
               },
               put: (rid, image) =>
-                putRow(rid, image ? (image.record as ReturnType<typeof readRow>) : null),
+                putRow(rid, image ? (image.record as ExampleSourceRow) : null, image?.index),
             },
           },
         ]),

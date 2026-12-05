@@ -67,6 +67,7 @@
     "cutter.json": [{ "key": "cards", "idFields": ["id"] }],
     "dictionary.json": [{ "key": "words", "idFields": [] }],
     "document-settings.json": [],
+    "examples.json": [{ "key": "examples", "idFields": ["id"] }],
     "footnotes.json": [{ "key": "footnotes", "idFields": ["id"] }],
     "notes.json": [{ "key": "cards", "idFields": ["id"] }],
     "orphaned-footnotes.json": [{ "key": "orphans", "idFields": ["footnoteId"] }],

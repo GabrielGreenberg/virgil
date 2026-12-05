@@ -4,7 +4,7 @@ import { useCallback, useMemo } from "react";
 import { usePersistentState } from "./usePersistentState";
 import {
   EMPTY_EXAMPLE_SOURCES,
-  migrateExampleSources,
+  migrateExampleSourcesFile,
   pruneExampleSources,
   withExampleRow,
   withExampleSource,
@@ -28,20 +28,30 @@ export function useExampleSources(docId: string | null) {
     docId,
     "examples.json",
     EMPTY_EXAMPLE_SOURCES,
-    { migrate: migrateExampleSources, errorLabel: "examples" },
+    { migrate: migrateExampleSourcesFile, errorLabel: "examples" },
   );
 
-  /** The row stored for `id` NOW (synchronous — the undo door reads it). */
-  const readRow = useCallback(
-    (id: string): ExampleSourceRow | null => stateRef.current.byId[id] ?? null,
-    [stateRef],
-  );
+  /** The row stored for `id` NOW, with its list position (synchronous — the
+   *  undo door reads it). */
+  const readRow = useCallback((id: string): { row: ExampleSourceRow; index: number } | null => {
+    const list = stateRef.current.examples;
+    const index = list.findIndex((r) => r.id === id);
+    return index >= 0 ? { row: list[index], index } : null;
+  }, [stateRef]);
 
-  /** Put a whole row back (or remove it) — the undo door's write. */
+  /** Put a whole row back at its position (or remove it) — the undo door's write. */
   const putRow = useCallback(
-    (id: string, row: ExampleSourceRow | null) => update((prev) => withExampleRow(prev, id, row)),
+    (id: string, row: ExampleSourceRow | null, index?: number) =>
+      update((prev) => withExampleRow(prev, id, row, index)),
     [update],
   );
+
+  /** id → row, rebuilt only when the list changes (a source edit / load). */
+  const byId = useMemo(() => {
+    const m = new Map<string, ExampleSourceRow>();
+    for (const r of state.examples) m.set(r.id, r);
+    return m;
+  }, [state.examples]);
 
   /** Set or clear one example's source. Returns whether anything changed. */
   const setSource = useCallback(
@@ -61,8 +71,8 @@ export function useExampleSources(docId: string | null) {
   );
 
   return useMemo(
-    () => ({ byId: state.byId, readRow, putRow, setSource, reconcileLive }),
-    [state.byId, readRow, putRow, setSource, reconcileLive],
+    () => ({ byId, readRow, putRow, setSource, reconcileLive }),
+    [byId, readRow, putRow, setSource, reconcileLive],
   );
 }
 

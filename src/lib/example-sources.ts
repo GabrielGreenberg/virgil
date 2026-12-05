@@ -9,11 +9,11 @@
  * `\vexid` the block carries — never its number, which is positional and
  * changes on every renumber).
  *
- * Store: the `examples.json` sidecar, revived from task 726's retirement with
- * a new shape (`{ v: 1, byId }`). A pre-726 file (`{ examples: [...] }`, the
- * retired display-title rows) is read tolerantly: each row is carried under its
- * id with its old fields intact, so the first write of this build loses nothing
- * the file held (the write-path law), and none of those fields is read.
+ * Store: the `examples.json` sidecar, revived from task 726's retirement under
+ * the SAME shape it always had (`{ examples: [{ id, … }] }`): a pre-726 file's
+ * display-title rows are read as rows with no source, their old fields carried
+ * intact, so the first write of this build loses nothing the file held (the
+ * write-path law), and none of those fields is read.
  *
  * Pure module: no React, no editor. The hook (`useExampleSources`) owns
  * persistence; the card reads through `ExampleSourcesContext`.
@@ -28,6 +28,7 @@ import {
   type CiteSerializeInput,
 } from "@/lib/cite-command-model";
 import { walkJsonContentForCitations } from "@/lib/inline-content";
+import { withSidecarEnvelope } from "@/lib/sidecar-migrate";
 
 /** The source of an example: a bibliography key and a free-text locator. */
 export interface ExampleSource {
@@ -36,8 +37,10 @@ export interface ExampleSource {
   locator: string;
 }
 
-/** One example's row. Unknown fields (a pre-726 file's) ride along untouched. */
+/** One example's row, keyed by `id` (the example's `\\vexid`). Unknown fields
+ *  (a pre-726 file's `tag`/`label`/`title`…) ride along untouched. */
 export interface ExampleSourceRow {
+  id: string;
   source?: ExampleSource;
   /** Reserved for v1's central shelf (the entry this example was inserted
    *  from). Stored and carried; nothing in v0 sets it. */
@@ -46,15 +49,16 @@ export interface ExampleSourceRow {
   [extra: string]: unknown;
 }
 
+/** `{ examples: [...] }` — the same list key the pre-726 file used and the
+ *  skill side's `card_tables.json` names, so `sidecar-merge` identity-merges it
+ *  by `id` like every other record collection. */
 export interface ExampleSourcesState {
-  v: 1;
-  byId: Readonly<Record<string, ExampleSourceRow>>;
+  examples: readonly ExampleSourceRow[];
 }
 
 export const EMPTY_EXAMPLE_SOURCES: ExampleSourcesState = Object.freeze({
-  v: 1,
-  byId: Object.freeze({}),
-}) as ExampleSourcesState;
+  examples: Object.freeze([]) as readonly ExampleSourceRow[],
+});
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -68,69 +72,81 @@ function cleanSource(v: unknown): ExampleSource | undefined {
   return { citekey, locator };
 }
 
-/** Read whatever the file holds into the v1 shape. Never throws. */
+/** Read whatever the file holds into the current shape. Never throws. A row
+ *  with no string `id` is dropped (it addresses nothing); every other field is
+ *  carried, and only a malformed `source` is normalized away. */
 export function migrateExampleSources(raw: unknown): ExampleSourcesState {
-  if (!isObject(raw)) return EMPTY_EXAMPLE_SOURCES;
-  const byId: Record<string, ExampleSourceRow> = {};
-  if (isObject(raw.byId)) {
-    for (const [id, row] of Object.entries(raw.byId)) {
-      if (!id || !isObject(row)) continue;
-      const { source, ...rest } = row;
-      const clean = cleanSource(source);
-      byId[id] = clean ? { ...rest, source: clean } : { ...rest };
-    }
+  if (!isObject(raw) || !Array.isArray(raw.examples)) return EMPTY_EXAMPLE_SOURCES;
+  const seen = new Set<string>();
+  const examples: ExampleSourceRow[] = [];
+  for (const row of raw.examples) {
+    if (!isObject(row) || typeof row.id !== "string" || !row.id || seen.has(row.id)) continue;
+    seen.add(row.id);
+    const { source, ...rest } = row;
+    const clean = cleanSource(source);
+    examples.push({ ...(rest as ExampleSourceRow), ...(clean ? { source: clean } : {}) });
   }
-  // Pre-726 shape: `{ examples: [{ id, tag, label, title, titleAuto, createdAt }] }`.
-  if (Array.isArray(raw.examples)) {
-    for (const row of raw.examples) {
-      if (!isObject(row) || typeof row.id !== "string" || !row.id) continue;
-      if (byId[row.id]) continue;
-      const { id, ...rest } = row;
-      byId[id as string] = { ...rest };
-    }
-  }
-  return { v: 1, byId };
+  return { examples };
 }
 
-/** True when a row carries anything worth keeping. */
+/** The registered migrator: the file-level envelope (task 715) carries any
+ *  top-level key an agent wrote beside `examples`. */
+export const migrateExampleSourcesFile = withSidecarEnvelope(migrateExampleSources);
+
+/** The row for `id`, or undefined. */
+export function exampleRowOf(state: ExampleSourcesState, id: string): ExampleSourceRow | undefined {
+  return state.examples.find((r) => r.id === id);
+}
+
+/** True when a row carries nothing but its id. */
 function rowIsEmpty(row: ExampleSourceRow): boolean {
-  return Object.keys(row).length === 0;
+  return Object.keys(row).every((k) => k === "id");
 }
 
 /**
- * Set (or clear, with `null`) one example's source. Returns `state` itself
- * when nothing changes, so a caller can skip the write.
+ * Put `row` at `id` (or remove it, with `null`), at `index` when inserting —
+ * the one write primitive; the undo door uses the index to restore position.
+ * Returns `state` itself when nothing changes.
+ */
+export function withExampleRow(
+  state: ExampleSourcesState,
+  id: string,
+  row: ExampleSourceRow | null,
+  index?: number,
+): ExampleSourcesState {
+  const at = state.examples.findIndex((r) => r.id === id);
+  const prev = at >= 0 ? state.examples[at] : null;
+  const next = row && !rowIsEmpty(row) ? { ...row, id } : null;
+  if (prev === next || (!prev && !next)) return state;
+  const examples = state.examples.slice();
+  if (at >= 0) {
+    if (next) examples[at] = next;
+    else examples.splice(at, 1);
+  } else if (next) {
+    const i = index == null ? examples.length : Math.max(0, Math.min(index, examples.length));
+    examples.splice(i, 0, next);
+  }
+  return { ...state, examples };
+}
+
+/**
+ * Set (or clear, with `null`) one example's source, keeping the row's other
+ * fields. Returns `state` itself when nothing changes, so a caller can skip
+ * the write.
  */
 export function withExampleSource(
   state: ExampleSourcesState,
   id: string,
   source: ExampleSource | null,
 ): ExampleSourcesState {
-  const prev = state.byId[id];
+  const prev = exampleRowOf(state, id);
   const clean = source ? cleanSource(source) : undefined;
   const same =
     (prev?.source?.citekey ?? null) === (clean?.citekey ?? null) &&
     (prev?.source?.locator ?? null) === (clean?.locator ?? null);
   if (same) return state;
-  const { source: _drop, ...rest } = prev ?? {};
-  const next: ExampleSourceRow = clean ? { ...rest, source: clean } : rest;
-  const byId = { ...state.byId };
-  if (rowIsEmpty(next)) delete byId[id];
-  else byId[id] = next;
-  return { ...state, byId };
-}
-
-/** Put a whole row back (or remove it, with `null`) — the undo door. */
-export function withExampleRow(
-  state: ExampleSourcesState,
-  id: string,
-  row: ExampleSourceRow | null,
-): ExampleSourcesState {
-  if ((state.byId[id] ?? null) === row) return state;
-  const byId = { ...state.byId };
-  if (!row || rowIsEmpty(row)) delete byId[id];
-  else byId[id] = row;
-  return { ...state, byId };
+  const { source: _drop, ...rest } = prev ?? { id };
+  return withExampleRow(state, id, clean ? { ...rest, id, source: clean } : { ...rest, id });
 }
 
 /**
@@ -147,13 +163,8 @@ export function pruneExampleSources(
   state: ExampleSourcesState,
   liveIds: ReadonlySet<string>,
 ): ExampleSourcesState {
-  let changed = false;
-  const byId: Record<string, ExampleSourceRow> = {};
-  for (const [id, row] of Object.entries(state.byId)) {
-    if (liveIds.has(id)) byId[id] = row;
-    else changed = true;
-  }
-  return changed ? { ...state, byId } : state;
+  const examples = state.examples.filter((r) => liveIds.has(r.id));
+  return examples.length === state.examples.length ? state : { ...state, examples };
 }
 
 /**

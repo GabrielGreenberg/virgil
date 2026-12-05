@@ -108,11 +108,10 @@ describe("example sources — the pane host", () => {
 
   it("the load-time reconcile drops rows of vanished examples, keeps live ones", async () => {
     stored = {
-      v: 1,
-      byId: {
-        ex01: { source: { citekey: "a", locator: "" } },
-        gone: { source: { citekey: "b", locator: "" } },
-      },
+      examples: [
+        { id: "ex01", source: { citekey: "a", locator: "" } },
+        { id: "gone", source: { citekey: "b", locator: "" } },
+      ],
     };
     beginDocPipeline("doc-1678");
     const ed = mountMain();

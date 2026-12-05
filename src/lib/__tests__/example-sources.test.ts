@@ -24,8 +24,10 @@ import {
   EMPTY_EXAMPLE_SOURCES,
   citationCommandsIn,
   displayLocator,
+  exampleRowOf,
   exampleSourceCiteCommand,
   migrateExampleSources,
+  migrateExampleSourcesFile,
   pruneExampleSources,
   sourceFromCitationCommands,
   withExampleRow,
@@ -36,34 +38,46 @@ import { citeExampleSource, exampleCiteLanding } from "@/lib/tiptap/example-cite
 const K = { citekey: "kehler2002", locator: "ex.~38" };
 
 describe("examples.json model", () => {
-  it("reads the v1 shape and carries a pre-726 file's rows untouched", () => {
-    const v1 = migrateExampleSources({ v: 1, byId: { a1: { source: K, note: "n" } } });
-    expect(v1.byId.a1).toEqual({ source: K, note: "n" });
+  it("reads the list shape and carries a pre-726 file's rows untouched", () => {
+    const cur = migrateExampleSources({ examples: [{ id: "a1", source: K, note: "n" }] });
+    expect(exampleRowOf(cur, "a1")).toEqual({ id: "a1", source: K, note: "n" });
     const legacy = migrateExampleSources({
       examples: [{ id: "b2", tag: "t", label: "", title: "Old", titleAuto: false, createdAt: "x" }],
     });
-    expect(legacy.byId.b2).toEqual({ tag: "t", label: "", title: "Old", titleAuto: false, createdAt: "x" });
+    expect(exampleRowOf(legacy, "b2")).toEqual({
+      id: "b2", tag: "t", label: "", title: "Old", titleAuto: false, createdAt: "x",
+    });
     expect(migrateExampleSources(null)).toBe(EMPTY_EXAMPLE_SOURCES);
-    expect(migrateExampleSources({ byId: { c: { source: { citekey: "  " } } } }).byId.c).toEqual({});
+    // A malformed source is normalized away; an id-less row addresses nothing.
+    const odd = migrateExampleSources({ examples: [{ id: "c", source: { citekey: "  " } }, { source: K }] });
+    expect(odd.examples).toEqual([{ id: "c" }]);
+  });
+
+  it("the file envelope carries a top-level key an agent wrote", () => {
+    const s = migrateExampleSourcesFile({ examples: [], agentKey: { x: 1 } }) as unknown as Record<string, unknown>;
+    expect(s.agentKey).toEqual({ x: 1 });
   });
 
   it("sets, clears and bails on a no-op", () => {
     const s1 = withExampleSource(EMPTY_EXAMPLE_SOURCES, "a1", K);
-    expect(s1.byId.a1.source).toEqual(K);
+    expect(exampleRowOf(s1, "a1")?.source).toEqual(K);
     expect(withExampleSource(s1, "a1", { ...K })).toBe(s1);
     const s2 = withExampleSource(s1, "a1", null);
-    expect(s2.byId.a1).toBeUndefined();
+    expect(exampleRowOf(s2, "a1")).toBeUndefined();
     // Clearing the source keeps the row's other fields.
-    const withNote = withExampleRow(s1, "a1", { source: K, note: "keep" });
-    expect(withExampleSource(withNote, "a1", null).byId.a1).toEqual({ note: "keep" });
+    const withNote = withExampleRow(s1, "a1", { id: "a1", source: K, note: "keep" });
+    expect(exampleRowOf(withExampleSource(withNote, "a1", null), "a1")).toEqual({ id: "a1", note: "keep" });
   });
 
-  it("undo door: putting the prior row back restores it exactly", () => {
-    const before = withExampleSource(EMPTY_EXAMPLE_SOURCES, "a1", K);
-    const prior = before.byId.a1;
-    const edited = withExampleSource(before, "a1", { citekey: "other", locator: "p.~2" });
-    expect(withExampleRow(edited, "a1", prior).byId.a1).toEqual(prior);
-    expect(withExampleRow(edited, "a1", null).byId.a1).toBeUndefined();
+  it("undo door: putting the prior row back restores it, at its position", () => {
+    let s = withExampleSource(EMPTY_EXAMPLE_SOURCES, "a1", K);
+    s = withExampleSource(s, "b2", { citekey: "y", locator: "" });
+    const prior = exampleRowOf(s, "a1")!;
+    const cleared = withExampleSource(s, "a1", null);
+    expect(cleared.examples.map((r) => r.id)).toEqual(["b2"]);
+    const restored = withExampleRow(cleared, "a1", prior, 0);
+    expect(restored.examples.map((r) => r.id)).toEqual(["a1", "b2"]);
+    expect(exampleRowOf(restored, "a1")).toEqual(prior);
   });
 
   it("liveness: rows of vanished ids drop; live rows (any number) survive", () => {
@@ -71,11 +85,10 @@ describe("examples.json model", () => {
     s = withExampleSource(s, "b2", { citekey: "x", locator: "" });
     // add: a new example with no row changes nothing.
     expect(pruneExampleSources(s, new Set(["a1", "b2", "c3"]))).toBe(s);
-    // renumber: the ids are `\vexid`s, not numbers — same set, same state.
+    // renumber: the ids are `\\vexid`s, not numbers — same set, same state.
     expect(pruneExampleSources(s, new Set(["b2", "a1"]))).toBe(s);
     // delete: b2 left the text.
-    const pruned = pruneExampleSources(s, new Set(["a1"]));
-    expect(Object.keys(pruned.byId)).toEqual(["a1"]);
+    expect(pruneExampleSources(s, new Set(["a1"])).examples.map((r) => r.id)).toEqual(["a1"]);
   });
 });
 
