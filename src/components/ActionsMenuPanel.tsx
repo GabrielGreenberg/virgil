@@ -63,7 +63,6 @@ import { useStorageKeySync } from "@/lib/cross-window-storage";
 import { useCollabContext } from "@/hooks/useCollab";
 import { BlockTypeDropdown } from "./BlockTypeDropdown";
 import { blockTypeVerdict } from "@/lib/actions/block-type";
-import { IconExample } from "./editor-layout/panel-icons";
 import { SelectionColorPopover } from "./SelectionColorPopover";
 import { type FloatingMenuPlacement } from "@/hooks/useFloatingMenuPosition";
 import { MenuProvider } from "./menu/MenuProvider";
@@ -81,7 +80,6 @@ import { compoundCellProps, useMenuItem } from "./menu/useMenuItem";
 import { MenuSeparator } from "./menu/MenuChrome";
 import { menuCellToneStyle, menuRowRovingStyle } from "./menu/row-tone";
 import { actionHint } from "@/components/action-hint";
-import { ICON_STROKE } from "@/components/icons/icon-stroke";
 
 const COLOR_PALETTE_KEY = "virgil:selection-menu-color-palette";
 const DEFAULT_PALETTE = [
@@ -139,127 +137,25 @@ const GRID_COLS = 4;
 const LIGHTNING_CARD_ROWS = cardActionRows("lightning");
 
 /**
- * THE lightning grid (task 1352) — one row per cell, in display order. A cell
- * names its registry row and its glyph, and NOTHING the row already declares:
- * its name and chord (`label` / `keybinding`, task 985), whether it is greyed
- * (its own `applies()`, task 397) and whether it is ON (`toggledMember` — the
- * row's `toggle` + `makes`) are all read off the row. Coordinates are DERIVED
- * from the index (`gridCoords`), so a new cell is one line here, never a
- * renumbering. Two cells are bespoke nested-menu triggers and carry no glyph:
- * `block-type` (¶, no action row of its own) and `text-color` (the popover).
+ * THE lightning grid's LAYOUT (tasks 1352, 228) — one id per cell, in display
+ * order. A cell names its registry row and NOTHING the row already declares:
+ * its name and chord (`label` / `keybinding`, task 985), its glyph (`icon`,
+ * task 228 — `GRID_ACTION_ICONS`), whether it is greyed (its own `applies()`,
+ * task 397) and whether it is ON (`toggledMember` — the row's `toggle` +
+ * `makes`) are all read off the row. Coordinates are DERIVED from the index
+ * (`gridCoords`), so a new cell is one id here, never a renumbering. Two cells
+ * are bespoke nested-menu triggers: `block-type` (¶, no action row of its own)
+ * and `text-color` (the popover; its swatch paints the last-applied colour).
+ *
+ * The lightning reconciliation (`lightning-surface-reconciliation.test.ts`)
+ * pins this list against the rows claiming `surfaces.lightning`, both ways.
  */
-/** A tile whose glyph is a word: one size and weight, so the grid reads as one
- *  set rather than a sampler of the paper's fonts. */
-function TileText({ children }: { children: React.ReactNode }) {
-  return <span className="text-xs font-medium">{children}</span>;
-}
-
-interface LightningGridCell {
-  id: ActionId | "block-type";
-  glyph?: React.ReactNode;
-}
-
-export const LIGHTNING_GRID: readonly LightningGridCell[] = [
-  { id: "bold", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-      <path d="M4 2.5h4.5c1.93 0 3 1.07 3 2.5 0 1.05-.55 1.8-1.4 2.15C11.25 7.5 12 8.4 12 9.5c0 1.6-1.2 2.75-3.25 2.75H4V2.5zm2 1.5v2.75h2.25c.97 0 1.5-.5 1.5-1.38 0-.87-.53-1.37-1.5-1.37H6zm0 4.25V10.75h2.5c1.05 0 1.6-.53 1.6-1.5 0-.93-.6-1.5-1.6-1.5H6z" />
-    </svg>
-  ) },
-  { id: "italic", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-      <path d="M6.5 2.5h5M4.5 13.5h5M9.5 2.5L6.5 13.5" />
-    </svg>
-  ) },
-  { id: "strike", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-      <line x1="2.5" y1="8" x2="13.5" y2="8" />
-      <path d="M11 4.5c-.5-1.2-1.7-2-3-2-1.8 0-3 1-3 2.4 0 1 .6 1.7 1.6 2.1M5 11.5c.5 1.2 1.7 2 3 2 1.8 0 3-1 3-2.4 0-.6-.2-1.1-.6-1.5" />
-    </svg>
-  ) },
-  { id: "code", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="5,4 1.5,8 5,12" />
-      <polyline points="11,4 14.5,8 11,12" />
-    </svg>
-  ) },
-  // ¶ — a nested-menu trigger with no action row of its own (BlockTypeGridCell).
-  { id: "block-type" },
-  { id: "bullet-list", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
-      <circle cx="3.5" cy="4" r="1.2" fill="currentColor" stroke="none" />
-      <circle cx="3.5" cy="8" r="1.2" fill="currentColor" stroke="none" />
-      <circle cx="3.5" cy="12" r="1.2" fill="currentColor" stroke="none" />
-      <line x1="6.5" y1="4" x2="13" y2="4" />
-      <line x1="6.5" y1="8" x2="13" y2="8" />
-      <line x1="6.5" y1="12" x2="13" y2="12" />
-    </svg>
-  ) },
-  { id: "ordered-list", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE} strokeLinecap="round">
-      <text x="2" y="5.5" fontSize="5" fontWeight="600" fontFamily="sans-serif" fill="currentColor" stroke="none">1</text>
-      <text x="2" y="9.5" fontSize="5" fontWeight="600" fontFamily="sans-serif" fill="currentColor" stroke="none">2</text>
-      <text x="2" y="13.5" fontSize="5" fontWeight="600" fontFamily="sans-serif" fill="currentColor" stroke="none">3</text>
-      <line x1="6.5" y1="4" x2="13" y2="4" />
-      <line x1="6.5" y1="8" x2="13" y2="8" />
-      <line x1="6.5" y1="12" x2="13" y2="12" />
-    </svg>
-  ) },
-  { id: "blockquote", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" stroke="none">
-      <path d="M3 3.5C3 5.5 4 7 5.5 7.5L4.5 9C3 8.5 1.5 6.8 1.5 4.2c0-2 1.2-3.2 2.8-3.2 1.3 0 2.2.9 2.2 2.1S5.5 5.2 4.2 5.2c-.4 0-.8-.1-1.2-.3v-1.4zm7 0C10 5.5 11 7 12.5 7.5L11.5 9C10 8.5 8.5 6.8 8.5 4.2c0-2 1.2-3.2 2.8-3.2 1.3 0 2.2.9 2.2 2.1s-1 2.1-2.3 2.1c-.4 0-.8-.1-1.2-.3v-1.4z" transform="translate(0, 3)" />
-    </svg>
-  ) },
-  { id: "example", glyph: <IconExample size={16} /> },
-  { id: "inline-math", glyph: (
-    <TileText>$x$</TileText>
-  ) },
-  { id: "display-math", glyph: (
-    <TileText>$$</TileText>
-  ) },
-  // A nested-menu trigger (opens the SelectionColorPopover) — ColorGridCell.
-  { id: "text-color" },
-  { id: "tex", glyph: (
-    <TileText>\tex</TileText>
-  ) },
-  { id: "figure", glyph: (
-    <TileText>fig.</TileText>
-  ) },
-  { id: "graphics", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round">
-      <rect x="1.5" y="2.5" width="13" height="11" rx="1" />
-      <circle cx="11" cy="6" r="1.25" fill="currentColor" stroke="none" />
-      <path d="M2.5 12.5 L6 9 L9 11 L11 9.5 L13.5 12" />
-    </svg>
-  ) },
-  // `\ref` — the registry's `refRun` → `ctx.openAtomCreate("ref")`, the SAME
-  // create popover the slash `\ref` opens.
-  { id: "ref", glyph: (
-    <TileText>\ref</TileText>
-  ) },
-  // The `forest` syntax-tree block (task 385): a two-child tree, the shape the
-  // starter template inserts.
-  { id: "forest", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round">
-      <path d="M8 3.5 L4 8.5 M8 3.5 L12 8.5" />
-      <circle cx="8" cy="2.75" r="1.1" fill="currentColor" stroke="none" />
-      <circle cx="4" cy="9.5" r="1.1" fill="currentColor" stroke="none" />
-      <circle cx="12" cy="9.5" r="1.1" fill="currentColor" stroke="none" />
-    </svg>
-  ) },
-  // Small caps (task 808) — `\textsc{…}`, a mark toggle like row 0's.
-  { id: "small-caps", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M1.5 12.5 L4.5 3.5 L7.5 12.5 M2.6 9.5 H6.4" />
-      <path d="M9 12.5 L11.25 6.5 L13.5 12.5 M9.8 10.4 H12.7" />
-    </svg>
-  ) },
-  // Horizontal rule (task 1176) — `\hrulefill` through the registry's guarded
-  // `horizontalRuleRun`, never TipTap's unguarded `setHorizontalRule()`.
-  { id: "horizontal-rule", glyph: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-      <path d="M2 8 H14" />
-    </svg>
-  ) },
+export const LIGHTNING_GRID: readonly (ActionId | "block-type")[] = [
+  "bold", "italic", "strike", "code",
+  "block-type", "bullet-list", "ordered-list", "blockquote",
+  "example", "inline-math", "display-math", "text-color",
+  "tex", "figure", "graphics", "ref",
+  "forest", "small-caps", "horizontal-rule",
 ];
 
 /** A cell's arrow-nav coordinates, from its place in `LIGHTNING_GRID`. */
@@ -275,7 +171,7 @@ function gridCoords(index: number): { row: number; col: number } {
 // construction — before, they were hand mirrors that a census pinned to the
 // call sites.
 export const LIGHTNING_GRID_CELL_IDS: readonly ActionId[] = LIGHTNING_GRID.flatMap(
-  (cell) => (cell.id === "block-type" ? [] : [cell.id]),
+  (cell) => (cell === "block-type" ? [] : [cell]),
 );
 export const LIGHTNING_ACTIVE_MARKS: readonly string[] = LIGHTNING_GRID_CELL_IDS.flatMap((id) => {
   const on = toggledMember(VIRGIL_ACTION_REGISTRY[id]);
@@ -752,10 +648,10 @@ export function ActionsMenuPanel({
         >
           {LIGHTNING_GRID.map((cell, i) => {
             const { row, col } = gridCoords(i);
-            if (cell.id === "block-type") {
+            if (cell === "block-type") {
               return (
                 <BlockTypeGridCell
-                  key={cell.id}
+                  key={cell}
                   row={row}
                   col={col}
                   editor={editor}
@@ -765,10 +661,10 @@ export function ActionsMenuPanel({
                 />
               );
             }
-            if (cell.id === "text-color") {
+            if (cell === "text-color") {
               return (
                 <ColorGridCell
-                  key={cell.id}
+                  key={cell}
                   row={row}
                   col={col}
                   disabled={gridCellDisabled("text-color")}
@@ -780,8 +676,9 @@ export function ActionsMenuPanel({
             }
             // A TOGGLE row paints its on-state off its own `makes` (task 1352);
             // every other row is a plain command with no checked state.
-            const id: ActionId = cell.id;
-            const on = toggledMember(VIRGIL_ACTION_REGISTRY[id]);
+            const id: ActionId = cell;
+            const spec = VIRGIL_ACTION_REGISTRY[id];
+            const on = toggledMember(spec);
             return (
               <FmtBtn
                 key={id}
@@ -792,7 +689,7 @@ export function ActionsMenuPanel({
                 disabled={gridCellDisabled(id)}
                 run={() => runGridAction(id)}
               >
-                {cell.glyph}
+                {spec.icon}
               </FmtBtn>
             );
           })}

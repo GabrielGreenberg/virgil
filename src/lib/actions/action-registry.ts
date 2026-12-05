@@ -208,6 +208,7 @@ import type { DragHandleAction } from "@/components/DragHandleMenu";
 import {
   CARD_ACTION_PRESENTATION,
   CARD_ACTION_ORDER,
+  GRID_ACTION_ICONS,
 } from "./action-icons";
 import {
   TEXT_OBJECT_REGISTRY,
@@ -3783,10 +3784,11 @@ export function applyTextColor(ctx: ActionContext, color: string | null): boolea
   return !!chain.run();
 }
 
-/** The format rows by id (built above), in grid render order (the order
- *  `ActionsMenuPanel` lays out the cells), for the registry assembly + the grid
- *  render. Exhaustive over `FormatActionId`, so a ninth format id stops
- *  compiling here. */
+/** The format rows by id (built above), for the registry assembly. Exhaustive
+ *  over `FormatActionId`, so a new format id stops compiling here. The grid's
+ *  cell ORDER is layout and lives with the grid (`LIGHTNING_GRID`, task 228) —
+ *  the deleted `formatActionRows()` once claimed to be that order's source
+ *  while nothing rendered from it. */
 const FORMAT_ACTION_ROWS: Readonly<Record<FormatActionId, ActionSpec>> = {
   bold: BOLD_ACTION_ROW,
   italic: ITALIC_ACTION_ROW,
@@ -3798,10 +3800,6 @@ const FORMAT_ACTION_ROWS: Readonly<Record<FormatActionId, ActionSpec>> = {
   blockquote: BLOCKQUOTE_ACTION_ROW,
   "text-color": TEXT_COLOR_ACTION_ROW,
 };
-
-/** The 8 format ids, in grid render order — DERIVED from the row table's keys
- *  (task 260), so the grid order and the row set cannot drift. */
-const FORMAT_ACTION_IDS: readonly FormatActionId[] = keysOf(FORMAT_ACTION_ROWS);
 
 /**
  * Can a heading actually REPLACE the textblock(s) the current selection spans?
@@ -4294,8 +4292,18 @@ export const VIRGIL_ACTION_REGISTRY: Readonly<Record<ActionId, ActionSpec>> = ma
     ...LATEX_COMMENT_ACTION_ROWS,
   } satisfies Record<ActionId, ActionSpec>,
   // Task 1299: the schema gate is composed HERE, once, from each row's `makes`.
-  withSchemaGate,
+  // Task 228: so is the grid glyph — a non-card row's lightning icon joins the
+  // row here, the way a card row's joins it from `CARD_ACTION_PRESENTATION`.
+  (row, id) => withSchemaGate(withGridIcon(row, id)),
 );
+
+/** Attach a row's lightning-grid glyph (`GRID_ACTION_ICONS`) to its `icon`
+ *  (task 228), so the grid renders the ROW's icon and keeps only layout. A row
+ *  that already declares an icon (the card rows) keeps its own. */
+function withGridIcon(row: ActionSpec, id: ActionId): ActionSpec {
+  const icon = GRID_ACTION_ICONS[id];
+  return icon === undefined || row.icon !== undefined ? row : { ...row, icon };
+}
 
 /**
  * Compile-time proof that the six family tables PARTITION `ActionId` — stated
@@ -4356,23 +4364,6 @@ export function cardActionRows(
   return CARD_ACTION_ORDER.map((id) => VIRGIL_ACTION_REGISTRY[id]).filter(
     (row): row is ActionSpec =>
       !!row && row.category === "card" && !!row.surfaces[surface],
-  );
-}
-
-/**
- * The FORMAT rows, in grid render order, that the lightning grid exposes (CHIP
- * 6b) — the SSOT the grid's mark/list/quote/text-color cells render from,
- * completing the grid fold. Filters to `category === "format"` rows on the
- * lightning surface, preserving `FORMAT_ACTION_IDS` (the grid layout order).
- * Every format row is lightning-only today, so the surface arg is implicit
- * (lightning); kept as a 0-arg accessor mirroring how the grid consumes it.
- *
- * Pure + cheap (an 8-row lookup); called at menu-open, never per keystroke.
- */
-export function formatActionRows(): readonly ActionSpec[] {
-  return FORMAT_ACTION_IDS.map((id) => VIRGIL_ACTION_REGISTRY[id]).filter(
-    (row): row is ActionSpec =>
-      !!row && row.category === "format" && !!row.surfaces.lightning,
   );
 }
 

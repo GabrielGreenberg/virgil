@@ -44,7 +44,6 @@ import {
   VIRGIL_ACTION_REGISTRY,
   SLASH_NAME_TO_ACTION_ID,
   assertActionCoverage,
-  formatActionRows,
   type ActionContext,
   type ActionId,
   type ActionRef,
@@ -554,10 +553,6 @@ describe("format rows (CHIP 6b — completes the grid fold)", () => {
       expect(row(id).applies(ctxFor(cursor, emptyDoc))).toBe("ok");
       expect(row(id).applies(ctxFor(live, emptyDoc))).toBe("ok");
     }
-  });
-
-  it("formatActionRows() returns the 9 rows in grid render order", () => {
-    expect(formatActionRows().map((r) => r.id)).toEqual([...FORMAT_IDS]);
   });
 });
 
