@@ -458,11 +458,6 @@ export interface AiRequest {
   status: AiRequestStatus;
   /** Outcome (how it ended) — set only on a terminal status. */
   result?: AiRequestResult;
-  /** How aggressively the user wants the change landed (per-Task). Drives the
-   *  `apply_response.py` subcommand: 1→write-silent, 2→write-with-comment,
-   *  3→complete-task (propose). Absent ⇒ the skill asks, or treats it as a
-   *  direct create the user opted into. */
-  safetyLevel?: 1 | 2 | 3;
   /** Pointer to the result card this request produced. Distinct from `result`
    *  (the outcome enum). */
   resultId?: string;

@@ -16,15 +16,14 @@ would resurface through the fallback if its flag weren't cleared.
 Responder shapes covered (answer → not-re-listed), on FRESH copies of
 samples/annotation-history (never the sample):
 
-  * L1 / write-silent           (safetyLevel 1)  → status complete
-  * L2 / write-with-comment      (safetyLevel 2)  → status complete
-  * direct create                (no safetyLevel)  → status complete
-  * L3 / complete-task --propose (safetyLevel 3)  → in-progress WITH resultId
-  * bridged L3 propose            → also clears the linked source card's flag
+  * direct create                (create_card)     → status complete
+  * stale on-disk safetyLevel    (retired, task 943) → ignored: direct, complete
+  * bridged complete-task --propose → in-progress WITH resultId, and clears
+                                    the linked source card's flag
   * negative control: in-progress WITHOUT a resultId stays OPEN (still listed)
 
 This EXTENDS the terminal-case coverage already in test_footnote_slice.py
-(:205-216, the L1 completed-request-drops case) to the L2/direct/L3 shapes and
+(:205-216, the L1 completed-request-drops case) to the direct/propose shapes and
 the source-flag leg. Run from anywhere:
 
     python3 editor/scripts/tests/test_request_resolve_slice.py
@@ -122,36 +121,21 @@ sb = sandbox()
 rid = footnote_req_id(sb)
 check(rid in listed_ids(sb), "open footnote request (status submitted) is listed")
 
-print("\n=== L1 / write-silent (safety 1) → complete → not re-listed ===")
-sb = sandbox(); rid = footnote_req_id(sb); set_safety(sb, rid, 1)
-r = run(CREATE, str(sb), rid, "--kind=footnote", "--body", BODY)
-check(r.returncode == 0, f"create_card exited 0 (stderr={r.stderr.strip()[:120]})")
-check(load(sb, "ai-requests.json") and
-      next(x for x in load(sb, "ai-requests.json")["requests"] if x["id"] == rid)["status"] == "complete",
-      "request flipped to complete")
-check(rid not in listed_ids(sb), "answered L1 request NOT re-listed")
-
-print("\n=== L2 / write-with-comment (safety 2) → complete → not re-listed ===")
-sb = sandbox(); rid = footnote_req_id(sb); set_safety(sb, rid, 2)
-r = run(CREATE, str(sb), rid, "--kind=footnote", "--body", BODY)
-check(r.returncode == 0, f"create_card exited 0 (stderr={r.stderr.strip()[:120]})")
-check(rid not in listed_ids(sb), "answered L2 request NOT re-listed")
-
 print("\n=== direct create (no safety) → complete → not re-listed ===")
 sb = sandbox(); rid = footnote_req_id(sb)  # request carries no safetyLevel
 r = run(CREATE, str(sb), rid, "--kind=footnote", "--body", BODY)
 check(r.returncode == 0, f"create_card exited 0 (stderr={r.stderr.strip()[:120]})")
 check(rid not in listed_ids(sb), "answered direct-create request NOT re-listed")
 
-print("\n=== L3 / complete-task --propose (safety 3) → in-progress+resultId → not re-listed ===")
-sb = sandbox(); rid = footnote_req_id(sb); set_safety(sb, rid, 3)
-r = run(CREATE, str(sb), rid, "--kind=footnote", "--body", BODY)
-check(r.returncode == 0, f"create_card exited 0 (stderr={r.stderr.strip()[:120]})")
-req = next(x for x in load(sb, "ai-requests.json")["requests"] if x["id"] == rid)
-check(req["status"] == "in-progress", "L3 Task deliberately left in-progress (awaiting review)")
-check(req.get("resultId"), "L3 Task carries a resultId (the drafted proposal card)")
-check(rid not in listed_ids(sb),
-      "drafted L3 proposal NOT re-listed — the user owns accept/reject, drain never re-nags")
+print("\n=== stale on-disk safetyLevel (retired, task 943) is ignored → complete → not re-listed ===")
+for level in (1, 2, 3):
+    sb = sandbox(); rid = footnote_req_id(sb); set_safety(sb, rid, level)
+    r = run(CREATE, str(sb), rid, "--kind=footnote", "--body", BODY)
+    check(r.returncode == 0, f"level {level}: create_card exited 0 (stderr={r.stderr.strip()[:120]})")
+    req = next(x for x in load(sb, "ai-requests.json")["requests"] if x["id"] == rid)
+    check(req["status"] == "complete" and req.get("result") == "direct-created",
+          f"level {level}: lands as a direct create (got {req['status']} / {req.get('result')})")
+    check(rid not in listed_ids(sb), f"level {level}: answered request NOT re-listed")
 
 print("\n=== negative control: in-progress WITHOUT a resultId stays OPEN ===")
 # Locks the gate to resultId specifically — an L3 Task that has NOT yet drafted
@@ -172,7 +156,7 @@ check("inprog-no-result" not in listed_ids(sb),
       "same row drops the moment a resultId is stamped")
 
 # ============================================================ source-flag leg
-# The sample ships a bridged L3 fixture: a `suggestion` request linked to a
+# The sample ships a bridged proposal fixture: a `suggestion` request linked to a
 # flagged todo card (aiRequest:true). Answering it via propose must (a) hide the
 # ai-request row (resultId gate) AND (b) clear the todo's flag — otherwise the
 # now-unshielded todo resurfaces through the unbridged-card-flag fallback.
@@ -199,7 +183,7 @@ def draft_suggestion_proposal(doc, *, clear_source_flag):
     return run(APPLY, str(doc), "complete-task", json.dumps(op), "--propose")
 
 
-print("\n=== bridged L3 propose → hides the row AND clears the source todo flag ===")
+print("\n=== bridged propose → hides the row AND clears the source todo flag ===")
 sb = sandbox()
 check(SUG_REQ in listed_ids(sb), "pre: bridged suggestion request is listed")
 check(card_by_id(sb, "todos.json", "items", TODO_ID).get("aiRequest") is True,

@@ -1,29 +1,27 @@
 // @vitest-environment node
 //
-// CENSUS — no skill promises a Level-3 proposal leaves "the `.tex` untouched"
-// without citing `_safety-levels.md` (task 1397).
+// CENSUS — no skill promises a proposal leaves "the `.tex` untouched" without
+// citing `_proposals.md` (task 1397; include renamed from `_safety-levels.md` by
+// task 943).
 //
-// Level 3 withholds the proposed CHANGE (an atom splice, a `.bib` rider, a
-// suggestion's replacement) — but a `--range` card's `\vlid…\vlidend` pair is
-// the card's ANCHOR and `apply_response.py` writes it at every level (task
-// 1197). Seven skills that teach `--range` still told the agent (and through
-// its reply, the user) that the L3 path never touches the `.tex`; move-card
-// still said "Mode-A only" and listed no `document.tex` output. The rule is
-// now stated ONCE, in `_safety-levels.md`; this census keeps every restatement
-// pointing at it, so the next anchor-shape change (1197 → 1230 → 1397) edits
-// one include, not seven sentences.
+// A proposal withholds the proposed CHANGE (a suggestion's replacement) — but a
+// `--range` card's `\vlid…\vlidend` pair is the card's ANCHOR and
+// `apply_response.py` writes it even on a proposal (task 1197). Seven skills
+// that teach `--range` once told the agent (and through its reply, the user)
+// that the propose path never touches the `.tex`. The rule is stated ONCE, in
+// `_proposals.md`; this census keeps every restatement pointing at it.
 //
-// Scope: every non-include skill BODY under editor/skills/. A paragraph that both
-// claims the `.tex` is untouched / never edited AND is about the L3 propose
+// Scope: every non-include skill BODY under editor/skills/. A paragraph that
+// both claims the `.tex` is untouched / never edited AND is about the propose
 // path must cite the include. A refusal ("writes nothing — `.tex` … untouched")
-// is a true statement on any path and is not a claim about L3.
+// is a true statement on any path and is not a claim about a proposal.
 //
-// Second detector (task 1406): a paragraph that RESTATES the level mapping
-// (`3 → propose`, `**3** → propose`, `3 → \`complete-task --propose\``) must
-// cite the include too. The first detector only hunted one wrong claim
-// ("untouched"); a restatement can drift the other way — draft-footnote's copy
-// said create_card "splices the `.tex` … 3 → propose", with no citation, while
-// Level 3 withholds that splice. Citing is what keeps a restatement honest.
+// Second detector (task 943, replacing task 1406's level-mapping detector): the
+// per-Task safety level is RETIRED — no app surface ever wrote it, and how a
+// create lands is the card kind's call. No skill body may route on its
+// vocabulary (`safetyLevel`, `--safety-level`, `write-silent`,
+// `write-with-comment`, "Level 1/2/3"), or a responder would promise a mode the
+// door no longer has.
 
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
@@ -32,14 +30,14 @@ import { join } from "node:path";
 import { readRepo as read, repoRoot } from "./_review-routes";
 
 const SKILLS = "editor/skills";
-const INCLUDE = "_safety-levels.md";
+const INCLUDE = "_proposals.md";
 
 const TEX_UNTOUCHED =
   /\.tex`?\s+(?:\*\*)?(?:is\s+)?(?:left\s+)?(?:\*\*)?untouched|never edits the `?\.tex|\.tex`? anchor isn't placed/i;
 const L3_CONTEXT = /level[- ]?3|\bL3\b|propos|awaiting review/i;
 const REFUSAL = /writes nothing|refus|validation failed/i;
-/** An inline restatement of the level → subcommand mapping. */
-const LEVEL_MAPPING = /\b3\b\*{0,2}\s*(?:→|->)\s*\*{0,2}`?(?:complete-task\s+--)?propos/i;
+/** The retired safety-level vocabulary (task 943). */
+const RETIRED_LEVEL = /safetyLevel|safety[- ]level|write-silent|write-with-comment|\blevel[- ][123]\b|\bL[123]\b/i;
 
 /** Blank-line-delimited blocks with their starting line number. */
 function blocks(src: string): { line: number; text: string }[] {
@@ -63,14 +61,14 @@ function blocks(src: string): { line: number; text: string }[] {
  *  behaviour (reject's "the .tex UNTOUCHED" is true of reject), not the L3 path. */
 const body = (src: string) => src.replace(/^---\n[\s\S]*?\n---\n/, "");
 
-/** Uncited level-mapping restatements in one skill's text. */
-function mappingViolations(src: string): number[] {
-  return blocks(body(src))
-    .filter(({ text }) => LEVEL_MAPPING.test(text) && !text.includes(INCLUDE))
-    .map((b) => b.line);
+/** Lines that still speak the retired safety-level vocabulary. */
+function retiredLevelLines(src: string): number[] {
+  return body(src)
+    .split("\n")
+    .flatMap((l, i) => (RETIRED_LEVEL.test(l) ? [i + 1] : []));
 }
 
-/** The uncited L3 "`.tex` untouched" claims in one skill's text. */
+/** The uncited proposal "`.tex` untouched" claims in one skill's text. */
 function violations(src: string): number[] {
   return blocks(body(src))
     .filter(({ text }) => {
@@ -84,15 +82,15 @@ const skillFiles = readdirSync(join(repoRoot, SKILLS))
   .filter((f) => f.endsWith(".md") && !f.startsWith("_"))
   .sort();
 
-describe("L3 anchor promise census (task 1397)", () => {
+describe("proposal anchor promise census (task 1397 / 943)", () => {
   it("the include states the rule, and the door still implements it", () => {
     const inc = read(`${SKILLS}/${INCLUDE}`);
     expect(inc).toMatch(/\\vlid/);
-    expect(inc).toMatch(/every level/);
+    expect(inc).toMatch(/even on a proposal/);
     expect(inc).toMatch(/withholds the proposed CHANGE/);
     // The include paraphrases this comment in apply_response.py's write; if the
-    // door stops landing the anchor at L3, the include is wrong — revisit both.
-    expect(read("editor/scripts/apply_response.py")).toMatch(/lands with the card at every level/);
+    // door stops landing the anchor on a proposal, the include is wrong — revisit both.
+    expect(read("editor/scripts/apply_response.py")).toMatch(/lands with the card even on a proposal/);
   });
 
   it("detector catches the pre-fix sentences (non-vacuous)", () => {
@@ -109,35 +107,33 @@ describe("L3 anchor promise census (task 1397)", () => {
     expect(violations("A proposal whose original is stale writes nothing — `.tex`, card and Task untouched.")).toHaveLength(0);
   });
 
-  it.each(skillFiles)("%s cites the include wherever it promises L3 leaves the .tex untouched", (f) => {
-    expect(violations(read(`${SKILLS}/${f}`)), `uncited L3 ".tex untouched" claim(s) in ${f} at block line(s)`).toEqual([]);
+  it.each(skillFiles)("%s cites the include wherever it promises a proposal leaves the .tex untouched", (f) => {
+    expect(violations(read(`${SKILLS}/${f}`)), `uncited proposal ".tex untouched" claim(s) in ${f} at block line(s)`).toEqual([]);
   });
 
-  it("mapping detector catches the pre-fix restatements (non-vacuous, task 1406)", () => {
-    const preFix = [
-      "   subcommand from the Task's `safetyLevel` (none → direct create; 1 → silent;\n   2 → +comment; 3 → propose):",
-      "   create; if it carries one, `create_card.py` honors it (1 → silent,\n   2 → +comment, 3 → propose).",
-      "     direct create, 1 → silent, 2 → +comment, 3 → **propose** — you don't pick it.",
-      "a sibling comment, **3** → propose (drafted",
+  it("retired-level detector catches the pre-943 sentences (non-vacuous)", () => {
+    const pre943 = [
+      "   subcommand from the Task's `safetyLevel` (none → direct create; 1 → silent;",
+      "- `--safety-level 1|2|3` — overrides the Task's level for this run",
       "2 → `write-with-comment`, 3 → `complete-task --propose` (drafted, awaiting",
+      "At Level 3 the card is drafted but",
+      "This is the L3 propose path",
     ];
-    for (const s of preFix) expect(mappingViolations(s), s).toHaveLength(1);
-    expect(mappingViolations(`${preFix[0]} see [${INCLUDE}](${INCLUDE})`)).toHaveLength(0);
-    expect(mappingViolations("Level 3 proposes; 2 → +comment.")).toHaveLength(0);
+    for (const s of pre943) expect(retiredLevelLines(s), s).toHaveLength(1);
+    expect(retiredLevelLines("A suggestion is a proposal; a note lands directly.")).toHaveLength(0);
   });
 
-  it.each(skillFiles)("%s cites the include wherever it restates the level mapping (task 1406)", (f) => {
-    expect(mappingViolations(read(`${SKILLS}/${f}`)), `uncited level-mapping restatement(s) in ${f} at block line(s)`).toEqual([]);
+  it.each(skillFiles)("%s routes on no retired safety-level vocabulary (task 943)", (f) => {
+    expect(retiredLevelLines(read(`${SKILLS}/${f}`)), `retired safety-level vocabulary in ${f} at line(s)`).toEqual([]);
   });
 
-  it("the include states where the level does NOT apply (task 1406)", () => {
+  it("the include states what is never a proposal, and the door has no level (task 943)", () => {
     const inc = read(`${SKILLS}/${INCLUDE}`);
-    expect(inc).toMatch(/Where the level does NOT apply/);
+    expect(inc).toMatch(/What is never a proposal/);
     expect(inc).toMatch(/`--unanchored` create is always direct/);
-    expect(inc).toMatch(/in-place revision \(`update`\) is not gated/);
-    // The door the include paraphrases: create_card.py's subcommand pick sends
-    // an unanchored create to a direct complete-task at every level.
-    expect(read("editor/scripts/create_card.py")).toMatch(/if ctx\.safety is None or ctx\.unanchored:/);
+    expect(inc).toMatch(/in-place revision \(`update`\) applies/);
+    const cc = read("editor/scripts/create_card.py");
+    expect(cc).not.toMatch(/--safety-level|ctx\.safety|SAFETY_LEVEL/);
   });
 
   it("move-card names span-anchored cards as movable and lists document.tex in its output", () => {

@@ -91,7 +91,7 @@ once — see step 5).
    self-link (`cutter-suggestion`), stamps `instructions` (the drain row's
    `text`, [_request-load.md](_request-load.md)) and `aiOriginRequestId` (never for a `virtual:` id — both finishers
    complete the Task through it), carries the comment's `selectedText`, and
-   lands it through the L3 **propose** path. Supply the three texts through
+   lands it through the **propose** path. Supply the three texts through
    `@` scratch files ([`_op-json.md`](_op-json.md)); for a pure cut leave the
    replacement empty:
    ```bash
@@ -124,7 +124,7 @@ once — see step 5).
    [create-card.md → "What the proposal door refuses"](create-card.md#what-the-proposal-door-refuses). On success the card is `pending`, the Task **awaiting review**
    (`status: in-progress`), the change not applied until
    `/editor/accept-suggestion` (a `--range` anchor still lands —
-   [_safety-levels.md](_safety-levels.md)), and the source comment's `aiRequest` lowered.
+   [_proposals.md](_proposals.md)), and the source comment's `aiRequest` lowered.
    A re-run on a Task whose proposal exists is a `noop` naming that card (on a
    `virtual:` id whose flag is already down, a `noop` with no `cardId` — the
    virtual proposal carries no back-pointer). The

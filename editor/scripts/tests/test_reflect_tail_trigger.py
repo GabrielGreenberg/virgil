@@ -231,8 +231,7 @@ finally:
 print("\n=== create_card.py (in-process cmd_write) → one memo, skill from Task kind ===")
 sb = sandbox()
 mem = tempfile.mkdtemp(prefix="cowork-m-")
-r = run([CREATE, str(sb), REQ_NOTE, "--kind", "note", "--body", "auto-capture probe.",
-         "--safety-level", "1"], mem)
+r = run([CREATE, str(sb), REQ_NOTE, "--kind", "note", "--body", "auto-capture probe."], mem)
 check(r.returncode == 0, f"create_card note exits 0 (stderr={r.stderr.strip()[:160]})")
 check(len(memo_files(mem)) == 1, f"in-process write auto-wrote exactly one memo ({len(memo_files(mem))})")
 check(only_skill(mem) == "answer-note-request",
@@ -297,7 +296,7 @@ for _c in _ns["cards"]:
         _c["aiRequest"] = True
 _np.write_text(json.dumps(_ns, indent=2) + "\n")
 r = run([CREATE, str(sb), f"virtual:notes:{NOTE_CARD}", "--kind", "note",
-         "--body", "flag reply", "--anchor", "2201", "--safety-level", "1"], mem)
+         "--body", "flag reply", "--anchor", "2201"], mem)
 check(r.returncode == 0, f"virtual note reply exits 0 (stderr={r.stderr.strip()[:160]})")
 check(only_skill(mem) == "answer-note-request",
       f"virtual:notes → answer-note-request, NOT 'apply' (got {only_skill(mem)})")

@@ -2,7 +2,7 @@
 """Atomically apply a skill's response to a Virgil paper folder.
 
 The single sanctioned writeback path (EDITOR_SKILLS_V1 §12). It owns the
-atomic *card-write + .tex edit + status/result flip + sibling comment +
+atomic *card-write + .tex edit + status/result flip +
 notification + version-bump + pen-acquire/release* transaction. Skills do not
 write files directly; they hand `apply_response.py` a payload describing what
 should land, and it commits every file all-or-nothing while holding the
@@ -12,8 +12,6 @@ CLI surface
 -----------
 Named subcommands (v1):
 
-  apply_response.py <doc> write-silent       <op-json> [--synthesize-task]
-  apply_response.py <doc> write-with-comment <op-json> [--synthesize-task]
   apply_response.py <doc> complete-task      <op-json> [--propose] [--synthesize-task]
   apply_response.py <doc> complete-only      <id|op-json> [--note N] [--result R] [--synthesize-task]
   apply_response.py <doc> revert             <id>
@@ -30,15 +28,15 @@ bump, committed all-or-nothing under the pen):
   apply_response.py <doc> restore  <op-json>   # { cardId } archive.json → original panel
   apply_response.py <doc> move     <op-json>   # { cardId, newAnchor[, newRange, rangeOccurrence] } re-anchor
   apply_response.py <doc> link     <op-json>   # { cardAId, cardBId, kind? } bidirectional
-  apply_response.py <doc> accept   <op-json>   # { cardId } L3: splice proposal + status→accepted + Task done
-  apply_response.py <doc> reject   <op-json>   # { cardId } L3: status→rejected + Task done (.tex untouched)
+  apply_response.py <doc> accept   <op-json>   # { cardId } proposal: splice proposal + status→accepted + Task done
+  apply_response.py <doc> reject   <op-json>   # { cardId } proposal: status→rejected + Task done (.tex untouched)
 
 Every card id above is resolved by `card_by_id.find_card`, which REFUSES an id
 that names cards in two sidecars (a footnote and a citation can share a 4-hex
 marker id — task 1112) instead of guessing; the op then names the panel:
 `op.panel` (or `panelA` / `panelB` on link) — e.g. `{ cardId, panel:"citations" }`.
 
-accept/reject (chip 13) consummate a Level-3 *proposal* — a suggestion card
+accept/reject (chip 13) consummate a *proposal* — a suggestion card
 (revision- or cutter-) that draft-suggestion drafted with the .tex untouched and
 the Task left awaiting review. accept splices original_text → (user_text ||
 suggested_text) into the .tex (the generic `replace-span` texEdit, stale-guarded;
@@ -57,11 +55,12 @@ audit record is the notification + version bump — the surface the browser poll
 A real `requestId` (a Task the user filed asking for the op) is completed if
 passed, but is not required.
 
-Safety-level mapping (skills read `safetyLevel` on the Task and dispatch):
-  1 → write-silent          (result: silent-applied)
-  2 → write-with-comment    (result: auto-applied)
-  3 → complete-task --propose  (drafts a proposal; Task left awaiting review)
-A direct create the user opted into → complete-task (result: direct-created).
+How a create lands is the card KIND's call, never a per-Task level (task 943
+retired `AiRequest.safetyLevel` — no app surface ever wrote it — together with
+the `write-silent` / `write-with-comment` subcommands only that level reached):
+  complete-task             a direct create the user opted into (direct-created)
+  complete-task --propose   a proposal (suggestion): drafted, Task left awaiting review
+`silent-applied` stays a valid `result` so a pre-943 row still reads.
 
 Legacy surface (preserved verbatim for un-migrated skills — find-citation,
 the answer-* family, style-merge, …):
@@ -100,21 +99,20 @@ Schema (v1 superset — every field optional unless noted):
     "settingsEdit":   { "set": { "styleId": "…" } },      // → virgil/document-settings.json
     "annotationEdit": { "bibKey": "key", "text": "…" },   // → virgil/annotations.json
     "bibReviewType":  "fields" | "notes",                 // disambiguate the row to flip
-    "comment":   { "panel": "notes", "card": {…} },      // sibling comment (L2)
     "summary":   "<one-line description for the toast>",
     "clearSourceFlag": true,   // clear aiRequest on the linkedTo/virtual source
     // --synthesize-task only (build the Task on the fly):
-    "kind": "footnote", "text": "…", "paragraphIds": ["3301"], "safetyLevel": 1,
+    "kind": "footnote", "text": "…", "paragraphIds": ["3301"],
     "linkedTo": { "panel": "notes", "cardId": "…" } }  // the source card it answers
     // (a synthesized row's id must be NEW — an existing id is refused)
 
 The paper-file edits are kind-agnostic capabilities, all spliced under the pen in
 the SAME atomic commit (gated by `apply_writes` — applied on a real write, held
-back on a Level-3 proposal):
+back on a proposal):
   - `texEdit`     — the consumer composes the exact splice (e.g.
                     `\\vfid{<id>}\\footnote{<body>}`), or, in `region-replace` mode,
                     the whole preamble, or, in `replace-span` mode (chip 13), a
-                    verbatim span to swap at an anchor (the L3 accept splice);
+                    verbatim span to swap at an anchor (the proposal's accept splice);
                     this script just places it.
   - `bibEdit`     — append a new entry, set fields on an existing citekey, or
                     replace an entry block, in `references.bib` (find_bib_file).
@@ -144,7 +142,6 @@ A write subcommand commits, atomically and under the pen:
                                 to the same file in the op)
   - virgil/document-settings.json (settingsEdit — apply_writes only)
   - virgil/annotations.json    (annotationEdit — apply_writes only)
-  - virgil/<comment-panel>.json (sibling comment — write-with-comment only)
   - virgil/ai-requests.json    (status + result set, resultId pointer; or a
                                 synthesized Task appended) OR
     virgil/bib-review-requests.json (the matching row's status → complete, when the
@@ -286,11 +283,11 @@ ALL_RESULTS = {
 }
 
 SUBCOMMANDS = {
-    "complete-task", "write-with-comment", "write-silent", "complete-only", "revert",
+    "complete-task", "complete-only", "revert",
     # Close a Task-less run: notification + version bump under the pen (task 1313).
     "notify",
     # Existing-card mutation ops (§10) — each routes through _mutation_commit.
-    # accept/reject (chip 13) consummate an L3 proposal (accept also splices the .tex).
+    # accept/reject (chip 13) consummate a proposal (accept also splices the .tex).
     "update", "archive", "restore", "move", "link", "accept", "reject",
 }
 
@@ -327,13 +324,6 @@ EXTRA_CARD_SIDECARS: dict[str, tuple[str, str]] = {
     if not row["writeback"]
 }
 ALL_CARD_SIDECARS: dict[str, tuple[str, str]] = {**PANEL_TO_SIDECAR, **EXTRA_CARD_SIDECARS}
-
-# Skills use this to pick a subcommand from a Task's safetyLevel (spec §8).
-# READ from card_tables.json (task 1629): its key set is pinned to the app's
-# AI_REQUEST_SAFETY_LEVELS, so a new level cannot reach a bare KeyError here.
-SAFETY_LEVEL_SUBCOMMAND: dict[int, str] = {
-    int(level): sub for level, sub in _CARD_TABLES["safetyLevels"].items()
-}
 
 # The TERMINAL suggestion statuses — the app's RESOLVED_SUGGESTION_STATUSES,
 # read from card_tables.json (task 1629) rather than spelled at each gate.
@@ -1147,7 +1137,7 @@ class _Txn:
         #
         # EVERY row, not the first (task 680, the Python half of task 253): a
         # single card can legitimately carry TWO non-terminal linked rows at
-        # once — an answered-L3 row (`in-progress`+`resultId`, which the drain
+        # once — an answered-proposal row (`in-progress`+`resultId`, which the drain
         # already counts closed and task 043 protects from a toggle-off) plus a
         # fresh re-toggled `pending` row. Stopping at the first match left the
         # other one OPEN for a card that no longer exists, so the next
@@ -1159,11 +1149,11 @@ class _Txn:
         #
         # `force` (task 093) selects the closure scope:
         #   - False (default) — mirror `is_request_open` / TS `isRequestOpen`:
-        #     close only rows the drain still counts OPEN, leaving an answered-L3
+        #     close only rows the drain still counts OPEN, leaving an answered-proposal
         #     row (`in-progress`+`resultId`) untouched so a toggle-off can't
         #     orphan its `resultId` (the task 043 protection).
         #   - True (archive) — the card is GONE, so terminate every non-terminal
-        #     row REGARDLESS of openness, incl. an answered-L3 row.
+        #     row REGARDLESS of openness, incl. an answered-proposal row.
         #     `cmd_archive` passes this. Already-terminal rows are still skipped,
         #     so re-running it writes nothing (idempotent).
         # Returns True iff at least one row was closed — an unflagged /
@@ -1473,11 +1463,11 @@ def _replace_span_in_tex(text: str, te: dict) -> str:
     r"""mode=replace-span: at the anchor paragraph's `%!v:<anchorUuid>` marker,
     replace the verbatim `match` span with `replacement`. Returns the new text.
 
-    The L3 "consummate a reviewed proposal" splice, but kind-agnostic — it knows
+    The "consummate a reviewed proposal" splice, but kind-agnostic — it knows
     nothing about suggestions; it swaps one verbatim span for another at an
     anchor (original_text → suggested_text is just the caller's choice of args).
 
-    Stale-proposal guard (the L3 trust property): `match` must still be present
+    Stale-proposal guard (the proposal trust property): `match` must still be present
     in the *anchored paragraph*. The search is scoped to that paragraph — from
     just past the previous `%!v:` marker up to this one — so (a) an identically
     worded span in a *different* paragraph can't be hit by accident, and (b) if
@@ -2079,7 +2069,7 @@ def _rename_citekey_apply(doc: Path, txn: "_Txn", rc: dict) -> dict:
 def _apply_paper_writes(doc: Path, txn: "_Txn", op: dict) -> None:
     """Splice every paper-file edit the op carries into the txn — the .tex, the
     .bib, the citekey rename, and the two non-panel JSON sidecars. Gated by
-    `apply_writes` at the call site (held back on a Level-3 proposal). The headline
+    `apply_writes` at the call site (held back on a proposal). The headline
     of chip 12 (and 16): every paper-file write rides one atomic, pen-wrapped
     commit, no parallel path."""
     # Every text-file edit is a TRANSFORM queued through `txn.add_text`
@@ -2257,15 +2247,13 @@ def cmd_write(
     status: str,
     result: str | None,
     apply_writes: bool,
-    comment: bool,
     synthesize: bool,
 ) -> dict:
     """The one write transaction behind every write path.
 
-    write-silent / write-with-comment / complete-task(direct) all land the card
-    and the paper-file edits (the .tex, and now the .bib / settings / annotation —
-    every `*Edit` the op carries), differing only in `result` and whether a
-    sibling comment rides along. complete-task --propose passes apply_writes=False
+    complete-task (direct) lands the card and the paper-file edits (the .tex,
+    and now the .bib / settings / annotation — every `*Edit` the op carries).
+    complete-task --propose passes apply_writes=False
     (the change is the *proposal*, not yet applied) and a non-terminal status. The
     legacy default-apply op is just this with result=None (no outcome stamped).
 
@@ -2289,14 +2277,7 @@ def cmd_write(
         _guard_proposal_landing(doc, panel, card)
         txn.append_card(panel, card)
 
-    # 2. The sibling comment (Level 2) → its panel sidecar.
-    if comment:
-        c = op.get("comment")
-        if not isinstance(c, dict) or not c.get("panel") or c.get("card") is None:
-            die("write-with-comment requires op.comment = { panel, card }")
-        txn.append_card(c["panel"], c["card"])
-
-    # 3. The Task entry → ai-requests.json (synthesize, mutate, or virtual).
+    # 2. The Task entry → ai-requests.json (synthesize, mutate, or virtual).
     linked = None
     ar_path = sidecar(doc, "ai-requests.json")
     if synthesize:
@@ -2330,8 +2311,6 @@ def cmd_write(
             req["paragraphIds"] = op["paragraphIds"]
         if op.get("selectedText"):
             req["selectedText"] = op["selectedText"]
-        if op.get("safetyLevel") is not None:
-            req["safetyLevel"] = op["safetyLevel"]
         if result is not None:
             req["result"] = result
         if card is not None and card.get("id"):
@@ -2386,13 +2365,13 @@ def cmd_write(
             die(f"request id not found: {request_id}")
     elif _has_paper_writes(op):
         # writes-only: a deliberate paper edit that completes no Task
-        writes_only = card is None and not comment
+        writes_only = card is None
     else:
         die("op missing requestId (or pass --synthesize-task to create the Task)")
 
-    # 4. Clear the SOURCE card's aiRequest flag. Default-on: clearing the flag
+    # 3. Clear the SOURCE card's aiRequest flag. Default-on: clearing the flag
     #    is what "the AI answered this card" means, so every linked-completion
-    #    path (L1/L2/direct AND the L3 propose draft) lowers it — that closes
+    #    path (silent/commented/direct AND the propose draft) lowers it — that closes
     #    the unbridged-card-flag recycling leg, the twin of the ai-requests
     #    status/resultId leg the drain gate owns. `linked` resolves to the
     #    request's own `linkedTo` (or a virtual id); it is the source, never the
@@ -2409,8 +2388,8 @@ def cmd_write(
         if is_virtual and flag == FLAG_DOWN:
             _die_virtual_already_answered(request_id, linked)
 
-    # 5. The paper-file edits — .tex / .bib / settings / annotation (only when
-    #    applying, not for a Level-3 proposal). All ride the same atomic commit.
+    # 4. The paper-file edits — .tex / .bib / settings / annotation (only when
+    #    applying, not for a proposal). All ride the same atomic commit.
     #    The ANCHOR edit is not one of them: a range-anchored card's `\vlid`
     #    pair IS the card's anchor, not the change a proposal proposes, so it
     #    lands with the card at every level (task 1197).
@@ -2419,7 +2398,7 @@ def cmd_write(
     if apply_writes:
         _apply_paper_writes(doc, txn, op)
 
-    # 6. Notification + version (version last → trails a consistent state).
+    # 5. Notification + version (version last → trails a consistent state).
     #    A writes-only op (no Task, no card) whose every edit resolves, INSIDE
     #    the pen, to the bytes already on disk is a NO-OP (task 1429): nothing
     #    finished, so nothing is announced — no notification, no version bump.
@@ -2505,7 +2484,7 @@ def cmd_complete_only(
         op.setdefault("summary", note or "AI request complete")
         return cmd_write(
             doc, op, status=status, result=result,
-            apply_writes=True, comment=False, synthesize=True,
+            apply_writes=True, synthesize=True,
         )
     if target.startswith("@") or target.lstrip().startswith("{"):
         op = parse_op_json(target)
@@ -2514,7 +2493,7 @@ def cmd_complete_only(
         op = {"requestId": target, "summary": note or "AI request complete"}
     return cmd_write(
         doc, op, status=status, result=result,
-        apply_writes=True, comment=False, synthesize=False,
+        apply_writes=True, synthesize=False,
     )
 
 
@@ -2911,7 +2890,7 @@ def cmd_archive(doc: Path, op: dict) -> dict:
     # requestId, so `_mutation_commit`'s request_id-only flip can't reach the
     # open `ai-requests.json` row bridged to this card — close it here by its
     # `linkedTo`, or it dangles OPEN forever. `force=True` (task 093) makes
-    # archive terminal REGARDLESS of openness, so an answered-L3 row
+    # archive terminal REGARDLESS of openness, so an answered-proposal row
     # (`in-progress`+`resultId`) is closed too, not just a plain-open one. No-op
     # (guarded) when unflagged.
     txn.close_linked_request({"panel": panel, "cardId": card_id},
@@ -3241,13 +3220,13 @@ def cmd_link(doc: Path, op: dict) -> dict:
     )
 
 
-# --- accept / reject (chip 13) — consummate an L3 proposal ------------------
+# --- accept / reject (chip 13) — consummate a proposal ------------------
 #
-# L3 ("propose a change for review") is the one safety level that DRAFTS but
+# A proposal ("propose a change for review") is the one write that DRAFTS but
 # can't consummate: draft-suggestion lands a suggestion card (revision- or
 # cutter-) with the proposed change unapplied — the .tex carries at most the
-# card's `--range` anchor pair, which lands with the card at every level
-# (editor/skills/_safety-levels.md) — and the Task left awaiting review. These two
+# card's `--range` anchor pair, which lands with the card even on a proposal
+# (editor/skills/_proposals.md) — and the Task left awaiting review. These two
 # ops close that loop, on the SAME atomic + pen + audit spine as the other
 # mutations (_mutation_commit):
 #
@@ -3321,7 +3300,7 @@ def _resolve_proposal(doc: Path, op: dict, verb: str):
 
 
 def cmd_accept(doc: Path, op: dict) -> dict:
-    """Consummate an L3 proposal: splice original_text → (user_text ||
+    """Consummate a proposal: splice original_text → (user_text ||
     suggested_text) into the .tex (generic replace-span, stale-guarded) —
     REFUSED when that replacement is empty for a family where empty does not
     mean a cut (a revision draft; task 957) — flip the suggestion card →
@@ -3387,7 +3366,7 @@ def cmd_accept(doc: Path, op: dict) -> dict:
         summary=op.get("summary") or f"Accepted {kind} {card_id}",
         request_id=request_id,
         result=RESULT_ACCEPTED,
-        # The source flag was lowered when the proposal LANDED (cmd_write step 4);
+        # The source flag was lowered when the proposal LANDED (cmd_write step 3);
         # a re-raised flag since then is a NEW ask, not this one's to lower.
         clear_source_flag=False,
         # …but the TODO it answered is now done (task 1043; reject leaves it open).
@@ -3398,7 +3377,7 @@ def cmd_accept(doc: Path, op: dict) -> dict:
 
 
 def cmd_reject(doc: Path, op: dict) -> dict:
-    """Dismiss an L3 proposal: flip the suggestion card → rejected and complete
+    """Dismiss a proposal: flip the suggestion card → rejected and complete
     the originating Task (result=rejected). The .tex is UNTOUCHED. One atomic,
     pen-wrapped commit. Idempotent (rejecting a rejected card is a no-op)."""
     res = _resolve_proposal(doc, op, "reject")
@@ -3420,7 +3399,7 @@ def cmd_reject(doc: Path, op: dict) -> dict:
         summary=op.get("summary") or f"Rejected {kind} {card_id}",
         request_id=request_id,
         result=RESULT_REJECTED,
-        # The source flag was lowered when the proposal LANDED (cmd_write step 4);
+        # The source flag was lowered when the proposal LANDED (cmd_write step 3);
         # a re-raised flag since then is a NEW ask, not this one's to lower.
         clear_source_flag=False,
         extra={"op": "reject", "cardId": card_id, "cardKind": kind, "result": RESULT_REJECTED},
@@ -3429,7 +3408,7 @@ def cmd_reject(doc: Path, op: dict) -> dict:
 
 # Op name → handler. One uniform spine (_mutation_commit), op-specific handlers —
 # the family is "existing-card mutations through one contract". accept/reject
-# (chip 13) join it to consummate an L3 proposal; accept is the one member that
+# (chip 13) join it to consummate a proposal; accept is the one member that
 # also carries a paper write (the .tex splice).
 MUTATION_OPS = {
     "update": cmd_update,
@@ -3482,26 +3461,20 @@ _assert_ops_field_exhaustive(OP_OWNED_FIELDS)
 def run_write_subcommand(
     doc: Path, sub: str, op: dict, *, propose: bool = False, synthesize: bool = False
 ) -> dict:
-    """Map a write subcommand name → its (status, result, apply_writes, comment)
+    """Map a write subcommand name → its (status, result, apply_writes)
     semantics and run it. One place owns the mapping, so the CLI dispatcher and
-    create_card.py (which picks the subcommand from a Task's safetyLevel) can't
+    create_card.py (which picks the subcommand from the card KIND) can't
     drift apart."""
-    if sub == "write-silent":
-        return cmd_write(doc, op, status=STATUS_COMPLETE, result=RESULT_SILENT_APPLIED,
-                         apply_writes=True, comment=False, synthesize=synthesize)
-    if sub == "write-with-comment":
-        return cmd_write(doc, op, status=STATUS_COMPLETE, result=RESULT_AUTO_APPLIED,
-                         apply_writes=True, comment=True, synthesize=synthesize)
     if sub == "complete-task":
         if propose:
-            # Level 3: the change is the *proposal* — draft the card, don't apply
+            # A proposal: the change is the *proposal* — draft the card, don't apply
             # the paper writes (.tex/.bib/…), leave the Task open (in-progress)
             # awaiting review.
             return cmd_write(doc, op, status=STATUS_IN_PROGRESS, result=None,
-                             apply_writes=False, comment=False, synthesize=synthesize)
+                             apply_writes=False, synthesize=synthesize)
         # Direct create the user opted into: land the artifact now.
         return cmd_write(doc, op, status=STATUS_COMPLETE, result=RESULT_DIRECT_CREATED,
-                         apply_writes=True, comment=False, synthesize=synthesize)
+                         apply_writes=True, synthesize=synthesize)
     die(f"not a write subcommand: {sub}")
     return {}  # unreachable
 
@@ -3512,13 +3485,13 @@ def run_write_subcommand(
 
 
 def _dispatch_subcommand(doc: Path, sub: str, sub_argv: list[str]) -> dict:
-    if sub in ("complete-task", "write-with-comment", "write-silent"):
+    if sub == "complete-task":
         p = argparse.ArgumentParser(prog=f"apply_response.py <doc> {sub}")
         p.add_argument("op", help="op-json string or @file")
         p.add_argument("--synthesize-task", action="store_true", dest="synthesize")
         if sub == "complete-task":
             p.add_argument("--propose", action="store_true",
-                           help="Level 3: draft the change as a proposal; leave the Task awaiting review")
+                           help="Draft the change as a proposal; leave the Task awaiting review")
         a = p.parse_args(sub_argv)
         op = parse_op_json(a.op)
         return run_write_subcommand(doc, sub, op, propose=getattr(a, "propose", False), synthesize=a.synthesize)
@@ -3589,7 +3562,7 @@ def main(argv: list[str]) -> int:
                 # carries (a texEdit, and now a bibEdit/settingsEdit/annotationEdit).
                 result = cmd_write(
                     doc, op, status=STATUS_COMPLETE, result=None,
-                    apply_writes=True, comment=False, synthesize=False,
+                    apply_writes=True, synthesize=False,
                 )
     except SystemExit:
         raise  # die() already reported + set the exit code

@@ -89,7 +89,7 @@ const landsAnAnswer = (s: Step) =>
   fences(s.body).some(
     (f) =>
       /create_card\.py/.test(f) ||
-      /apply_response\.py\s+\S+\s+(?:complete-task|complete-only|write-silent|write-with-comment)\b/.test(f),
+      /apply_response\.py\s+\S+\s+(?:complete-task|complete-only)\b/.test(f),
   );
 
 const isReply = (s: Step) => /^\d+\. \*\*Reply\b/.test(s.heading);

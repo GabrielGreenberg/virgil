@@ -145,7 +145,7 @@ shell argument like any other:
 
 | helper | free-text flags | id flags (stay inline) |
 |---|---|---|
-| `create_card.py` | `--body`, `--title`, `--notes`, `--item`, `--task-text`, `--original`, `--suggested`, `--explanation`, `--range`, `--bib-entry`, `--summary` | `--kind`, `--anchor`, `--safety-level`, `--label`, `--citekey`, `--cite-command`, `--author`, `--accept-task-kind`, `--range-occurrence`, `--unanchored` |
+| `create_card.py` | `--body`, `--title`, `--notes`, `--item`, `--task-text`, `--original`, `--suggested`, `--explanation`, `--range`, `--bib-entry`, `--summary` | `--kind`, `--anchor`, `--label`, `--citekey`, `--cite-command`, `--author`, `--accept-task-kind`, `--range-occurrence`, `--unanchored` |
 | `apply_response.py complete-only` | `--note` | `--result`, the request id |
 
 A double-quoted argv is the **silent** failure mode at its purest. Inside

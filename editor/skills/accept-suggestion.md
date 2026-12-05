@@ -1,7 +1,7 @@
 ---
 description: |
   Apply a drafted revision/cutter suggestion into a Virgil paper's .tex —
-  the "accept" half of the propose→review→apply loop (safety level 3).
+  the "accept" half of the propose→review→apply loop.
   Triggers on: "accept this suggestion", "apply the proposed revision",
   "land this rewrite", "yes, make that change", "accept the cut", or as
   the mechanical apply step when the user approves a pending suggestion
@@ -22,12 +22,12 @@ description: |
 
 # /editor/accept-suggestion $ARGUMENTS
 
-Consummate a **Level-3 proposal**. L3 ("propose a change for review") is the
-one safety level that *drafts* but doesn't *apply*: `/editor/draft-suggestion`
+Consummate a **proposal**. A proposal ("propose a change for review") is the
+one create that *drafts* but doesn't *apply*: `/editor/draft-suggestion`
 (and the `answer-*-comment` responders) land a **suggestion card** —
 `revision-suggestion` or `cutter-suggestion` — carrying `original_text` and a
 proposed `suggested_text`, with the replacement **not applied** (a `--range`
-anchor still lands — [_safety-levels.md](_safety-levels.md)) and the Task left
+anchor still lands — [_proposals.md](_proposals.md)) and the Task left
 awaiting review. This skill closes that loop: it splices the proposal into the
 document.
 
@@ -80,7 +80,7 @@ transaction — never hand-assemble a `texEdit` here.
      refuses it (see Applicability). A Cutter suggestion with an empty
      replacement is a cut and proceeds.
 
-2. **Stale-match pre-check (L3 trust).** Read the anchored paragraph and confirm
+2. **Stale-match pre-check (proposal trust).** Read the anchored paragraph and confirm
    `original_text` still appears there verbatim:
    ```bash
    python3 editor/scripts/get_para_context.py <docPath> <anchorUuid>
@@ -197,7 +197,7 @@ Done: refused <cardId> — <the op's reason, in plain words>. Nothing applied.
 - **Never hand-splice the `.tex`.** Route through `apply_response.py accept` so
   the splice, the status flip, the Task completion, the pen, and the
   stale-guard all live in one atomic transaction.
-- The stale-match guard is **load-bearing** for L3 trust: a proposal drafted
+- The stale-match guard is **load-bearing** for proposal trust: a proposal drafted
   against an older version of the paragraph must not silently overwrite newer
   text. If in doubt, refuse and re-draft.
 - Reversible: the splice is a normal document edit — the user can undo it in the

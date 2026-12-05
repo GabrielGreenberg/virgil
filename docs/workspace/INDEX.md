@@ -86,7 +86,7 @@ A "how do I…" / "what is…" UX question from the user
 ## The write path (every kind shares it)
 
 All Card writes flow through one contract — skills never write paper files
-directly. The diagram, the `safetyLevel` → subcommand mapping, and the pen /
+directly. The diagram, the kind → subcommand mapping, and the pen /
 atomic-write detail are in
 [structure.md → the write path](structure.md#the-write-path). The conceptual model
 is [VIRGIL.md → Cowork pattern](../architecture/VIRGIL.md#cowork-pattern).

@@ -256,7 +256,7 @@ the floor, never lower it):
 | `refused` / `impossible` | `noted` | the refusal patterns |
 | `withdrawn` | `noted` | the user retracted mid-run |
 | `errored` | `flagged` | something broke |
-| none (a Level-3 draft awaiting review, or a Task-less op) | `unremarkable` | the accept/reject reflection comes later |
+| none (a proposal awaiting review, or a Task-less op) | `unremarkable` | the accept/reject reflection comes later |
 | none, Task `status: failed` | `noted` | the run ended failed with no classified outcome |
 
 (The table mirrors `reflect.py`'s `RESULT_TIER` plus the one status-keyed row

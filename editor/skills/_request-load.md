@@ -25,7 +25,7 @@ Pick the row whose `id` is `<requestId>` (a real Task id and a
 `virtual:<panel>:<cardId>` id alike — the drain is the only place a virtual
 row exists). Everything a responder needs is on it: `kind`, `text`,
 `paragraphIds`, `selectedText`, `linkedTo`, and under `extra` the `status`,
-`safetyLevel`, `resultId` and `payload`.
+`resultId` and `payload`.
 
 **Why the raw row is wrong.** A bridged row's stored `text` is a SNAPSHOT
 taken when the bridge fired — often just the first few words the user typed
@@ -37,10 +37,9 @@ ask the user has since rewritten.
 
 **So, wherever a skill writes `<request.text>`** (a suggestion's
 `instructions`, a classify step, a surface banner) it means the drain row's
-`text`. Paragraph context, selected text and the Task's safety level come off
-the same row.
+`text`. Paragraph context and selected text come off the same row.
 
-**A `<requestId>` the drain does not emit is CLOSED** (terminal, or an L3
+**A `<requestId>` the drain does not emit is CLOSED** (terminal, or a
 proposal whose card already landed — `_common.is_request_open`). Re-running a
 closed Task is a no-op: report it and stop ([Idempotency](#idempotency-load-bearing)
 below). Do not go to the raw sidecar to find it.
@@ -62,7 +61,7 @@ from each skill, never restated in a skill's own words (task 1045).
    ```
    and stop. Do **not** test the row's `status` yourself: "is it `complete`?"
    both sends you to the raw row this rule forbids and misses the
-   answered-L3 state (`in-progress` WITH a `resultId` — the proposal is on
+   answered-proposal state (`in-progress` WITH a `resultId` — the proposal is on
    disk, awaiting the user's accept/reject). `is_request_open` covers both;
    the drain applies it.
 2. **The writer doors are the belt, not you.** A skill invoked directly with

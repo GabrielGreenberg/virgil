@@ -130,7 +130,7 @@ def propose(doc, *, panel, card_id, kind_label, task_id, anchor, original, sugge
     op = {
         "requestId": task_id, "panel": panel, "card": card,
         "kind": "suggestion", "text": "please revise", "paragraphIds": [anchor],
-        "safetyLevel": 3, "summary": "Drafted a suggestion", "clearSourceFlag": False,
+        "summary": "Drafted a suggestion", "clearSourceFlag": False,
     }
     return run(APPLY, str(doc), "complete-task", json.dumps(op), "--propose", "--synthesize-task")
 

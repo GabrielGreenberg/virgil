@@ -269,8 +269,8 @@ conventions for the orphans you do create are [gardening.md](gardening.md#orphan
    paragraph (refusing an absent / ambiguous span, one that cuts a command,
    group or math run, or one that overlaps an existing range), take the id from
    `create_card._gen_range_id`, and land the `\vlid…\vlidend` pair (a
-   `wrap-span` `anchorEdit`) in the same commit as the `linkedRange` link — at
-   every safety level, since the pair is the card's anchor, not a proposed edit.
+   `wrap-span` `anchorEdit`) in the same commit as the `linkedRange` link — a
+   proposal included, since the pair is the card's anchor, not a proposed edit.
    Never splice a `\vlid` pair by hand. An ANSWER to a phrase-pinned card (note/todo/report/proposal) inherits that
    card's span through the same resolver (task 1230) — no `--range`, no second
    `\vlid` pair; `move` keeps a range pair another card still holds.

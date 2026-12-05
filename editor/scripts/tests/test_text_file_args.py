@@ -108,7 +108,7 @@ TXT
 cat > "$t/ask" <<'TXT'
 add a footnote on O'Neill's `cost`
 TXT
-python3 "{CREATE}" "{sb}" --kind=footnote --anchor {ANCHOR} --safety-level 1 \\
+python3 "{CREATE}" "{sb}" --kind=footnote --anchor {ANCHOR} \\
     --body "@$t/body" --task-text "@$t/ask"; rc=$?
 rm -rf "$t"
 exit "$rc"
@@ -132,7 +132,7 @@ TXT
 cat > "$t/body" <<'TXT'
 {HAZARD}
 TXT
-python3 "{CREATE}" "{sb}" --kind=note --anchor 4402 --safety-level 1 \\
+python3 "{CREATE}" "{sb}" --kind=note --anchor 4402 \\
     --title "@$t/title" --body "@$t/body"; rc=$?
 rm -rf "$t"
 exit "$rc"
@@ -149,8 +149,7 @@ sb = sandbox()
 t = Path(tempfile.mkdtemp(prefix="t815n-"))
 (t / "body").write_text("Check $p$ in ``Bayle''.\n", encoding="utf-8")
 (t / "notes").write_text("first line\nsecond `line`\n", encoding="utf-8")
-r = subprocess.run([sys.executable, CREATE, str(sb), "--kind=todo", "--anchor", "4402",
-                    "--safety-level", "1", "--body", f"@{t / 'body'}", "--notes", f"@{t / 'notes'}"],
+r = subprocess.run([sys.executable, CREATE, str(sb), "--kind=todo", "--anchor", "4402", "--body", f"@{t / 'body'}", "--notes", f"@{t / 'notes'}"],
                    capture_output=True, text=True)
 check(r.returncode == 0, f"create_card exited 0 (stderr={r.stderr.strip()[:160]})")
 tid = out_of(r).get("cardId")
@@ -186,8 +185,7 @@ check("Could not find ``the'' source for $n$." in landed, "completion note byte-
 print("\n=== a missing @file fails loud, writes nothing ===")
 sb = sandbox()
 before = (sb / "virgil" / "footnotes.json").read_text()
-r = subprocess.run([sys.executable, CREATE, str(sb), "--kind=footnote", "--anchor", ANCHOR,
-                    "--safety-level", "1", "--body", "@/nonexistent/t815-body"],
+r = subprocess.run([sys.executable, CREATE, str(sb), "--kind=footnote", "--anchor", ANCHOR, "--body", "@/nonexistent/t815-body"],
                    capture_output=True, text=True)
 check(r.returncode != 0 and "text file not found" in r.stderr, "non-zero exit naming the missing file")
 check((sb / "virgil" / "footnotes.json").read_text() == before, "footnotes.json untouched")

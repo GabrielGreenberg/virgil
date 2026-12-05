@@ -666,7 +666,7 @@ def is_request_open(r: dict) -> bool:
     byte-mirror of TS `isRequestOpen`, two clauses and one gate:
 
       1. a terminal row is closed (`is_terminal_status`);
-      2. an L3 proposal that has already landed its card (`in-progress` WITH a
+      2. a proposal that has already landed its card (`in-progress` WITH a
          non-empty `resultId`) is ANSWERED, not open — the user owns
          accept/reject from here, so the drain must not re-nag.
 

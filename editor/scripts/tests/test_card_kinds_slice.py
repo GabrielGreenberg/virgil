@@ -104,8 +104,10 @@ CIT_REQ = "2d92d440-15ad-47ef-a216-de86c78ccae7"    # kind=citation, anchor 6602
 KEY = "bringhurst2004"                              # a real key in references.bib
 
 
-# ---------------------------------------------------------------- note (Workflow A, L1)
-print("\n=== note / Workflow A (req 826e, anchor 4402) / L1 silent ===")
+# ---------------------------------------------------------------- note (Workflow A, stale level)
+# The Task carries a stale on-disk safetyLevel — retired by task 943, so it is
+# IGNORED: the note lands as a direct create.
+print("\n=== note / Workflow A (req 826e, anchor 4402) / stale safetyLevel ignored → direct ===")
 sb = sandbox()
 set_safety(sb, NOTE_REQ, 1)
 BODY = "McKenzie's sociology of texts widens Genette's paratext to the whole material apparatus."
@@ -121,15 +123,15 @@ check(note.get("aiRequest") is False, "note aiRequest=false (Virgil-authored)")
 anc = (note.get("links") or [{}])[0].get("anchor", {})
 check(anc.get("type") == "textObject" and anc.get("textObjectIds") == ["4402"], "note anchored to 4402 (Mode-A textObject link)")
 req = next(r for r in load(sb, "ai-requests.json")["requests"] if r["id"] == NOTE_REQ)
-check(req["status"] == "complete" and req.get("result") == "silent-applied", "Task complete / silent-applied")
+check(req["status"] == "complete" and req.get("result") == "direct-created", "Task complete / direct-created (stale level ignored)")
 check(req.get("resultId") == nid, "Task resultId → the note")
 
 
-# ---------------------------------------------------------------- todo (Workflow B synth, L1)
-print("\n=== todo / Workflow B synth (anchor 4402) / L1 silent ===")
+# ---------------------------------------------------------------- todo (Workflow B synth, direct)
+print("\n=== todo / Workflow B synth (anchor 4402) / direct ===")
 sb = sandbox()
 r = run(CREATE, str(sb), "--kind=todo", "--body", "Cross-check the McKenzie page number.",
-        "--notes", "vs Genette", "--anchor", "4402", "--safety-level", "1")
+        "--notes", "vs Genette", "--anchor", "4402")
 check(r.returncode == 0, f"create_card exited 0 (stderr={r.stderr.strip()[:120]})")
 tid = out_of(r).get("cardId")
 items = load(sb, "todos.json")["items"]
@@ -141,7 +143,7 @@ check((todo.get("links") or [{}])[0].get("anchor", {}).get("textObjectIds") == [
 syn = next((r for r in load(sb, "ai-requests.json")["requests"] if r.get("resultId") == tid), None)
 check(syn is not None and syn["kind"] == "todo", "synthesized Task kind=todo")
 check(syn and syn["kind"] in AI_REQUEST_KINDS, "synthesized Task kind is a real AiRequestKind")
-check(syn and syn.get("safetyLevel") == 1 and syn.get("paragraphIds") == ["4402"], "synthesized Task carries safetyLevel + paragraphIds")
+check(syn and "safetyLevel" not in syn and syn.get("paragraphIds") == ["4402"], "synthesized Task carries paragraphIds and no safetyLevel (task 943)")
 
 
 # ---------------------------------------------------------------- citation (Workflow A direct + atom marker)
@@ -171,21 +173,16 @@ check("find-citation" in r.stderr, "error points at find-citation")
 check(len(load(sb, "citations.json")["citations"]) == ORIG_CITS, "no citation card landed on refusal")
 
 
-# ---------------------------------------------------------------- citation L2 (write-with-comment)
-print("\n=== citation / Workflow A / L2 write-with-comment (sibling note) ===")
+# ---------------------------------------------------------------- citation, stale level 2
+print("\n=== citation / Workflow A / stale safetyLevel 2 ignored → direct, no sibling note ===")
 sb = sandbox()
 set_safety(sb, CIT_REQ, 2)
 r = run(CREATE, str(sb), CIT_REQ, "--kind=citation", "--citekey", KEY, "--cite-command", "citep")
 check(r.returncode == 0, f"create_card exited 0 (stderr={r.stderr.strip()[:120]})")
-cid = out_of(r).get("citationId")
 check(len(load(sb, "citations.json")["citations"]) == ORIG_CITS + 1, "citation landed")
-notes = load(sb, "notes.json")["cards"]
-check(len(notes) == ORIG_NOTES + 1, f"exactly one sibling note appended (got {len(notes)})")
-sib = notes[-1]
-check(sib["kind"] == "note" and sib.get("aiRequest") is False, "sibling is a Virgil-authored note")
-check((sib.get("links") or [{}])[0].get("anchor", {}).get("textObjectIds") == ["6602"], "sibling note anchored to 6602")
+check(len(load(sb, "notes.json")["cards"]) == ORIG_NOTES, "no sibling note (the level-2 comment path is retired)")
 req = next(r for r in load(sb, "ai-requests.json")["requests"] if r["id"] == CIT_REQ)
-check(req.get("result") == "auto-applied", f"Task auto-applied (got {req.get('result')})")
+check(req.get("result") == "direct-created", f"Task direct-created (got {req.get('result')})")
 
 
 # ---------------------------------------------------------------- report (Workflow B synth, direct)
@@ -261,10 +258,10 @@ check(tex.count("\\vxid") >= 7 + 3, "three new \\vxid{}\\a rows added")
 
 
 # ---------------------------------------------------------------- example rejections
-print("\n=== example / rejects --safety-level and a requestId (direct tex-only) ===")
+print("\n=== example / rejects the retired --safety-level flag and a requestId (direct tex-only) ===")
 sb = sandbox()
 r = run(CREATE, str(sb), "--kind=example", "--body", "x", "--anchor", "2207", "--safety-level", "1")
-check(r.returncode != 0 and "safety" in r.stderr.lower(), "rejects --safety-level for example")
+check(r.returncode != 0 and "safety" in r.stderr.lower(), "the retired --safety-level flag is refused")
 r = run(CREATE, str(sb), CIT_REQ, "--kind=example", "--body", "x", "--anchor", "2207")
 check(r.returncode != 0 and "directly" in r.stderr.lower(), "rejects a requestId for example")
 
@@ -329,18 +326,6 @@ check(r.returncode == 0, f"footnote create exited 0 (stderr={r.stderr.strip()[:1
 fid = out_of(r).get("footnoteId")
 fn = next((f for f in load(sb, "footnotes.json")["footnotes"] if f["id"] == fid), {})
 check("aiOriginRequestId" not in fn, "footnote (id-equality atom) does NOT carry aiOriginRequestId")
-# L2 on a sidecar-only kind: the PRIMARY note is stamped; the L2 sibling comment is NOT.
-sb = sandbox()
-set_safety(sb, NOTE_REQ, 2)
-r = run(CREATE, str(sb), NOTE_REQ, "--kind=note", "--body", "Bodied.", "--title", "T")
-check(r.returncode == 0, f"L2 note create exited 0 (stderr={r.stderr.strip()[:120]})")
-pid = out_of(r).get("cardId")
-cards = load(sb, "notes.json")["cards"]
-check(len(cards) == ORIG_NOTES + 2, "L2 note: primary + sibling comment both appended")
-primary = next((c for c in cards if c["id"] == pid), {})
-sibling = next((c for c in cards if c.get("title") == "Virgil added a note"), {})
-check(primary.get("aiOriginRequestId") == NOTE_REQ, "L2 primary note carries aiOriginRequestId")
-check("aiOriginRequestId" not in sibling, "L2 sibling 'Virgil added a note' comment is NOT stamped")
 
 
 # ---------------------------------------------------------------- virtual card-flag id (chip 11)
@@ -406,9 +391,8 @@ check(note.get("aiOriginRequestId") == "todo-xk-1", "cross-kind note back-points
 req = next((r for r in load(sb, "ai-requests.json")["requests"] if r["id"] == "todo-xk-1"), {})
 check(req.get("status") == "complete" and req.get("result") == "direct-created", "todo Task completed / direct-created")
 check(req.get("resultId") == nid, "todo Task resultId → the answering note")
-# A level-3 todo → note is a PROPOSE: the note still lands (sidecar-only, no .tex to
-# withhold) but the Task is left in-progress / no terminal result — so answer-todo
-# must read the returned status and NOT mark the todo done (the major review finding).
+# A todo Task carrying a stale level 3 (retired, task 943) is NOT a proposal:
+# the note lands and the Task completes, exactly as a level-less one does.
 sb = sandbox()
 ar = json.loads((sb / "virgil/ai-requests.json").read_text())
 ar["requests"].append({"id": "todo-xk-l3", "kind": "todo", "text": "Analyze.",
@@ -416,18 +400,16 @@ ar["requests"].append({"id": "todo-xk-l3", "kind": "todo", "text": "Analyze.",
 (sb / "virgil/ai-requests.json").write_text(json.dumps(ar, indent=2) + "\n")
 o = out_of(run(CREATE, str(sb), "todo-xk-l3", "--kind=note", "--accept-task-kind", "todo",
                "--body", "Because.", "--title", "Why"))
-check(o.get("status") == "in-progress" and o.get("result") is None, "L3 todo→note is a proposal (status=in-progress, no terminal result)")
-check(any(c["id"] == o.get("cardId") for c in load(sb, "notes.json")["cards"]), "L3 proposal note still lands (sidecar-only)")
-l3 = next(r for r in load(sb, "ai-requests.json")["requests"] if r["id"] == "todo-xk-l3")
-check(l3["status"] == "in-progress", "L3 todo Task left in-progress — answer-todo must NOT flip done here")
+check(o.get("status") == "complete" and o.get("result") == "direct-created",
+      f"stale level-3 todo→note is a direct create, not a proposal (out={o})")
+check(any(c["id"] == o.get("cardId") for c in load(sb, "notes.json")["cards"]), "the answering note lands")
 
 
 # ---------------------------------------------------------------- one resolver: re-run + --synthesize (task 1110)
-print("\n=== task 1110: an L3 carded create re-run is a no-op naming the first card ===")
+print("\n=== task 1110: a carded create re-run is a no-op naming the first card ===")
 sb = sandbox()
-set_safety(sb, NOTE_REQ, 3)
 o1 = out_of(run(CREATE, str(sb), NOTE_REQ, "--kind=note", "--body", "First.", "--title", "T1"))
-check(o1.get("status") == "in-progress" and o1.get("cardId"), f"L3 first create lands a proposal (out={o1})")
+check(o1.get("status") == "complete" and o1.get("cardId"), f"first create lands the card (out={o1})")
 r2 = run(CREATE, str(sb), NOTE_REQ, "--kind=note", "--body", "Second.", "--title", "T2")
 o2 = out_of(r2)
 check(r2.returncode == 0 and o2.get("noop") and o2.get("cardId") == o1.get("cardId"),

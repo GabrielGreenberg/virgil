@@ -118,12 +118,9 @@ matters" (write a note). Read the todo and dispatch.
      rm -rf "$t"
      exit "$rc"
      ```
-     `create_card.py` picks the subcommand from the Task's `safetyLevel`
-     ([_safety-levels.md](_safety-levels.md)) — you don't pick it.
-     At level 3 the note still lands (it's sidecar-only — there's no `.tex` to
-     withhold), but the Task is left `in-progress`, awaiting review. **Read the
-     returned JSON `status`** to finalize (step 4): `complete` is terminal;
-     `in-progress` means the answer is a proposal, *not done yet*.
+     A note is a direct create ([_proposals.md](_proposals.md)) — it lands and
+     the Task completes. **Read the returned JSON `status`** to finalize
+     (step 4): `complete` is terminal.
 
      **Pin to the words when the answer is about the words** (task 1197): if your
      note is about a specific phrase or sentence rather than the paragraph as a
@@ -132,7 +129,7 @@ matters" (write a note). Read the todo and dispatch.
      A Task already filed on a selection keeps its span without the flag. Rule +
      refusals: [create-card.md](create-card.md) → "Phrase or paragraph?".
 
-   - **Text edit → suggestion card (L3 propose).**
+   - **Text edit → suggestion card (propose).**
      One `create_card.py --kind=suggestion` call builds and lands the
      suggestion card (task 1044): the door anchors it to the source todo's own
      anchor, files it in `revisions.json`, mints the id / self-link, stamps
@@ -162,7 +159,7 @@ matters" (write a note). Read the todo and dispatch.
      The card lands and the todo's Task is left **awaiting review** (`status:
      in-progress`), the change not applied until the user accepts via
      `/editor/accept-suggestion` (a `--range` anchor still lands —
-     [_safety-levels.md](_safety-levels.md)). This is the L3 propose path, *not* legacy
+     [_proposals.md](_proposals.md)). This is the propose path, *not* legacy
      default-apply.
 
    - **Footnote → one hop.** The tier-1 call from step 2, verbatim; it drains
@@ -213,8 +210,8 @@ matters" (write a note). Read the todo and dispatch.
      `aiRequest` is already cleared by the landing call. **Never** flip `done`
      with a file-editing tool on `todos.json` — a raw write races the app's
      autosave of that sidecar and skips the version bump.
-   - **`status: in-progress`** (a level-3 **proposal** — a note or a suggestion
-     card): leave the todo `done: false`. Don't flip `done` on an answer the
+   - **`status: in-progress`** (a **proposal** — a suggestion card): leave the
+     todo `done: false`. Don't flip `done` on an answer the
      user hasn't accepted. Know what that leaves behind: the contract stamps the
      card's id as the Task's `resultId`, and an `in-progress` Task WITH a
      `resultId` counts as **answered** (`is_request_open`), so `/editor/review`
@@ -222,8 +219,7 @@ matters" (write a note). Read the todo and dispatch.
      automatically when the user ACCEPTS it — in the editor (Accept / Keep /
      Insert below) or via `/editor/accept-suggestion` — and completes the Task
      `accepted`; a reject completes it `rejected` and leaves the todo open (task
-     1043). An L3 **note** proposal has no accept step, so the user ticks that
-     todo themselves — say so in the reply only on the note path.
+     1043).
    - **`status: failed`** (the could-not-act close, result `impossible`):
      leave the todo `done: false`. Nothing was done, so ticking it off would
      report a failure as finished work and change the user's own todo. The
@@ -240,10 +236,6 @@ matters" (write a note). Read the todo and dispatch.
    - Sibling note path (`status: complete`):
      ```
      Done: drafted note <newId> for todo <cardId>, request <requestId>. Output: notes.json (+ ai-requests.json, todos.json done+aiRequest, notifications, version).
-     ```
-   - Sibling note path (`status: in-progress`, a level-3 proposal):
-     ```
-     Drafted note <newId> as a proposal for todo <cardId>, request <requestId> — awaiting review (todo left open; tick it done once you accept the note). Output: notes.json (+ ai-requests.json status, todos.json aiRequest cleared, notifications, version).
      ```
    - Footnote path (tier 1, one hop):
      ```

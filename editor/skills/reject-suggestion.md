@@ -1,7 +1,7 @@
 ---
 description: |
   Dismiss a drafted revision/cutter suggestion in a Virgil paper — the
-  "reject" half of the propose→review→apply loop (safety level 3).
+  "reject" half of the propose→review→apply loop.
   Triggers on: "reject this suggestion", "dismiss the proposed revision",
   "no, don't make that change", "decline this rewrite", "drop the cut",
   or as the mechanical dismissal step when the user turns down a pending
@@ -19,11 +19,11 @@ description: |
 
 # /editor/reject-suggestion $ARGUMENTS
 
-Dismiss a **Level-3 proposal**. The mirror of
+Dismiss a **proposal**. The mirror of
 [`accept-suggestion`](accept-suggestion.md): where accept splices the proposal
 into the document, reject turns it down — the `.tex` is **never touched** (a
 `--range` card's `\vlid` pair, placed when it was drafted, stays where it is —
-[_safety-levels.md](_safety-levels.md)).
+[_proposals.md](_proposals.md)).
 
 Like the other existing-card ops it resolves the card with
 [`card_by_id.py`](../scripts/card_by_id.py) and routes the change through the one

@@ -126,9 +126,9 @@ TIER_ORDER = {TIER_UNREMARKABLE: 0, TIER_NOTED: 1, TIER_FLAGGED: 2}
 # Keyed by the apply_response RESULT_* values (kept in sync with that module's
 # ALL_RESULTS; the test slice pins every value maps here).
 RESULT_TIER = {
-    "accepted": TIER_UNREMARKABLE,       # L3 propose→accept worked
-    "auto-applied": TIER_UNREMARKABLE,   # L2 apply+comment, clean
-    "silent-applied": TIER_UNREMARKABLE, # L1 silent, clean (dream still audits)
+    "accepted": TIER_UNREMARKABLE,       # propose→accept worked
+    "auto-applied": TIER_UNREMARKABLE,   # in-place update / mutation, clean
+    "silent-applied": TIER_UNREMARKABLE, # pre-943 rows only (write-silent retired)
     "direct-created": TIER_UNREMARKABLE, # user opted into a direct create
     "rejected": TIER_NOTED,              # the rejection corpus — read it
     "refused": TIER_NOTED,               # the refusal patterns — read it
@@ -350,11 +350,11 @@ def _live_request_text(doc, row: dict) -> str:
 
 
 def _read_task(doc: Path, task_id: str) -> dict:
-    """Resolve <taskId> to {found, kind, status, result, paragraphIds, safetyLevel,
+    """Resolve <taskId> to {found, kind, status, result, paragraphIds,
     text, source}. Tolerant: "-" / not-found → a Task-less stub (result=None),
     so a mechanical op or a stale id still reflects (with a noted gap)."""
     blank = {"found": False, "kind": None, "status": None, "result": None,
-             "paragraphIds": [], "safetyLevel": None, "text": "", "source": None}
+             "paragraphIds": [], "text": "", "source": None}
     if task_id in ("-", "", "none", "None"):
         return {**blank, "source": "task-less"}
 
@@ -373,7 +373,6 @@ def _read_task(doc: Path, task_id: str) -> dict:
                     "kind": r.get("kind"), "status": r.get("status"),
                     "result": r.get("result"),
                     "paragraphIds": r.get("paragraphIds") or [],
-                    "safetyLevel": r.get("safetyLevel"),
                     # The linked card's CURRENT ask, not the row's bridge-time
                     # snapshot — the same read the drain makes (task 980;
                     # `_request-load.md`). Kept for terminal rows too, which

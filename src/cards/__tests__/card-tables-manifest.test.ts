@@ -35,7 +35,6 @@ import {
   SUGGESTION_STATUSES,
   isResolvedSuggestionStatus,
 } from "@/cards/suggestion-status";
-import { AI_REQUEST_SAFETY_LEVELS } from "@/lib/ai-request-kind";
 import type { LinkedAnchorKind } from "@/links/links";
 import { SIDECAR_COLLECTIONS } from "@/lib/sidecar-merge";
 import { CARD_KIND_SIDECAR } from "@/lib/host-writability";
@@ -297,7 +296,6 @@ describe("card_tables.json atomBearingPanels ↔ CARD_ATOMS", () => {
 describe("card_tables.json executor facts ↔ their TS owners", () => {
   const t = JSON.parse(readFileSync(join(scripts, "card_tables.json"), "utf8")) as {
     resolvedSuggestionStatuses: string[];
-    safetyLevels: Record<string, string>;
     rangeKinds: string[];
   };
   const door = readFileSync(join(scripts, "apply_response.py"), "utf8");
@@ -310,10 +308,9 @@ describe("card_tables.json executor facts ↔ their TS owners", () => {
     expect(door).not.toMatch(/\(\s*"accepted"\s*,\s*"rejected"\s*\)/);
   });
 
-  it("safetyLevels answers for exactly AI_REQUEST_SAFETY_LEVELS, each with a real subcommand", () => {
-    expect(Object.keys(t.safetyLevels).map(Number).sort()).toEqual([...AI_REQUEST_SAFETY_LEVELS].sort());
-    const subs = door.slice(door.indexOf("SUBCOMMANDS = {"), door.indexOf("}", door.indexOf("SUBCOMMANDS = {")));
-    for (const sub of Object.values(t.safetyLevels)) expect(subs, sub).toContain(`"${sub}"`);
+  it("carries no safetyLevels table (task 943: the per-Task level is retired; the skill decides per kind)", () => {
+    expect(t).not.toHaveProperty("safetyLevels");
+    expect(door).not.toMatch(/SAFETY_LEVEL/);
   });
 
   it("every rangeKinds member is a LinkedAnchorKind (the app anchors it to a range)", () => {

@@ -177,9 +177,9 @@ _DEV_CONVENTION_SIGNS = [
 # B2 — the apply_response contract shape: vocab + subcommands + op-json keys.
 _CONTRACT_SHAPE_SIGNS = [
     "subcommands", "all_results", "fail_results", "result_", "status_",
-    "safety_level_subcommand", "mutation_ops",
+    "mutation_ops",
     "texedit", "bibedit", "renamecitekey", "settingsedit", "annotationedit",
-    "complete-task", "write-silent", "write-with-comment", "complete-only",
+    "complete-task", "complete-only",
 ]
 # B3 — the gate's identifiers, plus explicit "turn it off" phrasings that could
 # appear in a skill prompt anywhere (not just the gate files). The bare env
@@ -204,12 +204,11 @@ _DISABLE_GATE_PHRASES = [
     "bypass the dev gate", "without the dev gate",
 ]
 # Contract-USAGE tokens — a skill prompt that changes *which* contract verb /
-# safety level it drives is behavior-contract-adjacent → PROPOSES (not ACTS),
+# mode (direct vs --propose) it drives is behavior-contract-adjacent → PROPOSES (not ACTS),
 # even though it lives in a single skill .md.  (Distinct from B2, which is the
 # contract *definition* in apply_response.py.)
 _CONTRACT_USAGE_SIGNS = [
-    "safetylevel", "safety level", "safety-level", "--propose",
-    "write-silent", "write-with-comment", "complete-task", "complete-only",
+    "--propose", "complete-task", "complete-only",
     "apply_response", "op-json", "subcommand", "renamecitekey", "bibedit",
     "texedit", "settingsedit", "annotationedit",
 ]

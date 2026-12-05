@@ -14,7 +14,7 @@
  *   1. `complete` / `failed` are the v1 terminal statuses (legacy
  *      `draft` / `submitted` and v1 `pending` / `in-progress`, and a
  *      status-absent row, are otherwise open).
- *   2. An L3 (safetyLevel 3 / propose) responder deliberately leaves its Task
+ *   2. A proposing responder (`complete-task --propose`) deliberately leaves its Task
  *      `in-progress` while stamping `resultId` the moment its proposal card
  *      lands (`apply_response.cmd_write`). Once that card exists the USER owns
  *      accept/reject in the editor, so the drain must not re-nag — an
