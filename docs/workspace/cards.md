@@ -1,4 +1,4 @@
-<!-- last-verified: 0067607a 2026-12-04 -->
+<!-- last-verified: 67de7f2b 2026-12-05 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#card-kind-taxonomy -->
 <!-- covers-code: src/cards/types.ts, src/cards/card-registry.tsx, src/cards/predicates.ts, src/cards/has-content.ts, src/cards/lifecycle/run-event.ts, src/cards/lifecycle/card-lifecycle-signal.ts, src/cards/lifecycle/useCardLifecycleReconciler.ts, src/panels/panel-registry.ts, src/panels/_shared/card-archive-actions.tsx, src/panels/_shared/card-archive-view.tsx, src/panels/_shared/CardViewModeMenu.tsx, src/components/panel-primitives.tsx, src/lib/types.ts, src/hooks/useReports.ts, src/lib/ai-request-bridge.ts, src/cards/drop-specs/index.ts, src/components/drop-mode/card-drop-gesture.ts, src/components/icons/DropChevrons.tsx, src/hooks/useReconcileModeAAnchors.ts, src/links/resolve-card-anchor.ts -->
 
@@ -118,7 +118,7 @@ load. ADDITIVE/optional; mechanism in [anchoring.md](anchoring.md).
 | `revision-suggestion` | Revisions (poly) | `revisions.json` · `cards` | `"suggestion"` | anchor (A or B) | `status`; `author` |
 | `report` | Reports (poly) | `reports.json` · `cards` | `"report"` | anchor (A or B) | `author` byline (human/ai) |
 | `report-request` | Reports (poly) | `reports.json` · `cards` | `"report-request"` | anchor (A or B) | `aiRequest` → Task `report` |
-| `example` | Examples | *(none — `examples.json` retired, task 726)* | — | **is a TextObject** (`exampleBlock`, `\vexid`/`\vxid`); the card is a projection of the live block | none |
+| `example` | Examples | *(none — `examples.json` holds only source metadata, task 1678)* | — | **is a TextObject** (`exampleBlock`, `\vexid`/`\vxid`); the card is a projection of the live block | none |
 | `error` | Errors | *(not persisted)* | — | maps to a `.tex` line / paragraph | ephemeral — re-derived each lint pass |
 
 The **Task** (`ai-requests.json` · `requests`) is **not a CardKind** — it persists

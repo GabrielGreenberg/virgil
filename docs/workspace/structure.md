@@ -1,4 +1,4 @@
-<!-- last-verified: 0067607a 2026-12-04 -->
+<!-- last-verified: 67de7f2b 2026-12-05 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#code-organization, docs/architecture/VIRGIL.md#sidecar-and-panel-inventory, docs/architecture/VIRGIL.md#cowork-pattern -->
 <!-- covers-code: src/lib/storage-fsa.ts, src/panels/panel-registry.ts, editor/scripts, library/lib/skill-sync.ts -->
 
@@ -72,9 +72,9 @@ reported — [The daemon half](../agents/laws/cross-window-store-stability.md).
   `footnotes.json`, `citations.json`, `cutter.json`, `revisions.json`,
   `reports.json`, `archive.json`, plus the bibliography support
   files `bib-settings.json` / `bib-review-requests.json` / `annotations.json`.
-  (`examples.json` is RETIRED since task 726 — the app neither reads nor writes it;
-  an example exists only as its `\ex … \xe` block in the `.tex`. It stays a
-  `legacy` row in `SIDECAR_VALUE` so an old folder's copy is still recognised.)
+  (`examples.json` was retired by task 726 and REVIVED by task 1678 for one job:
+  per-example source metadata — citekey + locator keyed by `\vexid`. The example
+  itself still exists only as its `\ex … \xe` block in the `.tex`.)
   (`reports.json` was renamed from `quotations.json` in the card-system refactor;
   a legacy `comments.json` survives; `suggestions.json` is a retired `legacy` row, task 1360. **Errors are not
   persisted** — they re-derive from the live LaTeX lint.)
