@@ -1,5 +1,6 @@
 "use client";
 
+import { cardBodyRoomRef } from "@/lib/card-body-room";
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import type { BibEntry } from "@/lib/types";
 import type { SaveBibEntry } from "@/hooks/useCitations";
@@ -928,7 +929,7 @@ export default function BibEntryCard({
            ratified `cardBody` (px-3): the title + library meta + multi-pod
            publication-details / BibTeX-fields / annotations layout reads
            better with the extra breathing room (backlog #28 exemption). */
-        <div className={`${PANEL.cardInner} ${cardBodyScroll(isPoppedOut)}`}>
+        <div ref={cardBodyRoomRef} className={`${PANEL.cardInner} ${cardBodyScroll(isPoppedOut)}`}>
           {titleLine}
           {/* Library membership chips + verification / processing-tier status
               row — a standard body meta row under the title (was header layers

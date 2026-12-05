@@ -1,5 +1,6 @@
 "use client";
 
+import { cardBodyRoomRef } from "@/lib/card-body-room";
 import {
   useCallback,
   useEffect,
@@ -1185,6 +1186,7 @@ export function CitationCard({
       ) : (
         <>
           <div
+            ref={cardBodyRoomRef}
             className={`${PANEL.cardBody} relative min-w-0 ${cardBodyScroll(isPoppedOut)}`}
             onClick={(e) => e.stopPropagation()}
           >

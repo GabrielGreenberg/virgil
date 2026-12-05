@@ -5903,11 +5903,23 @@ body[data-drop-mode-active="true"] {
    long note ran off the page. `overscroll-behavior: contain` keeps a wheel at
    the body's end from chaining into the document scroll. Applied through
    `cardBodyScroll()` (panel-primitives); card-body-scroll-census.test.ts
-   fails on an expanded body that hand-rolls or omits it. */
+   fails on an expanded body that hand-rolls or omits it.
+
+   Task 1683: the half-pane cap is position-blind — a card expanded low on
+   screen still ran past the window bottom. `--card-room-h` (the room between
+   the body's top and its viewport's bottom, minus the card's footer chrome
+   and a margin) is published per body by `cardBodyRoomRef`
+   (src/lib/card-body-room.ts) at expand + on resize settle — never per
+   scroll frame. The cap is `min(half-pane, room)`, held up by a floor so a
+   card at the very bottom is not crushed (the user scrolls the document). */
 .card-body-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
-  max-height: min(50vh, calc(var(--scroll-viewport-h, 100dvh) * 0.5));
+  --card-body-floor: 120px;
+  max-height: max(
+    var(--card-body-floor),
+    min(50vh, calc(var(--scroll-viewport-h, 100dvh) * 0.5), var(--card-room-h, 100dvh))
+  );
 }
 
 /* The ONE card-textarea sizing rule (task 1524). A plain `<textarea>` card

@@ -1,5 +1,6 @@
 "use client";
 
+import { cardBodyRoomRef } from "@/lib/card-body-room";
 import { useState, useRef, useMemo, useCallback } from "react";
 import type { TodoItem } from "@/lib/types";
 import {
@@ -136,7 +137,7 @@ export function TodoRow({
       kind="todo"
       headerTrailing={<TodoDoneToggle done={item.done} onToggle={() => onToggle(item.id)} hintPos="above" />}
     >
-      <div className={`${PANEL.cardBody} ${cardBodyScroll(isPoppedOut)}${isPoppedOut ? " flex flex-col" : ""}`}>
+      <div ref={cardBodyRoomRef} className={`${PANEL.cardBody} ${cardBodyScroll(isPoppedOut)}${isPoppedOut ? " flex flex-col" : ""}`}>
         <CardTitleInput
           defaultValue={item.text}
           onChange={(t) => onUpdate(item.id, t)}

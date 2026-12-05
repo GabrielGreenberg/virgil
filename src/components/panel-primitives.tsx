@@ -21,6 +21,7 @@
  *  </div>
  */
 
+import { cardBodyRoomRef } from "@/lib/card-body-room";
 import { type ReactNode, type RefObject, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, forwardRef, useState, useRef, useEffect, useLayoutEffect, useCallback, useId, createContext, useContext, Children, cloneElement, isValidElement, useMemo } from "react";
 import type { JSONContent } from "@tiptap/react";
 import { usePaneResizeHandle } from "@/lib/pane-resize";
@@ -2160,6 +2161,7 @@ export function EditableCard({
         </div>
       ) : (
       <div
+        ref={cardBodyRoomRef}
         className={`relative ${PANEL.cardBody} ${cardBodyScroll(isPoppedOut)}`}
         style={{
           ...(partnerClaim
