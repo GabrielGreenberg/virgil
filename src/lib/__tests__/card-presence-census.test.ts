@@ -12,23 +12,17 @@
 // highlight reconciler stamps every copy) and `closest("[data-card-key]")`
 // (walking UP from an event target that already IS one copy).
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { walkFiles } from "./_source-scan";
 
 const SRC = join(__dirname, "..", "..");
 const DOOR = "lib/card-presence.ts";
 
-function walk(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) {
-      if (name === "__tests__" || name === "node_modules") continue;
-      walk(p, out);
-    } else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) {
-      out.push(p);
-    }
-  }
-  return out;
+function sourceFiles(): string[] {
+  return walkFiles(SRC, { skipDirs: ["__tests__"] }).filter(
+    (p) => /\.(ts|tsx)$/.test(p) && !/\.test\.tsx?$/.test(p),
+  );
 }
 
 /** A single-element pick whose selector (within the call's first ~240 chars)
@@ -39,7 +33,7 @@ const SINGLE_PICK =
 describe("CENSUS: one door picks which presence of a card (task 1686)", () => {
   it("no single-element `data-card-key` pick outside card-presence.ts", () => {
     const offenders: string[] = [];
-    for (const file of walk(SRC)) {
+    for (const file of sourceFiles()) {
       const rel = relative(SRC, file);
       if (rel === DOOR) continue;
       const text = readFileSync(file, "utf8");
