@@ -162,13 +162,12 @@ describe("both families search the same suggestion fields", () => {
 // The family has an SSOT for "what would land" (`suggestionReplacement`); a new
 // per-field read of `suggested_text` is how this class reopens. Sanctioned:
 //  - the vocabulary module (the speller itself);
-//  - the two loaders + clones (`useRevisions` / `useCutter`: field copies, not
-//    "what lands" reads);
+//  - the family loader + clone (`useCommentSuggestionFamily`, shared by
+//    Revisions and Cutter since task 201: field copies, not "what lands" reads);
 //  - the morph's superseded-draft line (it needs the AI draft AS the draft).
 const ALLOW = new Set([
   "src/panels/_shared/suggestion-field-vocabulary.ts",
-  "src/hooks/useRevisions.ts",
-  "src/hooks/useCutter.ts",
+  "src/hooks/useCommentSuggestionFamily.ts",
   "src/cards/morphs/index.ts",
 ]);
 

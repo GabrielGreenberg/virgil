@@ -10,7 +10,8 @@
  * discriminator and salvages the fields the target shape can hold, preserving
  * `id` / `createdAt` / `links` (anchors) so a popped-then-morphed card survives
  * (the float-key remap in `convertCardWithRemap` keeps its window). The per-doc
- * hook (`useRevisions.convertCard`, `useCutter.convertCard`,
+ * hook (the comment/suggestion family's `convertCard` — shared by Revisions
+ * and Cutter —
  * `useReports.convertCard`, `useNotes.convertCard`) calls the registered
  * transform inside its own `update` so the right sidecar mutates.
  *
@@ -20,10 +21,8 @@
 import { emptyRichContent, normalizeRichContent } from "@/lib/footnote-content";
 import type { JSONContent } from "@tiptap/react";
 import type {
-  RevisionRequestCard,
-  RevisionSuggestionCard,
-  CutterCommentCard,
-  CutterSuggestionCard,
+  FamilyCommentCard,
+  FamilySuggestionCard,
   ReportCard,
   ReportRequestCard,
   UserNote,
@@ -105,12 +104,15 @@ export function canMorphSuggestion(s: { status?: string }): boolean {
   return !isResolvedSuggestionStatus(s.status);
 }
 
-/* ── Revisions: comment ⇄ suggestion ──────────────────────────────────
- * Extracted verbatim from the old inline `useRevisions.convertCard` salvage
- * (the revisions seed). comment → suggestion flattens the rich body;
- * suggestion → comment drops only the author byline (task 898). */
+/* ── The comment/suggestion FAMILY: comment ⇄ suggestion ──────────────
+ * ONE converter pair for both panels that host the family (Revisions and
+ * Cutter — the record shape is one, `FamilyCommentCard`/`FamilySuggestionCard`;
+ * task 201). It was two byte-identical twins, and every fix that landed on one
+ * twin had to be re-landed on the other (072/074/198/199). comment →
+ * suggestion flattens the rich body; suggestion → comment drops only the author
+ * byline (task 898). */
 
-function revisionRequestToSuggestion(c: RevisionRequestCard): RevisionSuggestionCard {
+function familyCommentToSuggestion(c: FamilyCommentCard): FamilySuggestionCard {
   return {
     kind: "suggestion",
     id: c.id,
@@ -140,7 +142,7 @@ function revisionRequestToSuggestion(c: RevisionRequestCard): RevisionSuggestion
   };
 }
 
-function revisionSuggestionToRequest(s: RevisionSuggestionCard): RevisionRequestCard {
+function familySuggestionToComment(s: FamilySuggestionCard): FamilyCommentCard {
   // Salvage BOTH the user's revision text and their Explanation into the
   // free-form comment body — a comment has no `explanation` field, so dropping
   // it silently was the 074 data-loss class one direction over (task 199). Each
@@ -163,77 +165,16 @@ function revisionSuggestionToRequest(s: RevisionSuggestionCard): RevisionRequest
   };
 }
 
-registerCardMorph("revision-comment", (card) =>
-  revisionRequestToSuggestion(card as RevisionRequestCard),
-);
-registerCardMorph(
-  "revision-suggestion",
-  (card) => revisionSuggestionToRequest(card as RevisionSuggestionCard),
-  (card) => canMorphSuggestion(card as RevisionSuggestionCard),
-);
-
-/* ── Cutter: comment ⇄ suggestion ─────────────────────────────────────
- * Symmetric with revisions (the cutter comment/suggestion shapes mirror the
- * revision ones), with the same declared drops in each direction. */
-
-function cutterCommentToSuggestion(c: CutterCommentCard): CutterSuggestionCard {
-  return {
-    kind: "suggestion",
-    id: c.id,
-    createdAt: c.createdAt,
-    author: "human",
-    // Task 696: the APPLY dialect. `selectedLatex` is the span's inline LaTeX,
-    // which is what `locateSpan` byte-matches; `selectedText` is the flattened
-    // relocation line and can only match a span with no markup at all. A
-    // pre-696 comment has only the latter — it seeds as before and the apply
-    // path's plain-text rung repairs it there, where BOTH dialects are in hand.
-    original_text: c.selectedLatex ?? c.selectedText ?? "",
-    suggested_text: "",
-    explanation: "",
-    user_text: c.text,
-    instructions: "",
-    status: "pending",
-    selectedText: c.selectedText,
-    // The rich capture travels with the string it is the twin of (task 488) —
-    // a morph is not a re-capture, and dropping it would silently demote the
-    // card's "Original" to the flattened line. The LaTeX form (task 696)
-    // travels for the same reason: it is what `original_text` above was just
-    // seeded from, so losing it here would make the next morph back disagree
-    // with this one about what the user selected.
-    selectedContent: c.selectedContent,
-    selectedLatex: c.selectedLatex,
-    links: c.links,
-  };
+for (const prefix of ["revision", "cutter"] as const) {
+  registerCardMorph(`${prefix}-comment`, (card) =>
+    familyCommentToSuggestion(card as FamilyCommentCard),
+  );
+  registerCardMorph(
+    `${prefix}-suggestion`,
+    (card) => familySuggestionToComment(card as FamilySuggestionCard),
+    (card) => canMorphSuggestion(card as FamilySuggestionCard),
+  );
 }
-
-function cutterSuggestionToComment(s: CutterSuggestionCard): CutterCommentCard {
-  // Symmetric with the revision twin (task 199): fold the cut's Explanation
-  // into the free-form comment body alongside the user text so neither is lost
-  // and only the declared byline drops (task 898).
-  const parts = suggestionCommentParts(s);
-  const bodyText = parts.filter(Boolean).join("\n\n");
-  return {
-    kind: "comment",
-    id: s.id,
-    createdAt: s.createdAt,
-    text: bodyText,
-    content: richFromParagraphs(parts),
-    aiRequest: false,
-    selectedText: s.selectedText ?? s.original_text ?? undefined,
-    selectedContent: s.selectedContent,
-    selectedLatex: s.selectedLatex,
-    links: s.links,
-  };
-}
-
-registerCardMorph("cutter-comment", (card) =>
-  cutterCommentToSuggestion(card as CutterCommentCard),
-);
-registerCardMorph(
-  "cutter-suggestion",
-  (card) => cutterSuggestionToComment(card as CutterSuggestionCard),
-  (card) => canMorphSuggestion(card as CutterSuggestionCard),
-);
 
 /* ── Reports: report ⇄ report-request ─────────────────────────────────
  * The rich body (`content`/`text`) carries across; a report's title + author

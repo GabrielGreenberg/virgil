@@ -465,7 +465,9 @@ describe("archived-with CENSUS", () => {
   });
 
   it("every carrying hook's setArchived writes through setArchivedFlag", () => {
-    for (const f of ["useNotes", "useTodos", "useCutter", "useReports", "useRevisions"]) {
+    // Cutter + Revisions share ONE card store since task 201 — the family hook
+    // carries both panels' setArchived.
+    for (const f of ["useNotes", "useTodos", "useCommentSuggestionFamily", "useReports"]) {
       const code = read(`src/hooks/${f}.ts`);
       expect(code, f).toMatch(/setArchivedFlag\(/);
       expect(code, f).not.toMatch(/\{\s*\.\.\.(c|i),\s*archived\s*\}/);

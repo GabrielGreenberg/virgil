@@ -137,6 +137,10 @@ type Disposition =
    *  `EditorPane.tsx` — so a wrapper that stops consuming THIS door (or starts
    *  consuming a different one) fails here rather than passing on its name. */
   | { wiredBy: string; via: string }
+  /** ONE door shared by several hosts (the comment/suggestion family hook,
+   *  task 201, serves both Revisions and Cutter): every host's wiring must
+   *  hold, each checked exactly as a single `{ wiredBy, via }` is. */
+  | { wiredEach: readonly { wiredBy: string; via: string }[] }
   /** Cannot strand a row. The reason is the whole value of the entry — it is
    *  the claim a future reader gets to check. */
   | { exempt: string };
@@ -159,13 +163,11 @@ const CENSUS: Record<string, Disposition> = {
     wiredBy: "deleteReportCard",
     via: "rawDelete: reportsHookRaw.deleteCard",
   },
-  "useCutter.ts#deleteCard": {
-    wiredBy: "deleteCutterCard",
-    via: "rawDelete: cutterHookRaw.deleteCard",
-  },
-  "useRevisions.ts#deleteCard": {
-    wiredBy: "deleteRevisionCard",
-    via: "rawDelete: revisionsHookRaw.deleteCard",
+  "useCommentSuggestionFamily.ts#deleteCard": {
+    wiredEach: [
+      { wiredBy: "deleteCutterCard", via: "rawDelete: cutterHookRaw.deleteCard" },
+      { wiredBy: "deleteRevisionCard", via: "rawDelete: revisionsHookRaw.deleteCard" },
+    ],
   },
   // The one flag-bearing kind NOT on `makeUnbridgingDelete` (an inline atom: no
   // D6 signal, and its removal mechanism varies — editor-handle splice vs
@@ -177,9 +179,10 @@ const CENSUS: Record<string, Disposition> = {
   },
 
   // ── EXEMPT ──────────────────────────────────────────────────────────────
-  // The five pristine-discard doors. A PRISTINE card is one created by "+" and
-  // never touched; every hook's `setAiRequest` calls `pristine.markDirty(id)`
-  // FIRST, so ticking the AI box is itself what ends a card's pristine life.
+  // The four pristine-discard doors (Revisions + Cutter share one since task
+  // 201). A PRISTINE card is one created by "+" and never touched; every
+  // hook's `setAiRequest` calls `pristine.markDirty(id)` FIRST, so ticking
+  // the AI box is itself what ends a card's pristine life.
   // A card these doors can reach therefore never bridged a row, and there is
   // none to strand. (The path that actually runs in the app is narrower still:
   // when the shared `usePristineCardManager` is in use — it is, in every
@@ -195,23 +198,29 @@ const CENSUS: Record<string, Disposition> = {
   "useReports.ts#discardPristineCards": {
     exempt: "pristine-only: setRequestAiRequest markDirty first, so a reachable card never bridged a row",
   },
-  "useCutter.ts#discardPristineCards": {
-    exempt: "pristine-only: setCommentAiRequest markDirty first, so a reachable card never bridged a row",
-  },
-  "useRevisions.ts#discardPristineCards": {
+  "useCommentSuggestionFamily.ts#discardPristineCards": {
     exempt: "pristine-only: setCommentAiRequest markDirty first, so a reachable card never bridged a row",
   },
 };
+
+/** Every `{ wiredBy, via }` claim an entry makes — one, or one per host. */
+function wirings(d: Disposition): readonly { wiredBy: string; via: string }[] {
+  if ("wiredEach" in d) return d.wiredEach;
+  if ("wiredBy" in d) return [d];
+  return [];
+}
 
 describe("every card-removal door is wired or exempted (task 681)", () => {
   const doors = collectDoors();
   const pane = readFileSync(EDITOR_PANE, "utf8");
 
   it("finds the known doors (the guard itself is not silently dead)", () => {
-    // Six card-owning hooks × (one delete + one pristine discard), minus
-    // useFootnotes' absent pristine door. If this collapses the detector
-    // stopped matching and the census would "pass" while checking nothing.
-    expect(doors.length).toBeGreaterThanOrEqual(11);
+    // Five card-owning hook FILES × (one delete + one pristine discard), minus
+    // useFootnotes' absent pristine door — Revisions and Cutter share ONE file
+    // since task 201 (`useCommentSuggestionFamily.ts`). If this collapses the
+    // detector stopped matching and the census would "pass" while checking
+    // nothing.
+    expect(doors.length).toBeGreaterThanOrEqual(9);
   });
 
   it("no door removes cards without a declared disposition", () => {
@@ -245,8 +254,7 @@ describe("every card-removal door is wired or exempted (task 681)", () => {
 
   it("every WIRED door's wrapper really is an unbridging composition", () => {
     const broken: string[] = [];
-    for (const [key, d] of Object.entries(CENSUS)) {
-      if (!("wiredBy" in d)) continue;
+    for (const [key, entry] of Object.entries(CENSUS)) for (const d of wirings(entry)) {
       const at = pane.indexOf(`const ${d.wiredBy} =`);
       if (at === -1) {
         broken.push(`${key} — EditorPane declares no \`${d.wiredBy}\``);
@@ -270,9 +278,11 @@ describe("every card-removal door is wired or exempted (task 681)", () => {
   });
 
   it("every WIRED door's stated wiring text is present in EditorPane", () => {
-    const missing = Object.entries(CENSUS)
-      .filter(([, d]) => "via" in d && !pane.includes(d.via))
-      .map(([key, d]) => `${key} — expected \`${(d as { via: string }).via}\``);
+    const missing = Object.entries(CENSUS).flatMap(([key, entry]) =>
+      wirings(entry)
+        .filter((d) => !pane.includes(d.via))
+        .map((d) => `${key} — expected \`${d.via}\``),
+    );
     expect(
       missing,
       "The census names the exact wiring each door has. If it moved, update " +
