@@ -173,7 +173,10 @@ import { useAnnotations } from "@/hooks/useAnnotations";
 import { useBibReview } from "@/hooks/useBibReview";
 import { useBibSettings } from "@/hooks/useBibSettings";
 import { highlightContext, noteContext, useNotes } from "@/hooks/useNotes";
-import { useDormantStores } from "@/hooks/useDormantStores";
+import { useDormantStores, dormantStoreOfKind, type DormantStore } from "@/hooks/useDormantStores";
+import { makeCardEventRecorder } from "@/cards/lifecycle/card-event-history";
+import type { CardRecordDoor } from "@/lib/tiptap/card-history-event";
+import type { ArchiveOriginPanel } from "@/lib/archive-origin";
 import { useAiRequests } from "@/hooks/useAiRequests";
 import {
   sourcesAreAuthoritative,
@@ -1497,7 +1500,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // It also owns the popped FLOAT's half of the same obligation (task 789):
   // delete closes `float:card:<kind>:<id>` (+ its rect), morph remaps it — so no
   // door hand-remaps beside the executor and no deleted card leaves a dead key.
-  const cardLifecycleSignal = useCardLifecycleReconciler(cardStoreInst, viewPrefs);
+  const cardLifecycleSignalBase = useCardLifecycleReconciler(cardStoreInst, viewPrefs);
 
   // W2c — the citation add/resync reconciler, registered as a POLICY on the
   // same single consumer (NOT a new subscription; the +1-not-+3 invariant). The
@@ -1577,6 +1580,30 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     revisions: revisionsHookRaw,
     reports: reportsHookRaw,
   });
+  // CARD ACTIONS ON THE UNDO TIMELINE (task 1677): every committed lifecycle
+  // event (delete / archive / morph) reaches this one sink, which also records
+  // it as a card event on this pane's editor history — Cmd-Z pops it in turn
+  // with text edits. The record doors are the carrying stores' (one per store,
+  // so a morph inside one store swaps one slot).
+  const cardRecordDoors = useMemo(() => {
+    const doors = new Map<ArchiveOriginPanel, CardRecordDoor>();
+    for (const [panel, store] of Object.entries(dormantStores) as [ArchiveOriginPanel, DormantStore][]) {
+      doors.set(panel, { read: store.readRecord, put: store.putRecord });
+    }
+    return doors;
+  }, [dormantStores]);
+  const cardLifecycleSignal = useMemo(
+    () =>
+      makeCardEventRecorder({
+        base: cardLifecycleSignalBase,
+        doorOf: (kind) => {
+          const store = dormantStoreOfKind(kind);
+          return store ? cardRecordDoors.get(store) ?? null : null;
+        },
+        getEditor: () => innerRef.current?.getEditor() ?? null,
+      }),
+    [cardLifecycleSignalBase, cardRecordDoors],
+  );
   // THE DORMANCY INVARIANT (task 1329): a link dormant in a snippet has a way
   // back. Liveness is read off the live document's structure index (O(1) per
   // key, no walk); `restorable` is the caller's, since only Restore knows the

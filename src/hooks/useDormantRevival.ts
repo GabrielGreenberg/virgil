@@ -22,6 +22,7 @@ import {
   useAnchorsRevived,
   useHoldingReleased,
 } from "@/lib/tiptap/orphan-events";
+import type { CardImage } from "@/lib/tiptap/card-history-event";
 
 /**
  * The insert-driven half of DORMANT-link revival (task 1193; the load half is
@@ -68,6 +69,12 @@ export interface DormantDoors {
   returnRemapped: ReturnRemapped;
   release: ReleaseSnippet;
   settle: SettleDormancy;
+  /** The card RECORD door (task 1677): read a card's record as the store holds
+   *  it, and put one back — what a card event on the undo timeline swaps
+   *  (`card-history-event.ts`). Same `update` / select / map as every door
+   *  above, so the undo of a card action writes through the store's one path. */
+  readRecord: (id: string) => CardImage | null;
+  putRecord: (id: string, image: CardImage | null) => void;
 }
 
 export function useDormantRevival<S, C extends DormantCardShape>(
@@ -138,6 +145,30 @@ export function useDormantRevival<S, C extends DormantCardShape>(
       mapEach((c) => (c.id === id ? markDormant(c, snippetId, keys) : c)),
     [mapEach],
   );
+  const readRecord = useCallback((id: string): CardImage | null => {
+    const { selectCards: select, state: cur } = io.current;
+    const cards = select(cur);
+    const index = cards.findIndex((c) => c.id === id);
+    return index < 0 ? null : { record: cards[index], index };
+  }, []);
+  const putRecord = useCallback((id: string, image: CardImage | null) => {
+    const { update: write, selectCards: select, mapCards: map } = io.current;
+    write((prev) => {
+      const cur = select(prev);
+      const at = cur.findIndex((c) => c.id === id);
+      if (!image) return at < 0 ? prev : map(prev, cur.filter((c) => c.id !== id));
+      const record = image.record as C;
+      if (at >= 0) {
+        if (cur[at] === record) return prev;
+        const next = cur.slice();
+        next[at] = record;
+        return map(prev, next);
+      }
+      const next = cur.slice();
+      next.splice(Math.min(Math.max(image.index, 0), next.length), 0, record);
+      return map(prev, next);
+    });
+  }, []);
   const returnRemapped = useCallback<ReturnRemapped>(
     (snippetId, remap) => mapEach((c) => reviveRemapped(c, snippetId, remap)),
     [mapEach],
@@ -158,8 +189,8 @@ export function useDormantRevival<S, C extends DormantCardShape>(
     [mapEach],
   );
   return useMemo(
-    () => ({ carry, returnRemapped, release, settle }),
-    [carry, returnRemapped, release, settle],
+    () => ({ carry, returnRemapped, release, settle, readRecord, putRecord }),
+    [carry, returnRemapped, release, settle, readRecord, putRecord],
   );
 }
 

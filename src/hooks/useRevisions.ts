@@ -670,7 +670,7 @@ export function useRevisions(
   );
 
   // Dormant-link revival on re-insertion (task 1193) — see useDormantRevival.
-  const { carry, returnRemapped, release, settle } = useDormantRevival<RevisionsState, RevisionCard>(
+  const { carry, returnRemapped, release, settle, readRecord, putRecord } = useDormantRevival<RevisionsState, RevisionCard>(
     docId,
     update,
     state,
@@ -879,6 +879,8 @@ export function useRevisions(
       returnRemapped,
       release,
       settle,
+      readRecord,
+      putRecord,
       loaded,
       loadError,
       deleteCard,
@@ -914,6 +916,8 @@ export function useRevisions(
       returnRemapped,
       release,
       settle,
+      readRecord,
+      putRecord,
       loaded,
       loadError,
       deleteCard,

@@ -169,7 +169,8 @@ import LabelRefPopover from "./LabelRefPopover";
 import { caretAnchor, nodeAnchor } from "./menu/live-anchor";
 import { CitationCreatePopover } from "@/panels/Citations/CitationCreatePopover";
 import type { AtomCreateSession } from "@/lib/actions/atom-create";
-import { runEditorAction } from "@/lib/actions/editor-actions-bridge";
+import { runEditorAction, getActiveMainEditor } from "@/lib/actions/editor-actions-bridge";
+import { handleTimelineUndoKey } from "@/lib/tiptap/timeline-undo-key";
 import { insertInlineAtom } from "@/lib/tiptap/insert-inline-atom";
 import { applyMathEdit, type ActiveMath } from "@/lib/tiptap/atom-edit-target";
 import { CARD_ATOM_DOM_SELECTOR } from "@/lib/tiptap/atom-registry";
@@ -1284,6 +1285,18 @@ export default function EditorLayout() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [currentDocId]);
+
+  // Cmd/Ctrl+Z with focus OUTSIDE every text field (a card's chrome, a panel,
+  // a margin marker) pops the active paper's shared undo timeline — where card
+  // actions live (task 1677). A text field keeps its own undo; the editor's
+  // keymap claims its own presses first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      handleTimelineUndoKey(e, getActiveMainEditor);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const [errorsSidebarOpen, setErrorsSidebarOpen] = useState(false);
 

@@ -231,3 +231,16 @@ export function getEditorActionsHandle(): EditorActionsHandle | null {
 export function __resetEditorActionsRegistry(): void {
   registry.clear();
 }
+
+/**
+ * The ACTIVE pane's main editor (task 1677), by the same focused → visible →
+ * sole ladder as {@link getEditorActionsHandle}; null when ambiguous or none.
+ * For the app-level Cmd-Z that pops the shared undo timeline when focus is
+ * outside every text field (`timeline-undo-key.ts`).
+ */
+export function getActiveMainEditor(): Editor | null {
+  const editors = [...registry.values()]
+    .map((e) => e.editor)
+    .filter((e): e is Editor => e != null);
+  return pickProbeEditor(editors);
+}

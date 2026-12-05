@@ -455,6 +455,41 @@ dispatched nothing never binds onto an unrelated event.
 Pinned by `undo-card-census.test.ts` (the `[1674]` row). **Owed:** a real-PWA
 eyeball (Keep → Cmd-Z, auto-apply → Cmd-Z).
 
+#### The card-event leg: a card action with NO text edit is an event of its own (task 1677)
+
+Gabriel's ruling: Cmd-Z undoes card actions, on ONE timeline with text edits.
+A companion binds only to a doc-changing history transaction, so a card-only
+action (menu Delete of a paragraph-anchored note, Archive, a kind change) had
+nothing to bind to — Cmd-Z went past it to the edit before. **The rule: a card
+action that changes no text RECORDS A CARD EVENT** — a transaction carrying one
+`CardEventStep` (empty step map, document byte-identical, but a step, so history
+records an event) with the card side as its companion
+([src/lib/tiptap/card-history-event.ts](../../../src/lib/tiptap/card-history-event.ts)).
+Undo pops it in its turn, Redo replays it, a new edit discards it from the redo
+stack — the history's own rules.
+
+- **Where it attaches: the lifecycle SINK, not the doors.** Every delete /
+  archive / morph goes through `runCardLifecycleEvent`, whose per-pane
+  `deps.signal` is required; the signals carry the pre-image (`before`, plus a
+  new `card-archived` signal), and the pane wraps its sink with
+  `makeCardEventRecorder` ([src/cards/lifecycle/card-event-history.ts](../../../src/cards/lifecycle/card-event-history.ts)).
+- **The card side is a SWAP** over the carrying stores' record doors
+  (`readRecord` / `putRecord` on `DormantDoors`): Undo puts the pre-image back
+  and keeps what it took off; Redo swaps again. A morph across two stores swaps
+  two slots and re-keys the pane's selection / float keys.
+- **A deleted card's own mark strip JOINS its card event** (`joinFreshCardEvent`,
+  `appendedTransaction`): within `CARD_EVENT_JOIN_MS` and with nothing entered
+  in history since, so one Undo returns mark and card together. Any other
+  lifecycle strip stays out of history (task 933).
+- **Not recorded:** a blank card of a content kind (the pristine discard), inline
+  atoms (their removal is a text edit), kinds with no carrying store.
+- **The app-level Cmd-Z** (`timeline-undo-key.ts`, mounted once in
+  `EditorLayout`): with focus outside every text field it pops the active
+  paper's timeline; a text field (card body editor, input, code view) keeps its
+  own undo (Q3).
+
+Pinned by `card-action-undo.test.ts`. **Owed:** a real-PWA eyeball.
+
 ### The rebuild half: a per-kind capability is DERIVED, never hand-enumerated
 
 Same law, other direction (task 233). Re-anchoring an **unanchored** card rebuilds its inline atom from scratch, so everything the atom can't regenerate must be read back from the card — and the read has to be a *derived obligation*, not a field someone remembers to add. `footnoteDropSpec.createAtom` built its atom with a hard-coded EMPTY body because the `DropCtx` sub-bag its citation twin got (`commandFor`) was never mirrored for footnotes. Re-placing an archived footnote therefore planted an empty atom, and since `getFootnotes()` re-derives BOTH the panel and the serialized `\footnote{}` from that node, the user's text was destroyed in the document. Nothing failed: the spec was registered, the dispatch worked, the node was well-formed. **A "registered and reachable" spec proves nothing about whether it can reach what it needs.**

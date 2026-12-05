@@ -77,8 +77,9 @@ describe("archive of an APPLIED suggestion settles first (task 1154)", () => {
       // Task, so the provisional leave rule must not run over it.
       expect(h.order).toEqual(["ask", "settle", "mutate"]);
       expect(h.d.finalizeLeavingProposal).not.toHaveBeenCalled();
-      // The record survives an archive: nothing to prune.
-      expect(h.d.signal).not.toHaveBeenCalled();
+      // The record survives an archive: nothing to prune — the signal only puts
+      // the action on the undo timeline (task 1677), carrying the pre-image.
+      expect(h.d.signal).toHaveBeenCalledWith({ type: "card-archived", kind, id: "s1", before: CARD });
       expect(h.d.confirm).not.toHaveBeenCalled();
     });
 

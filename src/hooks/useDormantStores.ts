@@ -56,10 +56,10 @@ export function dormantStoreOfKind(kind: CardKind): ArchiveOriginPanel | null {
 /** One store's doors, memoized on the door identities (each is a stable
  *  callback) rather than on the hook object, whose identity follows its cards. */
 function useStore(s: DormantStore): DormantStore {
-  const { carry, returnRemapped, release, settle, reinstate } = s;
+  const { carry, returnRemapped, release, settle, reinstate, readRecord, putRecord } = s;
   return useMemo(
-    () => ({ carry, returnRemapped, release, settle, reinstate }),
-    [carry, returnRemapped, release, settle, reinstate],
+    () => ({ carry, returnRemapped, release, settle, reinstate, readRecord, putRecord }),
+    [carry, returnRemapped, release, settle, reinstate, readRecord, putRecord],
   );
 }
 
