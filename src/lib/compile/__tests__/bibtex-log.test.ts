@@ -63,7 +63,6 @@ describe("detectBibtexFailure — pass/fail/absent", () => {
   it.each([
     ["missing database file", BIBTEX_MISSING_DB],
     ["no \\bibdata command", BIBTEX_NO_BIBDATA],
-    ["no \\citation commands", BIBTEX_NO_CITATION],
     ["missing database entry", BIBTEX_MISSING_ENTRY],
     ["missing style file", BIBTEX_MISSING_STYLE],
   ])("recognizes %s as failed", (_label, log) => {
@@ -82,4 +81,57 @@ describe("biblatex left on biber (task 1090)", () => {
       "Package biblatex Warning: Please (re)run Biber on the file:\n(biblatex) main\n";
     expect(detectBibtexFailure(log)).toBe("failed");
   });
+});
+
+// Task 1682: "nothing was cited" is nothing-to-do, never a failure. bibtex
+// reports EVERY missing aux piece, so a letter that keeps the template's
+// \bibliography{} but cites nothing prints "no \citation commands" — alone,
+// or beside "no \bibdata"/"no \bibstyle" when those are missing too.
+describe("nothing cited → idle, not failed (task 1682)", () => {
+  it("\\bibliography present, zero \\cite → idle", () => {
+    expect(detectBibtexFailure(BIBTEX_NO_CITATION)).toBe("idle");
+  });
+
+  it("no \\citation AND no \\bibdata / \\bibstyle → idle", () => {
+    const log = `
+This is BibTeX, Version 0.99d
+The top-level auxiliary file: main.aux
+I found no \\citation commands---while reading file main.aux
+I found no \\bibdata command---while reading file main.aux
+I found no \\bibstyle command---while reading file main.aux
+(There were 3 error messages)
+`;
+    expect(detectBibtexFailure(log)).toBe("idle");
+  });
+
+  it("no \\citation beside a missing database → idle (nothing to resolve)", () => {
+    expect(
+      detectBibtexFailure(
+        BIBTEX_MISSING_DB + "I found no \\citation commands---while reading file main.aux\n",
+      ),
+    ).toBe("idle");
+  });
+
+  it("citations WITHOUT \\bibliography (no \\bibdata) still fails", () => {
+    expect(detectBibtexFailure(BIBTEX_NO_BIBDATA)).toBe("failed");
+  });
+
+  it("a cited key absent from the database still fails", () => {
+    expect(detectBibtexFailure(BIBTEX_MISSING_ENTRY)).toBe("failed");
+  });
+
+  it("a missing .bib with citations still fails", () => {
+    expect(detectBibtexFailure(BIBTEX_MISSING_DB)).toBe("failed");
+  });
+
+  it.each([
+    ["kernel", "LaTeX Warning: Citation `smith2020' on page 1 undefined on input line 12."],
+    ["natbib", "Package natbib Warning: Citation `smith2020' on page 1 undefined on input line 12."],
+  ])(
+    "an undefined %s citation in the log overrides the nothing-cited reading",
+    (_label, warning) => {
+      const log = `${BIBTEX_NO_CITATION}\nI couldn't open database file refs.bib\n${warning}\n`;
+      expect(detectBibtexFailure(log)).toBe("failed");
+    },
+  );
 });

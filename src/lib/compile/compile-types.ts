@@ -35,7 +35,18 @@ export type CompileStatus =
    */
   | "cancelled";
 
-export type BibtexStatus = "ok" | "failed" | "absent";
+/**
+ * The bibtex stage's outcome, classified by the question the user cares about
+ * — "are there citations the bibliography failed to resolve?" (task 1682):
+ *  - `ok`     — bibtex ran and resolved what was cited;
+ *  - `idle`   — bibtex ran but the document cites NOTHING, so there was
+ *               nothing to build (a letter that keeps the template's
+ *               `\bibliography{…}`). Never a failure: no `[?]` can result;
+ *  - `failed` — citations were made and the bibliography could not resolve
+ *               them (missing `.bib`/`.bst`/`\bibdata`, absent entry, biber);
+ *  - `absent` — no evidence the stage ran at all.
+ */
+export type BibtexStatus = "ok" | "idle" | "failed" | "absent";
 
 export interface CompileResult {
   status: CompileStatus;
@@ -45,7 +56,7 @@ export interface CompileResult {
   log: string;
   /** How many compile passes actually ran (0 on a boot failure). */
   ranPasses: number;
-  /** Whether the bibtex stage failed, succeeded, or never ran. */
+  /** Whether the bibtex stage failed, succeeded, had nothing to do, or never ran. */
   bibtexStatus: BibtexStatus;
   /** Structured diagnostics parsed from the log (via parseTexLog). */
   diagnostics?: LatexError[];
