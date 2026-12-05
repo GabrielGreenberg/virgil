@@ -1,10 +1,15 @@
 // Shipped defaults the app has moved on from — read by every door a stored
 // preference comes through.
 //
-// `usePreferences` persists the WHOLE preference object on any edit, so a saved
-// blob holds a value for every key whether or not the user ever touched it.
-// Merged over the defaults, those untouched values win, and a change to a
-// shipped default never reaches an existing user. The dev mirror then feeds the
+// `usePreferences` USED TO persist the WHOLE preference object on any edit, so a
+// saved blob held a value for every key whether or not the user ever touched
+// it. Merged over the defaults, those untouched values won, and a change to a
+// shipped default never reached an existing user. Since task 1308 the blob is
+// SPARSE (`src/lib/sparse-prefs.ts`: only keys differing from the defaults are
+// stored, and a legacy whole blob is rewritten sparse on load), so no NEW
+// frozen value is minted. This table remains for the values frozen BEFORE that
+// migration ran — an old default no longer equals today's, so the sparse
+// rewrite alone cannot tell it from a choice. The dev mirror then feeds the
 // same blob to the promoter, which folds it back over the new defaults, so a
 // default changed in source is reverted by the next unattended promote.
 //

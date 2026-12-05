@@ -35,11 +35,16 @@ vi.mock("@/lib/multi-window/bus", () => ({
 
 import { StrictMode } from "react";
 import { render, fireEvent, cleanup } from "@testing-library/react";
-import { useViewPrefs } from "../useViewPrefs";
+import { useViewPrefs, normalizeGlobalSlice } from "../useViewPrefs";
 
 const GLOBAL_KEY = "virgil-view-prefs/global";
-const persistedGlobal = () =>
-  JSON.parse(localStorage.getItem(GLOBAL_KEY) || "{}");
+// The global blob is SPARSE (task 1308): a key equal to its shipped default is
+// absent. Read it the way a reload does — raw values over the defaults, with no
+// repair applied to the raw values, so a re-published bad value still shows.
+const persistedGlobal = () => ({
+  ...normalizeGlobalSlice({}),
+  ...JSON.parse(localStorage.getItem(GLOBAL_KEY) || "{}"),
+});
 
 // The project's jsdom env doesn't ship a full Storage; install minimal
 // in-memory shims (mirrors view-prefs-registry-roundtrip.test.ts).

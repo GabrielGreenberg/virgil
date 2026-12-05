@@ -71,9 +71,12 @@ describe("the built-in preset is derived, never stored", () => {
 
     act(() => result.current.loadPreset("Default"));
     expect(result.current.prefs.topbarBackground).toBe(mod.DEFAULT_PREFS.topbarBackground);
-    // …and the write-back is the live defaults too, not the frozen copy.
-    expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).topbarBackground)
+    // …and the write-back is the live defaults too, not the frozen copy: with
+    // the sparse blob (task 1308) that means the key is not stored at all.
+    const stored = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
+    expect({ ...mod.DEFAULT_PREFS, ...stored }.topbarBackground)
       .toBe(mod.DEFAULT_PREFS.topbarBackground);
+    expect(stored).not.toHaveProperty("topbarBackground");
   });
 
   it("'Default' and 'Reset to defaults' cannot disagree", async () => {

@@ -8,6 +8,9 @@ import { DEFAULT_PREFS } from "./preferences-defaults";
 import { dropRetiredDefaults } from "@/lib/retired-pref-defaults.mjs";
 import { propagate, type LinkableKey } from "@/lib/pref-links";
 import { deepEqual } from "@/lib/sidecar-merge";
+import { sparseAgainst } from "@/lib/sparse-prefs";
+import { PREF_CSS_ROWS } from "@/lib/pref-css-table.mjs";
+import { isIdentityTransforms } from "@/lib/color-transform-math.mjs";
 import {
   applySideSettings,
   readSideSettings,
@@ -271,31 +274,90 @@ export function hexToRgba(hex: string, alpha: number): string {
 
 // ─── Storage ──────────────────────────────────────────────────────────────────
 
-function loadPrefs(): EditorPreferences {
-  if (typeof window === "undefined") return DEFAULT_PREFS;
+// ─── Sparse storage (task 2026-10-26-1308) ────────────────────────────────────
+//
+// The two blobs hold only what DIFFERS from the shipped defaults
+// (`sparseAgainst`), so an untouched key follows each release's defaults
+// instead of freezing at the day the user first changed anything.
+//
+// One exception, stated once: under a NON-identity colour transform, every
+// colour row the transform acts on is PINNED (stored even when it equals the
+// default). The user sees T(raw), and the transform was tuned against that raw
+// palette; letting the raw slide under it would re-tint through a transform
+// meant for other colours. It is also what keeps the promoter's
+// `bake-transforms` idempotent: it bakes T(raw) into the defaults from the raw
+// colours in the owner's blob, and an absent raw would read back as the
+// already-baked default and compound T on every promote tick.
+
+const TRANSFORMED_COLOR_KEYS: ReadonlySet<string> = new Set(
+  PREF_CSS_ROWS.filter((r) => r.color).map((r) => r.key),
+);
+
+/** The stored shape of the prefs blob: the user's deltas from the defaults. */
+export function storedPrefsShape(
+  prefs: EditorPreferences,
+  transforms: GlobalTransforms,
+): Partial<EditorPreferences> {
+  return sparseAgainst(
+    prefs,
+    DEFAULT_PREFS,
+    isIdentityTransforms(transforms) ? undefined : TRANSFORMED_COLOR_KEYS,
+  );
+}
+
+/** The stored shape of the transforms blob. */
+export function storedTransformsShape(t: GlobalTransforms): Partial<GlobalTransforms> {
+  return sparseAgainst(t, DEFAULT_TRANSFORMS);
+}
+
+/** Write a sparse blob only if it changed (no storage event for a no-op). An
+ *  empty blob is REMOVED: "nothing customised" is the absence of the key,
+ *  which the pre-paint cache (`recordPrefCssPaint`) also reads that way. */
+function writeSparse(key: string, sparse: object): void {
   try {
-    const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return DEFAULT_PREFS;
-    const stored = JSON.parse(raw) as Record<string, unknown>;
-    const { next, dropped } = dropRetiredDefaults(stored);
-    // Write the retirement back once, so the blob the dev mirror reads (and the
-    // first-paint cache keys on) stops carrying the old value. No echo: the
-    // next load finds nothing retired and writes nothing.
-    if (dropped.length > 0) localStorage.setItem(PREFS_KEY, JSON.stringify(next));
-    return { ...DEFAULT_PREFS, ...next };
-  } catch {
-    return DEFAULT_PREFS;
-  }
+    const next = Object.keys(sparse).length === 0 ? null : JSON.stringify(sparse);
+    if (localStorage.getItem(key) === next) return;
+    if (next === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, next);
+  } catch {}
+}
+
+function readBlob(key: string): Record<string, unknown> | null {
+  const raw = localStorage.getItem(key);
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : null;
 }
 
 function loadTransforms(): GlobalTransforms {
   if (typeof window === "undefined") return DEFAULT_TRANSFORMS;
   try {
-    const raw = localStorage.getItem(TRANSFORMS_KEY);
-    if (!raw) return DEFAULT_TRANSFORMS;
-    return { ...DEFAULT_TRANSFORMS, ...JSON.parse(raw) };
+    const stored = readBlob(TRANSFORMS_KEY);
+    return stored ? { ...DEFAULT_TRANSFORMS, ...stored } : DEFAULT_TRANSFORMS;
   } catch {
     return DEFAULT_TRANSFORMS;
+  }
+}
+
+function loadPrefs(): EditorPreferences {
+  if (typeof window === "undefined") return DEFAULT_PREFS;
+  try {
+    const stored = readBlob(PREFS_KEY);
+    if (!stored) return DEFAULT_PREFS;
+    const { next } = dropRetiredDefaults(stored);
+    const prefs = { ...DEFAULT_PREFS, ...next } as EditorPreferences;
+    // The one-time migration, and the retirement write-back, in one rule: a
+    // legacy WHOLE blob re-written sparse drops every key equal to today's
+    // default (and every retired value `dropRetiredDefaults` just removed).
+    // Keys this build does not declare ride through (`sparseAgainst` keeps
+    // them) — closing the vocabulary is the promoter's door, not this one. No
+    // echo: the next load finds the blob already sparse and writes nothing.
+    writeSparse(PREFS_KEY, storedPrefsShape(prefs, loadTransforms()));
+    return prefs;
+  } catch {
+    return DEFAULT_PREFS;
   }
 }
 
@@ -349,12 +411,21 @@ export function usePreferences() {
     [PRESETS_KEY]: () => setPresets(loadPresets()),
   });
 
-  const persistPrefs = useCallback((newPrefs: EditorPreferences) => {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify(newPrefs)); } catch {}
-  }, []);
+  // The live values the write doors serialize against. The prefs blob's shape
+  // depends on the TRANSFORMS (colour rows pin under a non-identity transform),
+  // so a transform edit re-writes the prefs blob too, and a pref edit must know
+  // the current transforms. Refs, not deps: the doors stay stable.
+  const prefsRef = useRef<EditorPreferences>(DEFAULT_PREFS);
+  const transformsRef = useRef<GlobalTransforms>(DEFAULT_TRANSFORMS);
+  useEffect(() => { prefsRef.current = prefs; }, [prefs]);
+  useEffect(() => { transformsRef.current = transforms; }, [transforms]);
 
-  const persistTransforms = useCallback((newT: GlobalTransforms) => {
-    try { localStorage.setItem(TRANSFORMS_KEY, JSON.stringify(newT)); } catch {}
+  /** THE write door for both blobs — sparse, change-gated (task 1308). */
+  const persistSettings = useCallback((p: EditorPreferences, t: GlobalTransforms) => {
+    prefsRef.current = p;
+    transformsRef.current = t;
+    writeSparse(TRANSFORMS_KEY, storedTransformsShape(t));
+    writeSparse(PREFS_KEY, storedPrefsShape(p, t));
   }, []);
 
   // The write half of the derive/store split: only USER presets are persisted.
@@ -393,18 +464,18 @@ export function usePreferences() {
           (next as Record<string, unknown>)[childKey] = childValue;
         }
       }
-      persistPrefs(next);
+      persistSettings(next, transformsRef.current);
       return next;
     });
-  }, [persistPrefs]);
+  }, [persistSettings]);
 
   const updateTransform = useCallback(<K extends keyof GlobalTransforms>(key: K, value: GlobalTransforms[K]) => {
     setTransforms((prev) => {
       const next = { ...prev, [key]: value };
-      persistTransforms(next);
+      persistSettings(prefsRef.current, next);
       return next;
     });
-  }, [persistTransforms]);
+  }, [persistSettings]);
 
   /**
    * The ONE door that replaces the whole settings — prefs, transforms AND every
@@ -419,10 +490,9 @@ export function usePreferences() {
     const next = resolveSettings(snapshot);
     setPrefs(next.prefs);
     setTransforms(next.transforms);
-    persistPrefs(next.prefs);
-    persistTransforms(next.transforms);
+    persistSettings(next.prefs, next.transforms);
     applySideSettings(next);
-  }, [persistPrefs, persistTransforms]);
+  }, [persistSettings]);
 
   const resetAll = useCallback(() => {
     applySettings(DEFAULT_SETTINGS_SNAPSHOT);
