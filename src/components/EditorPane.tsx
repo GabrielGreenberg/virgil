@@ -9446,6 +9446,8 @@ function PaneRailBody({
         bibRaw={citationsHook.bibRaw}
         addBibEntry={citationsHook.addBibEntry}
         saveBibEntry={citationsHook.saveBibEntry}
+        deleteBibEntry={citationsHook.deleteBibEntry}
+        restoreBibEntry={citationsHook.restoreBibEntry}
         getAnnotation={annotationsHook.getAnnotation}
         setAnnotation={annotationsHook.setAnnotation}
         requestBibReview={bibReviewHook.requestReview}

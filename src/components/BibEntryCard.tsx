@@ -6,7 +6,8 @@ import type { BibEntry } from "@/lib/types";
 import type { SaveBibEntry } from "@/hooks/useCitations";
 import type { RequestBibReview } from "@/hooks/useBibReview";
 import { bibFieldDisplay } from "@/lib/bib-parser";
-import { PanelCard, PANEL, PodDisclosure, Button, CardJumpTarget, cardTitleStyle, cardBodyScroll } from "./panel-primitives";
+import { PanelCard, PANEL, PodDisclosure, Button, CardJumpTarget, cardTitleStyle, cardBodyScroll, ItemMenu } from "./panel-primitives";
+import { MenuActionRow } from "@/components/menu/MenuActionRow";
 import { Input } from "./field-primitives";
 import { useCardKindTheme } from "@/cards/use-card-kind-theme";
 import { usePanelBodyStyle } from "@/hooks/usePanelTypography";
@@ -133,6 +134,19 @@ export interface BibEntryCardProps {
    * citekey — the cross-target write again, one gesture further out).
    */
   readOnly?: { reason: string };
+  /**
+   * Delete this entry's block from `references.bib` (task 953) — the card's
+   * header menu offers "Delete entry" when present. The host owns the write
+   * and the Undo (it outlives this card, which unmounts the moment the entry
+   * leaves the list).
+   */
+  onDeleteEntry?: () => void;
+  /**
+   * Why this entry may NOT be deleted (`bibDeleteRefusal` — it is cited, and
+   * no other block carries its key), shown on the DISABLED item. `null` or
+   * absent ⇒ deletable.
+   */
+  deleteRefusal?: string | null;
 }
 
 /** The review-request queue's sidecar — the file the host must permit. */
@@ -156,6 +170,7 @@ const BIB_FILE = Symbol("bib-file");
  */
 const BIB_CARD_DOOR_TARGETS = {
   save: BIB_FILE,
+  delete: BIB_FILE,
   setAnnotation: BIB_ANNOTATIONS_SIDECAR,
   requestReview: BIB_REVIEW_SIDECAR,
   cancelReview: BIB_REVIEW_SIDECAR,
@@ -246,6 +261,7 @@ export default function BibEntryCard({
   onRequestReview, onCancelReview, getReviewStatus, getReviewNotes, onSaveBibEntry,
   occurrenceInfo, bibEntries, isCited = true, onJump,
   isPoppedOut, headerMeta, addAction, readOnly, section,
+  onDeleteEntry, deleteRefusal,
 }: BibEntryCardProps) {
   /**
    * THE gate (task 692). Every write callback this card holds is reachable
@@ -271,6 +287,7 @@ export default function BibEntryCard({
         // (door → what it persists), never written by hand — 1158's
         // hand-written permits missed `setAnnotation`.
         save: hostPermitsDoor(chrome, "save") ? onSaveBibEntry : null,
+        delete: hostPermitsDoor(chrome, "delete") ? onDeleteEntry ?? null : null,
         setAnnotation: hostPermitsDoor(chrome, "setAnnotation") ? setAnnotation : null,
         requestReview: hostPermitsDoor(chrome, "requestReview") ? onRequestReview : null,
         cancelReview: hostPermitsDoor(chrome, "cancelReview") ? onCancelReview : null,
@@ -872,6 +889,24 @@ export default function BibEntryCard({
           >
             <StepCaret dir="right" size={9} />
           </button>
+        </span>
+      )}
+      {writes?.delete && (
+        <span
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          draggable={false}
+          onDragStart={(e) => { e.stopPropagation(); e.preventDefault(); }}
+        >
+          <ItemMenu hint="Entry options">
+            <MenuActionRow
+              id="bib-delete-entry"
+              tone="danger"
+              label="Delete entry"
+              disabledReason={deleteRefusal ?? undefined}
+              onSelect={writes.delete}
+            />
+          </ItemMenu>
         </span>
       )}
       {showJumpTarget && (
