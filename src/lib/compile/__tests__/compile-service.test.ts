@@ -333,6 +333,26 @@ describe("CompileService — bibtex status", () => {
     expect(result.status).toBe("degraded");
     expect(result.pdf).toBeDefined();
   });
+
+  // Task 1682: a letter that keeps \bibliography{} but cites nothing is a
+  // clean compile — "no \citation commands" is nothing-to-do, not failure.
+  it("a bibliography with nothing cited compiles ok with bibtexStatus idle", async () => {
+    const nothingCitedLog =
+      "This is BibTeX\nThe top-level auxiliary file: main.aux\n" +
+      "I found no \\citation commands---while reading file main.aux";
+    passQueue = [
+      { kind: "ok", log: "pass1", pdf: enc("P1") },
+      { kind: "ok", log: "pass2", pdf: enc("P2") },
+      { kind: "ok", log: nothingCitedLog, pdf: enc("P3") },
+    ];
+    const svc = new CompileService();
+    const result = await svc.compile({
+      files: texFile("\\usepackage{natbib}\nDear friend.\n\\bibliography{refs}"),
+      mainTexFilename: "main.tex", docId: "doc-test",
+    });
+    expect(result.bibtexStatus).toBe("idle");
+    expect(result.status).toBe("ok");
+  });
 });
 
 describe("CompileService — timeout + recovery", () => {

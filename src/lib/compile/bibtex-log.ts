@@ -2,8 +2,8 @@
  * Bibtex-stage failure detection from the pdfTeX log (P2).
  *
  * The vendored worker runs `_compileBibtex()` internally but DISCARDS its
- * status — so a broken bibliography (missing `.bib`, no `\bibdata`, no
- * `\citation`, an entry that isn't in the database) compiles GREEN today, with
+ * status — so a broken bibliography (missing `.bib`, no `\bibdata`, an entry
+ * that isn't in the database) compiles GREEN today, with
  * `[?]` citations in the PDF and no warning. The bibtex tool's stdout does,
  * however, land in `self.memlog` (the returned log), so we can recover the
  * outcome by scanning for its failure signatures.
@@ -26,11 +26,10 @@ const BIBTEX_FAILURE_SIGNATURES: readonly string[] = [
   "I couldn't open database file",
   // bibtex: named .bst not found
   "I couldn't open style file",
-  // bibtex: the .aux has no \bibdata (usually a missing \bibliography{})
+  // bibtex: the .aux has no \bibdata (usually a missing \bibliography{}) —
+  // a failure only when something WAS cited (see NOTHING_CITED_SIGNATURES)
   "I found no \\bibdata command",
-  // bibtex: the .aux has no \citation commands
-  "I found no \\citation commands",
-  // bibtex: the .aux has no \bibstyle
+  // bibtex: the .aux has no \bibstyle — likewise
   "I found no \\bibstyle command",
   // bibtex: a cited key is absent from every database
   "Warning--I didn't find a database entry",
@@ -45,6 +44,33 @@ const BIBTEX_FAILURE_SIGNATURES: readonly string[] = [
 ];
 
 /**
+ * Signatures proving the document cites NOTHING (task 1682). bibtex checks the
+ * whole `.aux` and reports EVERY missing piece — `\citation`, `\bibdata`,
+ * `\bibstyle` — so "no \citation commands" is present whenever nothing was
+ * cited, whatever else is missing. With nothing cited no `[?]` can appear, so
+ * a missing database/style/`\bibdata` is moot: the stage had nothing to do.
+ *
+ * This is NOT a failure signature. The old list counted it as one, which made
+ * every letter keeping the template's `\bibliography{references}` compile
+ * "with warnings — the bibliography step failed".
+ */
+const NOTHING_CITED_SIGNATURES: readonly string[] = [
+  "I found no \\citation commands",
+];
+
+/**
+ * LaTeX's own report of a citation it could not resolve on the final pass —
+ * the ground truth for "[?] in the PDF". Corroborates the nothing-cited
+ * reading: if the log shows an undefined citation, something WAS cited, so a
+ * nothing-cited line can't excuse a failure signature beside it. Matches the
+ * kernel's "LaTeX Warning: Citation `x' on page N undefined" and natbib's
+ * "Package natbib Warning: Citation `x' on page N undefined".
+ */
+// The quoted key is matched as `\S+` (keys hold no spaces) so the literal
+// carries no quote characters for source scanners to misread.
+const UNDEFINED_CITATION_RE = /Warning: Citation \S+ (?:on page \d+ )?undefined/;
+
+/**
  * Signatures proving the bibtex stage RAN and (barring a failure signature)
  * succeeded — so we can distinguish `absent` (no bib in the doc) from `ok`
  * (bib ran clean). Bibtex prints its banner on every run.
@@ -57,12 +83,19 @@ const BIBTEX_RAN_SIGNATURES: readonly string[] = [
 
 /**
  * Classify the bibtex stage from a pdfTeX-run log:
- *  - `failed`  — any known bibtex/biber failure signature is present;
+ *  - `idle`    — bibtex reports nothing was cited (and LaTeX reports no
+ *                undefined citation): nothing to build, never a failure;
+ *  - `failed`  — something was cited and a bibtex/biber failure signature is
+ *                present;
  *  - `ok`      — the bibtex stage clearly ran and no failure signature fired;
  *  - `absent`  — no evidence bibtex ran at all (a doc with no bibliography).
  */
 export function detectBibtexFailure(log: string): BibtexStatus {
   if (!log) return "absent";
+  const nothingCited =
+    NOTHING_CITED_SIGNATURES.some((sig) => log.includes(sig)) &&
+    !UNDEFINED_CITATION_RE.test(log);
+  if (nothingCited) return "idle";
   for (const sig of BIBTEX_FAILURE_SIGNATURES) {
     if (log.includes(sig)) return "failed";
   }
