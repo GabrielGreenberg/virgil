@@ -47,9 +47,10 @@ function aiRequestSetters(): Array<{ file: string; name: string; body: string }>
 describe("live-card-read CENSUS (task 1326)", () => {
   it("every set…AiRequest setter resolves its card through stateRef.current", () => {
     const setters = aiRequestSetters();
-    // Non-vacuity: the seven flag setters (note, highlight, todo, footnote,
-    // revision comment, cutter comment, report request).
-    expect(setters.length).toBeGreaterThanOrEqual(7);
+    // Non-vacuity: the six flag setters (note, highlight, todo, footnote,
+    // family comment — Revisions + Cutter share one since task 201 — report
+    // request).
+    expect(setters.length).toBeGreaterThanOrEqual(6);
     // Each body is one callback, not the rest of the file.
     for (const s of setters) expect(s.body.length, s.name).toBeLessThan(3000);
     const offenders: string[] = [];
