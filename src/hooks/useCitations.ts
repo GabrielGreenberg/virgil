@@ -7,6 +7,8 @@ import {
   DOC_BIB_CHANGED_EVENT,
   didBibWriteLand,
   mutateProjectBib,
+  removeAddressedBibEntry,
+  restoreRemovedBibEntry,
   type BibMutator,
   type BibRefusal,
   bibRefusal,
@@ -41,6 +43,7 @@ import {
 } from "@/lib/bib-address";
 import { validateBibEntryHeadChange } from "@/lib/bib-entry-head";
 import { rebaseBibEdit, type BibEditState } from "@/lib/bib-edit-rebase";
+import { bibDeleteRefusal, citeCountsByKey } from "@/lib/bib-delete";
 import { asBibFamily, DEFAULT_BIB_FAMILY, type BibFamily } from "@/lib/bib-family";
 
 /**
@@ -121,6 +124,8 @@ export const CITATIONS_INERT: CitationsHook = {
   addBibEntry: () => {},
   updateBibEntry: () => {},
   saveBibEntry: () => Promise.resolve({ kind: "no-handle" } as const),
+  deleteBibEntry: () => Promise.resolve({ kind: "no-handle" } as const),
+  restoreBibEntry: () => Promise.resolve({ kind: "no-handle" } as const),
   replaceBibEntry: () => {},
   updateBibKeyAndType: () => {},
   getBibEntry: () => undefined,
@@ -862,6 +867,44 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
     [runBibMutation],
   );
 
+  /**
+   * THE bib-entry DELETE door (task 953) — removes exactly the block `target`
+   * addresses (task 690: a duplicated key's OTHER copy is untouched), through
+   * the one write authority, as a splice that cuts only that block's bytes.
+   *
+   * The ruling's rule is asked HERE as well as on the card
+   * (`bibDeleteRefusal`): an entry whose deletion would leave a `\cite` with
+   * no entry is refused on the door's own channel, so no caller can delete a
+   * cited entry by skipping the card's disabled item.
+   *
+   * Resolves the door's verdict; the caller offers Undo only on a write that
+   * LANDED, and undoes through {@link restoreBibEntry} with the entry it
+   * passed in (its bytes + uid are the whole of what an undo needs).
+   */
+  const deleteBibEntry = useCallback(
+    (target: BibEntry): Promise<BibWriteResult> => {
+      const live = bibEntriesRef.current;
+      const refusal = bibDeleteRefusal(
+        target,
+        live,
+        citeCountsByKey(stateRef.current.citations),
+      );
+      if (refusal !== null) {
+        return Promise.resolve({ kind: "failed", error: new Error(refusal) } as const);
+      }
+      return runBibMutation(removeAddressedBibEntry(bibAddressOf(live, target)));
+    },
+    [runBibMutation, stateRef],
+  );
+
+  /** Undo of {@link deleteBibEntry}: the removed block back, same bytes,
+   *  same uid (`restoreRemovedBibEntry`). */
+  const restoreBibEntry = useCallback(
+    (entry: BibEntry): Promise<BibWriteResult> =>
+      runBibMutation(restoreRemovedBibEntry(entry)),
+    [runBibMutation],
+  );
+
   // The ONE case-folded read door (task 1325): the same identity the add-dedupe
   // above asks through `citekeyEq`, so a key this hook would refuse as a
   // case-twin is never also reported missing.
@@ -1003,6 +1046,8 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
       addBibEntry,
       updateBibEntry,
       saveBibEntry,
+      deleteBibEntry,
+      restoreBibEntry,
       replaceBibEntry,
       updateBibKeyAndType,
       getBibEntry,
@@ -1030,6 +1075,8 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
       addBibEntry,
       updateBibEntry,
       saveBibEntry,
+      deleteBibEntry,
+      restoreBibEntry,
       replaceBibEntry,
       updateBibKeyAndType,
       getBibEntry,

@@ -24,6 +24,9 @@ export interface BibliographyHostProps {
   bibRaw: CitationsHook["bibRaw"];
   addBibEntry: CitationsHook["addBibEntry"];
   saveBibEntry: CitationsHook["saveBibEntry"];
+  /** Task 953 — the card's "Delete entry" and its Undo. */
+  deleteBibEntry?: CitationsHook["deleteBibEntry"];
+  restoreBibEntry?: CitationsHook["restoreBibEntry"];
   getAnnotation: AnnotationsHook["getAnnotation"];
   setAnnotation: AnnotationsHook["setAnnotation"];
   requestBibReview: BibReviewHook["requestReview"];
@@ -65,6 +68,8 @@ export function BibliographyHost(p: BibliographyHostProps) {
       selectedBibKey={selectedBibKey}
       onSelectBibKey={setSelectedBibKey}
       onSaveBibEntry={p.saveBibEntry}
+      onDeleteBibEntry={p.deleteBibEntry}
+      onRestoreBibEntry={p.restoreBibEntry}
       getAnnotation={p.getAnnotation}
       setAnnotation={p.setAnnotation}
       onRequestReview={p.requestBibReview}

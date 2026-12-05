@@ -378,8 +378,11 @@ describe("census · references.bib has ONE write authority", () => {
     // writer. It was four until task 691 folded the field write and the head
     // write into ONE door: a Save is one gesture, so it is one mutation, and
     // `replaceBibEntry` / `updateBibKeyAndType` are now named intents over it
-    // rather than separate writes that raced in the queue.
-    expect((code.match(/\brunBibMutation\(/g) ?? []).length).toBe(3);
+    // rather than separate writes that raced in the queue. Task 953 added
+    // the delete door and its Undo — both through the runner, over the SHARED
+    // pure mutators in project-bib (`removeAddressedBibEntry` /
+    // `restoreRemovedBibEntry`), so five.
+    expect((code.match(/\brunBibMutation\(/g) ?? []).length).toBe(5);
     expect(code).not.toMatch(/\bsetBibRaw\(\s*serialize/);
   });
 

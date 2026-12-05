@@ -5,7 +5,7 @@ import { useState, useCallback, useMemo, useRef, useEffect, memo } from "react";
 import type { BibEntry, BibEntryRequest, CitationRef } from "@/lib/types";
 import type { SaveBibEntry } from "@/hooks/useCitations";
 import type { RequestBibReview } from "@/hooks/useBibReview";
-import { ItemMenu, PANEL } from "@/components/panel-primitives";
+import { Button, ItemMenu, PANEL } from "@/components/panel-primitives";
 import { Input } from "@/components/field-primitives";
 import BibEntryCard from "@/components/BibEntryCard";
 import { PanelThemeMenuRow } from "@/components/PanelThemePicker";
@@ -46,6 +46,12 @@ import {
 import { isCancelEscape } from "@/lib/key-intent";
 import { jumpOccurrence, occurrenceAt, stepOccurrence } from "@/lib/citation-occurrence";
 import { CloseIcon } from "@/components/icons/CloseIcon";
+import { bibDeleteRefusal, citeCountsByKey } from "@/lib/bib-delete";
+import {
+  bibSaveRefusalReason,
+  didBibWriteLand,
+  type BibWriteResult,
+} from "@/lib/project-bib";
 
 
 interface BibliographyPanelProps {
@@ -61,6 +67,10 @@ interface BibliographyPanelProps {
    *  blocks as carry it, and the mutator used to rewrite every one. */
   /** THE bib-entry write door — one write per gesture (task 691). */
   onSaveBibEntry: SaveBibEntry;
+  /** Task 953 — delete one entry's block (the card's "Delete entry"), and
+   *  put it back (the panel's Undo). Absent ⇒ no delete is offered. */
+  onDeleteBibEntry?: (entry: BibEntry) => Promise<BibWriteResult>;
+  onRestoreBibEntry?: (entry: BibEntry) => Promise<BibWriteResult>;
   getAnnotation: (key: string) => string;
   setAnnotation: (key: string, text: string) => void;
   onRequestReview: RequestBibReview;
@@ -100,6 +110,8 @@ function BibliographyPanel({
   selectedBibKey,
   onSelectBibKey,
   onSaveBibEntry,
+  onDeleteBibEntry,
+  onRestoreBibEntry,
   getAnnotation,
   setAnnotation,
   onRequestReview,
@@ -235,6 +247,66 @@ function BibliographyPanel({
     }
     return keys;
   }, [citations]);
+
+  // ── Delete entry + Undo (task 953) ────────────────────────────────────
+  // The verdict per card is the SAME pure question the hook's door asks
+  // (`bibDeleteRefusal`), so the disabled item and the door cannot disagree.
+  const citeCounts = useMemo(() => citeCountsByKey(citations), [citations]);
+  /**
+   * The last delete's outcome, held by the PANEL because the card that asked
+   * for it unmounts the moment its entry leaves the list. "Undo as a live
+   * status until the next change" (STYLE_GUIDE → Reset-to-default): it stands
+   * until the user undoes, dismisses it, deletes another entry, or the paper
+   * changes. A delete that did not land says why instead.
+   */
+  const [lastDeleteState, setLastDeleteState] = useState<
+    | { kind: "deleted"; entry: BibEntry; docId: string | null }
+    | { kind: "refused"; key: string; reason: string; docId: string | null }
+    | null
+  >(null);
+  // Scoped to the paper it was made in: a status about another paper's entry
+  // is not shown (and its Undo is not offered) once the pane switches docs.
+  const lastDelete = lastDeleteState?.docId === docId ? lastDeleteState : null;
+  type DeleteStatus =
+    | { kind: "deleted"; entry: BibEntry }
+    | { kind: "refused"; key: string; reason: string }
+    | null;
+  const setLastDelete = useCallback(
+    (v: DeleteStatus) => setLastDeleteState(v ? { ...v, docId } : null),
+    [docId],
+  );
+  const handleDeleteEntry = useCallback(
+    (entry: BibEntry) => {
+      if (!onDeleteBibEntry) return;
+      if (selectedBibKey === entry.key) onSelectBibKey(null);
+      void onDeleteBibEntry(entry).then((result) => {
+        setLastDelete(
+          didBibWriteLand(result)
+            ? { kind: "deleted", entry }
+            : {
+                kind: "refused",
+                key: entry.key,
+                reason: bibSaveRefusalReason(result) ?? "references.bib was not changed.",
+              },
+        );
+      });
+    },
+    [onDeleteBibEntry, onSelectBibKey, selectedBibKey, setLastDelete],
+  );
+  const handleUndoDelete = useCallback(() => {
+    if (!lastDelete || lastDelete.kind !== "deleted" || !onRestoreBibEntry) return;
+    const { entry } = lastDelete;
+    setLastDelete(null);
+    void onRestoreBibEntry(entry).then((result) => {
+      if (!didBibWriteLand(result)) {
+        setLastDelete({
+          kind: "refused",
+          key: entry.key,
+          reason: bibSaveRefusalReason(result) ?? "The entry could not be restored.",
+        });
+      }
+    });
+  }, [lastDelete, onRestoreBibEntry, setLastDelete]);
 
   /**
    * The entries this panel lists — EVERY block, including two that share a
@@ -543,6 +615,38 @@ function BibliographyPanel({
         </div>
       )}
 
+      {lastDelete && (
+        <div
+          role="status"
+          data-bib-delete-status={lastDelete.kind}
+          className="px-3 py-1.5 border-b border-[var(--border-light)] flex items-center gap-2 text-xs"
+        >
+          <span className="flex-1 min-w-0 text-ink-muted">
+            {lastDelete.kind === "deleted" ? (
+              <>
+                Deleted <span className="card-mono text-ink-body">{lastDelete.entry.key}</span> from references.bib
+              </>
+            ) : (
+              <>
+                Couldn&apos;t delete <span className="card-mono text-ink-body">{lastDelete.key}</span>: {lastDelete.reason}
+              </>
+            )}
+          </span>
+          {lastDelete.kind === "deleted" && onRestoreBibEntry && (
+            <Button variant="ghost" size="sm" onClick={handleUndoDelete}>
+              Undo
+            </Button>
+          )}
+          <button
+            type="button"
+            onClick={() => setLastDelete(null)}
+            className="iconbtn-xs"
+            {...iconHint({ label: "Dismiss" })}
+          >
+            <CloseIcon size={12} />
+          </button>
+        </div>
+      )}
       <BibConflictStrip flow={flow} />
       <BibRequestForm flow={flow} />
     </>
@@ -665,6 +769,10 @@ function BibliographyPanel({
             isCited={isCited}
             headerMeta={headerMeta}
             addAction={addAction}
+            onDeleteEntry={
+              onDeleteBibEntry && !isPreviewResult ? () => handleDeleteEntry(entry) : undefined
+            }
+            deleteRefusal={bibDeleteRefusal(entry, bibEntries, citeCounts)}
             // A library result is a PREVIEW of `master.bib`'s record, not of
             // this paper's — so the card's whole write surface is withheld
             // (task 692). Every write it offers is addressed by citekey into

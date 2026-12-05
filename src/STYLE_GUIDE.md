@@ -2876,7 +2876,10 @@ A reset that replaces MANY settings at once ("Reset to defaults") is a
 footers") and is UNDOABLE: it snapshots what it replaced and the footer offers
 "Undo" as a live status until the next change. Undo, not a confirm: a confirm in
 front of an undoable action is friction without protection. Preset delete and
-save-over-an-existing-name take the same Undo.
+save-over-an-existing-name take the same Undo. So does a card delete
+whose card unmounts with it (the Bibliography's "Delete entry", task 953): the
+PANEL holds a one-line status strip — "Deleted ‹key› · Undo · ×" — until the
+user undoes, dismisses it, deletes again, or switches paper.
 
 Converging the two `--checkbox-*` tokens onto the toggle family
 (`--control-selected-tint` is 3/0/4 away from the fill in RGB;

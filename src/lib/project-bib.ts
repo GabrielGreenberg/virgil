@@ -517,9 +517,48 @@ export async function removeEntryFromProjectBib(
 ): Promise<BibWriteResult> {
   if (!docId) return { kind: "no-handle" };
   if (!address?.key) return { kind: "declined" };
-  return mutateProjectBib(docId, (existing) => {
+  return mutateProjectBib(docId, removeAddressedBibEntry(address));
+}
+
+/**
+ * THE remove mutator (task 953) — one pure answer to "this list without the
+ * block `address` names", shared by the Library tab's remove and the
+ * Bibliography card's "Delete entry", so the two removes cannot drift apart.
+ * An address that names nothing answers `null` ("nothing to change"): the
+ * entry is already gone, which is what a remove asked for. The splice
+ * serializer (`serializeBibFileAgainst`) then cuts exactly that block's bytes
+ * — and its `\vbid` marker — out of the file, every other byte untouched.
+ */
+export function removeAddressedBibEntry(address: BibEntryAddress): BibMutator {
+  return (existing) => {
     const i = resolveBibEntryIndex(existing, address);
-    if (i === -1) return null; // not present
+    if (i === -1) return null;
     return [...existing.slice(0, i), ...existing.slice(i + 1)];
-  });
+  };
+}
+
+/**
+ * The UNDO of {@link removeAddressedBibEntry} (task 953): put a removed block
+ * back — its own bytes (`raw`) and its own durable `uid`, so every sidecar row
+ * keyed by that uid (its annotation, its review requests) re-attaches.
+ *
+ * Deliberately NOT `addBibEntry`'s add: that refuses a citekey the file
+ * already holds, and the commonest block a user deletes is one copy of a
+ * DUPLICATED key (task 690 lists both copies precisely so they can be
+ * repaired) — an undo that declined there would lose the block for good.
+ * The question here is identity, not key: a list that already holds this uid
+ * (the undo ran twice, or another window restored it) needs nothing. The
+ * block is appended at the file's end — a `.bib`'s order carries no meaning
+ * to BibTeX, and the span it came from is gone, so there is no offset to
+ * splice back into. Its `source` anchor is dropped for the same reason.
+ */
+export function restoreRemovedBibEntry(entry: BibEntry): BibMutator {
+  return (existing) => {
+    if (entry.uid && existing.some((e) => e.uid === entry.uid)) return null;
+    const used = bibUidsOf(existing);
+    const { source: _gone, ...rest } = entry;
+    void _gone;
+    const uid = entry.uid && !used.has(entry.uid) ? entry.uid : mintBibUid(used);
+    return [...existing, { ...rest, uid }];
+  };
 }
