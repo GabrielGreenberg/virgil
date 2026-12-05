@@ -447,15 +447,34 @@ describe("front door — the descriptions are the vocabulary, not a hand list", 
       ]),
     );
     // …and the near-miss that makes the phrase criterion non-obvious. `setup`
-    // says "the heavy extraction tools" / "the heavy indexing tools" — an
-    // adjective on a noun. It resolves the library root and cd's into it from
-    // any managed folder, which is exactly what a heavy op cannot do, so a
-    // bare /heavy/ needle would gate the one skill that must not be gated.
-    expect(heavy).not.toContain("setup");
+    // ALSO says "the heavy extraction tools" / "the heavy indexing tools" — an
+    // adjective on a noun, which a bare /heavy/ needle would count. It is heavy
+    // (pip installs + multi-GB model downloads; task 2026-10-23-1244), but
+    // because it now SAYS `Heavy operation`, not because of the adjective.
+    expect(heavy).toContain("setup");
+    expect(
+      /heavy (extraction|indexing) tools/i.test(skillCatalog().find((r) => r.name === "library:setup")!.description),
+    ).toBe(true);
     // Light skills declare themselves too; none of them may be heavy.
     for (const light of ["index-paper", "triage-pdf", "authenticate-bib", "apply-bib-edit"]) {
       expect(heavy).not.toContain(light);
     }
+  });
+
+  it("CENSUS: every non-developer library skill declares exactly one weight (task 2026-10-23-1244)", () => {
+    // Step 4's gate reads the declaration; a skill that declares NEITHER left
+    // the gate to the model's guess (nine did, `setup` among them), and one
+    // that declares BOTH is ambiguous. Totality makes the gate a fact.
+    const bad = skillCatalog()
+      .filter((r) => r.name.startsWith("library:") && !r.developerOnly)
+      .filter((r) => r.heavy === r.light)
+      .map((r) => `${r.name}: heavy=${r.heavy} light=${r.light}`);
+    expect(
+      bad,
+      `These library skills do not declare exactly one weight. Add ` +
+        `\`Heavy operation — <why>\` or \`Light — safe to invoke from a paper ` +
+        `session with --library.\` to the skill's own description:.`,
+    ).toEqual([]);
   });
 
   it("Step 4's trigger condition reads the declaration, not a list", () => {

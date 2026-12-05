@@ -5,7 +5,8 @@ description: |
   citations to a uniform style. Triggers on: "clean the bibliography
   for <citekey>", "fix the references in this paper", "tidy the bib
   in <citekey>". Subskill of /library/deep-index; can be invoked directly when
-  only the bibliography needs work. Does NOT trigger for syncing a
+  only the bibliography needs work. Heavy operation — rewrites a paper's References, references.bib and inline citations; run it from inside the library folder.
+  Does NOT trigger for syncing a
   paper's bib against the library (use /editor/sync-bib-to-library) or
   for authenticating a single entry (use /library/authenticate-bib).
 arguments: <citekey>

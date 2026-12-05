@@ -17,6 +17,7 @@ description: |
   (the "Import bibliography" item in the paper header's AI-requests
   menu / the catalog row's ⋮ menu → `.virgil/queue/<citekey>-importbib.json`).
 
+  Light — safe to invoke from a paper session with --library.
   Does NOT trigger for the whole-library merge — that's
   `/library/merge-bibs`. Does NOT verify a single bib entry — that's
   `/library/authenticate-bib`. Does NOT sync a working paper's bib

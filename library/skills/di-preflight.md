@@ -5,7 +5,8 @@ description: |
   multi-article scans, dispatch OCR recovery, and route by genre.
   Triggers on: "preflight <citekey>", "check the metadata for X before
   deep-index", "run the deep-index preflight on this paper". Subskill
-  of /library/deep-index. Does NOT trigger for the full structural cleanup
+  of /library/deep-index. Light — safe to invoke from a paper session with --library.
+  Does NOT trigger for the full structural cleanup
   pass (use /library/deep-index).
 arguments: <citekey>
 ---
