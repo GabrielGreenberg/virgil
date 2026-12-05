@@ -197,3 +197,15 @@ describe("summarizeStackItem", () => {
     });
   });
 });
+
+describe("summarizeStackItem — library page marks", () => {
+  it("an item stacked before capture stripped them still labels without \\pgmark", () => {
+    const item: StackItem = {
+      id: "s",
+      capturedAt: "2026-12-04T00:00:00.000Z",
+      source: { docId: "library-paper:genette1997" },
+      payload: { kind: "text", slice: {}, plain: "\\pgmark{2}These productions" },
+    } as StackItem;
+    expect(summarizeStackItem(item)).toBe("These productions");
+  });
+});

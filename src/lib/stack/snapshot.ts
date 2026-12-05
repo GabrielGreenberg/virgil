@@ -13,6 +13,7 @@ import type { Editor, JSONContent } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { suggestionReplacement } from "@/panels/_shared/suggestion-field-vocabulary";
 import { generateEntityId } from "@/lib/uuid";
+import { stripPgmarks } from "@/lib/pgmark-text";
 import { richJsonToPlainText } from "@/lib/footnote-content";
 import { bibFieldDisplay } from "@/lib/bib-parser";
 import { getSectionRangeByUuid } from "@/lib/section-range";
@@ -88,13 +89,38 @@ function stripUuids(json: JSONContent): JSONContent {
   return next;
 }
 
+/** Remove `\pgmark{N}` page marks from every text node, recursively, and
+ *  drop a text node the strip empties. A page mark is a library paper's page
+ *  boundary, meaningful only in the Reader that paints it; carried onto the
+ *  Stack it showed as raw LaTeX in the thumbnail and landed in the user's
+ *  own paper on a pull. */
+function stripPageMarks(json: JSONContent): JSONContent {
+  if (!json || typeof json !== "object") return json;
+  const next: JSONContent = { ...json };
+  if (next.type === "text" && typeof next.text === "string") {
+    next.text = stripPgmarks(next.text);
+  }
+  if (Array.isArray(next.content)) {
+    next.content = next.content
+      .map(stripPageMarks)
+      .filter((c) => !(c.type === "text" && c.text === ""));
+  }
+  return next;
+}
+
+/** The display label of a captured range, page marks removed (see
+ *  {@link stripPageMarks}). */
+function plainLabel(editor: Editor, from: number, to: number): string {
+  return stripPgmarks(editor.state.doc.textBetween(from, to, " ", " ")).trim();
+}
+
 /** THE one capture rule for every content node a snapshot keeps: no block
- *  identity, no cross-doc marks. Every content snapshot below — the three
+ *  identity, no cross-doc marks, no library page marks. Every content snapshot below — the three
  *  slice snapshots and the two block snapshots — runs its nodes through this,
  *  so they cannot disagree about what a Stack item carries (task 1101: the
  *  selection and linked-range slices used to keep the source's uuids). */
 function cleanNode(json: JSONContent): JSONContent {
-  return stripCrossDocMarks(stripUuids(json));
+  return stripPageMarks(stripCrossDocMarks(stripUuids(json)));
 }
 
 /** {@link cleanNode} over a serialized `Slice` (`{ content, openStart,
@@ -148,7 +174,7 @@ export function snapshotSelection(
   // but it carries real content (the slice already passed the authoritative
   // emptiness guard at `slice.size === 0` above). Don't discard it on an empty
   // label — allow a blank label rather than dropping the whole capture.
-  const plain = editor.state.doc.textBetween(from, to, " ", " ").trim();
+  const plain = plainLabel(editor, from, to);
   return {
     id: makeStackId(),
     capturedAt: nowIso(),
@@ -239,9 +265,7 @@ export function snapshotLinkedRange(
   const sliceJson = slice.toJSON();
   if (!sliceJson) return null;
   const cleanedSlice = cleanSliceJson(sliceJson);
-  const plain = editor.state.doc
-    .textBetween(range.from, range.to, " ", " ")
-    .trim();
+  const plain = plainLabel(editor, range.from, range.to);
   return {
     id: makeStackId(),
     capturedAt: nowIso(),
@@ -275,7 +299,7 @@ export function snapshotSubObjectContent(
   const sliceJson = slice.toJSON();
   if (!sliceJson) return null;
   const cleanedSlice = cleanSliceJson(sliceJson);
-  const plain = editor.state.doc.textBetween(innerFrom, innerTo, " ", " ").trim();
+  const plain = plainLabel(editor, innerFrom, innerTo);
   return {
     id: makeStackId(),
     capturedAt: nowIso(),
@@ -499,7 +523,8 @@ export function summarizeStackItem(item: StackItem, maxChars = 220): string {
       break;
     }
   }
-  text = text.replace(/\s+/g, " ").trim();
+  // Items stacked before page marks were stripped at capture still carry them.
+  text = stripPgmarks(text).replace(/\s+/g, " ").trim();
   if (text.length > maxChars) text = text.slice(0, maxChars - 1) + "…";
   return text;
 }

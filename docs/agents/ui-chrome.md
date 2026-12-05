@@ -441,10 +441,13 @@ envelope, one cached icon rect, one illuminated-ring signal, one strip-open
 flag), so a per-pane mount painted N identical buttons over each other under
 multi-doc keep-alive and an evicted pane's cleanup nulled the one global rect.
 Exactly one `[data-stack-icon-hit]` and at most one `[data-stack-strip]` exist
-however many panes are warm; `useStack()` runs once, not once per pane. The
-per-doc facts the chrome needs are read from the owning pane through the
-terminal registry's ladder ([src/lib/stack/stack-terminal.ts](../../src/lib/stack/stack-terminal.ts)),
-and the click-away lives in the host for the same reason — through `useMenuDismiss` since task 862 (pointerdown press, icon excluded by ref; Escape closes the strip but yields to a live drop session). Two components:
+however many panes are warm; `useStack()` runs once, not once per pane. It
+shows on EVERY surface — papers, the Library, a Library Reader, library paper
+tabs, the home screen — at one viewport-fixed spot, whether or not a paper pane
+is mounted (2026-12: the per-pane chrome-gate registry that made it vanish with
+no paper open is deleted); its only suppression is Zen on the doc surface, a
+`hidden` prop from `EditorLayout`. The strip-open signal lives in
+[src/lib/stack/stack-terminal.ts](../../src/lib/stack/stack-terminal.ts), and the click-away lives in the host for the same reason — through `useMenuDismiss` since task 862 (pointerdown press, icon excluded by ref; Escape closes the strip but yields to a live drop session). Two components:
 
 - **`StackIcon`** ([src/components/stack/StackIcon.tsx](../../src/components/stack/StackIcon.tsx)) — a quiet 76×32 labelled button (stacked pages, "Stack") on the gutter's own opaque ground. Click to toggle the strip. Marked with `data-stack-icon-hit="true"`. It hosts **no HTML5 `dragover`/`drop` door** — task 590 deleted it, because every Stack producer is an in-app gesture (the float-header drag and the grab-handle lift, both routed through the capture terminal below). Its ordinary hover darken is **suppressed while a `content` layout gesture is live** (`useLayoutGestureActive(["content"])`, edge-only so a whole drag costs two renders) — the lift overlay is click-through, so the button kept receiving `mouseenter` and painted a drop affordance nothing had offered (task 456).
 - **`StackStrip`** ([src/components/stack/StackStrip.tsx](../../src/components/stack/StackStrip.tsx)) — horizontal scrollable bar, ~60% editor-pane width, with `StackThumbnail` cards (each named by its `CARD_REGISTRY` / `TEXT_OBJECT_REGISTRY` label, task 861). Surface on the `--stack-strip-*` tokens (task 860).

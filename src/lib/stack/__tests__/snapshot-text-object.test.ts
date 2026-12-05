@@ -42,6 +42,7 @@ import {
   snapshotTextObject,
   snapshotLinkedRange,
   snapshotSubObjectContent,
+  snapshotSelection,
 } from "../snapshot";
 import type { StackItem } from "../types";
 import { TEXT_OBJECT_REGISTRY } from "@/text-objects/text-object-registry";
@@ -313,5 +314,48 @@ describe("snapshotTextObject — round-trip (pull side re-hydrates the payload)"
       item.payload.slice as Parameters<typeof Slice.fromJSON>[1],
     );
     expect(slice.content.textBetween(0, slice.content.size, " ")).toContain("item body");
+  });
+});
+
+describe("library page marks never ride a Stack capture", () => {
+  // A Library Reader paragraph carries its page boundary as plain text
+  // (`\pgmark{2}These productions…`). The Reader paints it as a page rule;
+  // copied out it is raw LaTeX — in the thumbnail and, on a pull, in the
+  // user's own paper.
+  it("a paragraph's \\pgmark runs are stripped, both spellings", () => {
+    const ed = docOf(para("pg", "\\pgmark{2}These productions \\pgmark[low]{3}surround the text"));
+    const item = snapshotTextObject(ed, { kind: "paragraph", id: "pg" }, SOURCE);
+    if (item?.payload.kind !== "paragraph") throw new Error("narrow");
+    expect(JSON.stringify(item.payload.node)).not.toContain("pgmark");
+    expect(item.payload.node.content?.[0]?.text).toBe("These productions surround the text");
+  });
+
+  it("a text node that was only a page mark is dropped, not left empty", () => {
+    const ed = docOf({
+      type: "paragraph",
+      attrs: { uuid: "pg2" },
+      content: [text("\\pgmark{5}"), { type: "text", text: "kept", marks: [{ type: "italic" }] }],
+    });
+    const item = snapshotTextObject(ed, { kind: "paragraph", id: "pg2" }, SOURCE);
+    if (item?.payload.kind !== "paragraph") throw new Error("narrow");
+    expect(item.payload.node.content).toHaveLength(1);
+    expect(item.payload.node.content?.[0]?.text).toBe("kept");
+    // And the cleaned node still hydrates against the schema.
+    const node = item.payload.node;
+    expect(() => PMNode.fromJSON(schema, node)).not.toThrow();
+  });
+
+  it("a selection's label and slice carry no page mark", () => {
+    const doc = PMNode.fromJSON(schema, {
+      type: "doc",
+      content: [para("pg3", "\\pgmark{7}Paratexts")],
+    });
+    const ed = {
+      state: { doc, selection: { from: 1, to: doc.content.size - 1 } },
+    } as unknown as Editor;
+    const item = snapshotSelection(ed, SOURCE);
+    if (item?.payload.kind !== "text") throw new Error("narrow");
+    expect(item.payload.plain).toBe("Paratexts");
+    expect(JSON.stringify(item.payload.slice)).not.toContain("pgmark");
   });
 });

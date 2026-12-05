@@ -22,10 +22,8 @@ vi.mock("@/components/drop-mode/controller", async (orig) => ({
 
 import { StackChromeHost } from "@/components/stack/StackChromeHost";
 import {
-  registerStackChromeGate,
   openStackStrip,
   isStackStripOpen,
-  __resetStackChromeGates,
   __resetStackStripOpen,
 } from "@/lib/stack/stack-terminal";
 import { __resetStackIconRect } from "@/lib/stack/stack-drop-target";
@@ -48,7 +46,6 @@ const escape = () =>
   });
 
 async function mountOpen() {
-  registerStackChromeGate({}, true);
   render(<StackChromeHost />);
   act(() => openStackStrip());
   await flushDefer();
@@ -56,7 +53,6 @@ async function mountOpen() {
 }
 
 beforeEach(() => {
-  __resetStackChromeGates();
   __resetStackStripOpen();
   __resetStackIconRect();
   localStorage.clear();
@@ -65,7 +61,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  __resetStackChromeGates();
   __resetStackStripOpen();
   __resetStackIconRect();
 });
