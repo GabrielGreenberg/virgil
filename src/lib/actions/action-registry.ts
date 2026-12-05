@@ -502,13 +502,19 @@ export type ActionSurface = "grab" | "lightning" | "slash" | "typed" | "keyboard
 
 /**
  * Per-action surface membership. A `true` flag means "this id has a row on
- * that surface." Optional/absent ⇒ false. `assertActionCoverage` fully
- * reconciles the SLASH surface against the live `VIRGIL_COMMAND_NAMES` list
- * (name ↔ row, both directions); the grab / lightning / typed flags are only
- * shape-checked (presence of a `letter` / `inputRulePattern`, no premature
- * flags), NOT cross-checked against the live grab/lightning menus or the
- * input-rule plugins — so those flags describe intent the assertion can't yet
- * prove. (The former `MENU_ENTRIES` array it used to check against is deleted.)
+ * that surface." Optional/absent ⇒ false. Every flag except `keyboard` is a
+ * CLAIM reconciled against its live surface in BOTH directions (task 228):
+ *   - slash  ↔ `VIRGIL_COMMAND_NAMES` — in `assertActionCoverage` (task 226);
+ *   - typed  ↔ `TYPED_LATEX_INPUT_RULES` + the markdown wrappers — in
+ *     `assertActionCoverage` (task 639);
+ *   - lightning ↔ the ⚡ grid cells ∪ ¶ dropdown ∪ card list —
+ *     `lightning-surface-reconciliation.test.ts`;
+ *   - grab ↔ the ids the mounted `DragHandleMenu` dispatches, plus every
+ *     kind's `TEXT_OBJECT_REGISTRY[kind].actions` ⊆ grab —
+ *     `grab-surface-reconciliation.test.tsx`.
+ * (The menu arms live in component tests because they mount / import the
+ * React menus, which this node-env module must not.) `keyboard` is checked
+ * per slice for shape only (paired with a `keybinding`; no premature flags).
  */
 export interface ActionSurfaces {
   /** Grab-bar menu (`DragHandleMenu`; formerly the deleted `MENU_ENTRIES`). */
