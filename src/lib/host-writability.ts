@@ -123,6 +123,12 @@ export function libraryPaperCitekey(docId: string): string {
  * this is a no-op today (`examples.json` was in no host's writable set, so both
  * spellings already answered `false` under a whitelist and `true` without one);
  * what changes is that the map now says the true reason.
+ *
+ * RE-WIDENED for `example` (task 1678): an Example card now has ONE card-level
+ * mutation — its source (citekey + locator) — and it lands in `examples.json`
+ * (`useExampleSources`). The lifecycle still refuses clone/delete/bindAnchor;
+ * the row answers only "where would this kind's card mutation land?", and the
+ * Reader (no `example` in its editable kinds) keeps it read-only.
  */
 export const CARD_KIND_SIDECAR: Readonly<Record<CardKind, string | null>> =
   Object.freeze({
@@ -130,7 +136,7 @@ export const CARD_KIND_SIDECAR: Readonly<Record<CardKind, string | null>> =
     highlight: "notes.json",
     footnote: "footnotes.json",
     citation: "citations.json",
-    example: null,
+    example: "examples.json",
     todo: "todos.json",
     report: "reports.json",
     "report-request": "reports.json",

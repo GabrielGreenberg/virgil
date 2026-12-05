@@ -158,18 +158,17 @@ describe("R2 · a mount:true sidecar row is owned by a real module", () => {
 
   it("the speller scan is not vacuous, and the SSOT tables really are excluded", () => {
     expect(spellersOf("notes.json").length).toBeGreaterThan(0);
-    // `examples.json` is the drained case: after task 726 the ONLY module that
-    // spells it is the value table, which is why it is `legacy` and not
-    // `mount: true`. If this ever finds a speller, the retirement is over and
-    // the row must say so.
-    expect(spellersOf("examples.json")).toEqual([]);
+    // `examples.json` WAS the drained case (task 726) — and its retirement
+    // ended in task 1678, exactly as this comment used to predict: the file
+    // came back with a new job (per-example sources) and ONE owning hook.
+    expect(spellersOf("examples.json")).toEqual(["src/hooks/useExampleSources.ts"]);
     expect(spellersOf("suggestions.json")).toEqual([]); // task 1360
   });
 });
 
 describe("R3 · a legacy row is a DECLARED retirement", () => {
-  it("names the retirements tasks 726 and 1360 drained", () => {
-    expect([...LEGACY_SIDECAR_FILENAMES]).toEqual(["examples.json", "suggestions.json"]);
+  it("names the retirements still in force (726's `examples.json` was revived by 1678)", () => {
+    expect([...LEGACY_SIDECAR_FILENAMES]).toEqual(["suggestions.json"]);
   });
 
   it("a legacy row is never mount:true (a directory read for a file nothing owns)", () => {

@@ -50,6 +50,7 @@ import {
 } from "@/lib/float-source-range";
 import { reseedPreservingCaret } from "@/lib/reseed-caret";
 import { InlineError } from "@/components/InlineError";
+import { ExampleSourceLine } from "./ExampleSourceLine";
 
 export interface ExampleCardProps {
   example: ExampleInfo;
@@ -648,6 +649,8 @@ export function ExampleCard({
           <CardEmptyText kind="example" />
         )}
       </div>
+      {/* ── Source (task 1678) — where the example came from + Cite ── */}
+      <ExampleSourceLine example={example} />
       </>
       )}
     </PanelCard>

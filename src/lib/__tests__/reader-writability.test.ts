@@ -217,12 +217,13 @@ describe("host-writability — the derivation", () => {
       "footnotes.json",
       "citations.json",
     ]);
-    // The kinds that contribute nothing are the ones with no file of their own,
-    // and all three declare `lifecycle.delete: false`: the two SYSTEM kinds
-    // (`bib` from the `.bib`, `error` from the linter) and `example`, whose
-    // whole content is the `\ex … \xe` block in the `.tex` (task 726 — the
-    // `examples.json` this row used to name is retired, read by nothing).
-    expect([...writableSidecarsFor(["bib", "error", "example"])!]).toEqual([]);
+    // The kinds that contribute nothing are the ones with no file of their own:
+    // the two SYSTEM kinds (`bib` from the `.bib`, `error` from the linter).
+    expect([...writableSidecarsFor(["bib", "error"])!]).toEqual([]);
+    // `example` names `examples.json` again (task 1678): its one card-level
+    // mutation, the source (citekey + locator), lands there. Its lifecycle
+    // still refuses clone/delete — the row answers only where a mutation lands.
+    expect([...writableSidecarsFor(["example"])!]).toEqual(["examples.json"]);
   });
 
   it("the Reader's set is derived from its declared kinds (today: the note sidecar)", () => {

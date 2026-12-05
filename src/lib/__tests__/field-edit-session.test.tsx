@@ -619,6 +619,9 @@ describe("CENSUS — the unmount-on-cancel family is unchanged", () => {
     // keydown — Escape unmounts the editor (`cancelEditBib`), ⌘Enter commits
     // through the same Save as the button, and no field has a blur commit, so
     // there is no second ending for the door to suppress. A member.
+    // The Example card's source line JOINED (task 1678): Escape unmounts its
+    // citekey/locator editor, Return commits through the same Save as the
+    // button, and neither field commits on blur. A member.
     expect(unmountingCancelFields()).toEqual([
       "library/components/BibCard.tsx",
       "src/components/BibEntryCard.tsx",
@@ -628,6 +631,7 @@ describe("CENSUS — the unmount-on-cancel family is unchanged", () => {
       "src/components/editor-layout/tool-gutter/GutterList.tsx",
       "src/components/editor-layout/tool-gutter/ReadingLists.tsx",
       "src/panels/Bibliography/BibliographyPanel.tsx",
+      "src/panels/Examples/ExampleSourceLine.tsx",
       "src/panels/Outline/OutlinePanel.tsx",
       "src/panels/_shared/PanelGoalStrip.tsx",
       "src/text-objects/floats/float-title-field.tsx",

@@ -2,7 +2,9 @@
 //
 // No skill describes a RETIRED sidecar as live (task 811).
 //
-// Task 726 retired `examples.json` — the app neither reads nor writes it, and
+// Task 726 retired `examples.json` (task 1678 later REVIVED it for example
+// sources, so it is live again and the fixtures below now carry the still-retired
+// `suggestions.json`, task 1360) — at the time the app neither read nor wrote it, and
 // `src/lib/sidecar-value.ts` declares it `legacy: true`. Two skill docs the
 // agent actually reads were missed and went on teaching the old model:
 // create-card.md said the app "reconciles it from the `.tex` on parse" (a
@@ -69,7 +71,7 @@ function offendingSentences(text: string, legacy: readonly string[]): string[] {
 
 describe("skill prose never describes a retired sidecar as live (task 811)", () => {
   it("derives a non-empty legacy vocabulary from the value table", () => {
-    expect(LEGACY_SIDECAR_FILENAMES).toContain("examples.json");
+    expect(LEGACY_SIDECAR_FILENAMES).toContain("suggestions.json");
   });
 
   it("no skill sentence names a legacy sidecar with a live-ness verb unless it says retired", () => {
@@ -85,7 +87,7 @@ describe("skill prose never describes a retired sidecar as live (task 811)", () 
   it("catches the pre-811 create-card wording (wrapped across lines)", () => {
     const stale = [
       "- **`example`** is **tex-only**: the example *is* a TextObject in the `.tex`",
-      "  (`\\vexid{}\\ex…\\xe`); `examples.json` is an",
+      "  (`\\vexid{}\\ex…\\xe`); `suggestions.json` is an",
       "  app-derived **shadow** (the app reconciles it from the `.tex` on parse), so the",
       "  skill writes only the `.tex`.",
     ].join("\n");
@@ -94,7 +96,7 @@ describe("skill prose never describes a retired sidecar as live (task 811)", () 
 
   it("catches the pre-811 link-cards wording", () => {
     const stale = [
-      "  - an **`example`** — `examples.json` is the app's `\\ex`-derived projection, not",
+      "  - an **`example`** — `suggestions.json` is the app's `\\ex`-derived projection, not",
       "    a writeback target, and a row lives only as long as its block.",
     ].join("\n");
     expect(offendingSentences(stale, LEGACY_SIDECAR_FILENAMES)).toHaveLength(1);

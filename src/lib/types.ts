@@ -634,6 +634,9 @@ export interface FootnotesState {
 // described is retired (`sidecar-value.ts` → `legacy`): its "panel-only display
 // title" was a mechanism the per-block paragraph title (task 343) superseded,
 // and no card ever rendered it.
+//
+// The FILE came back in task 1678 with a different job — per-example source
+// metadata (citekey + locator), modelled in `@/lib/example-sources`.
 
 // --- Notes ---
 //

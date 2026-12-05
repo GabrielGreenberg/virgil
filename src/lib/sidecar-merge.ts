@@ -142,6 +142,8 @@ export const SIDECAR_COLLECTIONS: Readonly<
   "cutter.json": [{ key: "cards", idFields: ["id"] }],
   // A bare list of accepted terms: the term is its own identity.
   "dictionary.json": [{ key: "words", idFields: [] }],
+  // Per-example source rows (task 1678), keyed by the example's `\\vexid`.
+  "examples.json": [{ key: "examples", idFields: ["id"] }],
   // `{ styleId }` plus whatever `apply_response.py`'s `settingsEdit` parks
   // beside it (task 715). No record list; the structural key merge is the whole
   // answer, and it is why an agent-written key now survives a concurrent save.
