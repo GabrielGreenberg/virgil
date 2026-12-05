@@ -209,7 +209,10 @@ describe("the cascade's shape inside the one writer", () => {
     const prefWrites = spy.mock.calls.filter(([k]) => k === "virgil-editor-prefs");
     expect(prefWrites).toHaveLength(1);
     // …and that single write already carries the cascaded children.
-    const persisted = JSON.parse(prefWrites[0][1] as string);
+    // Sparse blob (task 1308): a child equal to its default is absent, so read
+    // it the way a reload does — over the defaults.
+    const prefsMod = await import("@/hooks/usePreferences");
+    const persisted = { ...prefsMod.DEFAULT_PREFS, ...JSON.parse(prefWrites[0][1] as string) };
     expect(persisted.topbarBackground).toBe(PARENT_HEX);
     expect(persisted.libraryBg).toBe(result.current.prefs.libraryBg);
     expect(persisted.tabBg).toBe(result.current.prefs.tabBg);

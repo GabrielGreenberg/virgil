@@ -177,8 +177,9 @@ function applyWhitelist(target, source, whitelist, label) {
  * Replace every key the TARGET already declares; IGNORE keys it does not.
  *
  * The snapshot supplies VALUES, never vocabulary. Gabriel's localStorage blob
- * is written by `loadPrefs`'s `{ ...DEFAULT_PREFS, ...JSON.parse(raw) }` and
- * re-serialized whole, so a preference retired from the interface is never
+ * is SPARSE since task 1308 (only keys differing from the defaults — an absent
+ * key simply leaves the target's value standing), but keys this build does not
+ * declare ride through it, so a preference retired from the interface is never
  * pruned from his storage — and the mirror POSTs that blob verbatim. Copying
  * every source key therefore RESURRECTS a retired preference into the shipped
  * defaults on the next promote tick, which the interface ⊆ defaults net
@@ -251,7 +252,10 @@ function applyPrintOptions(target, source, label) {
  *
  * Idempotent by construction: every baked value is computed from the RAW
  * colour in the snapshot's prefs blob (`entry.rawFrom`), never from the
- * already-promoted defaults, so a re-run cannot compound the transform. Only
+ * already-promoted defaults, so a re-run cannot compound the transform. (The
+ * sparse blob, task 1308, keeps this true: under a non-identity transform the
+ * runtime PINS every colour row into the blob — `storedPrefsShape` — so the raw
+ * colour is always present here and never read back as the baked default.) Only
  * the table's colour rows are baked — the rows the runtime transforms — and
  * only keys the target already declares (the `applyAll` vocabulary rule).
  */

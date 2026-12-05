@@ -1,5 +1,6 @@
 "use client";
 
+import { sparseAgainst } from "@/lib/sparse-prefs";
 import { gutterLayoutOn } from "@/lib/gutter-layout";
 import { routePanelOpenToGutter } from "@/lib/tool-gutter-store";
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
@@ -478,7 +479,11 @@ function withCarriedKeys(
 ): Record<string, unknown> {
   const carried: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(readPrefBlob(key))) {
-    if (!(k in slice) && !CONSUMED_PREF_KEYS.has(k)) carried[k] = v;
+    // A KNOWN key absent from the slice is absent on purpose — the sparse
+    // global write (task 1308) dropped it because it equals the shipped
+    // default; the window slice carries every known key — so only keys this
+    // build does NOT know ride through.
+    if (!(k in slice) && !KNOWN_PREF_SET.has(k) && !CONSUMED_PREF_KEYS.has(k)) carried[k] = v;
   }
   return { ...carried, ...slice };
 }
@@ -1550,9 +1555,18 @@ export function useViewPrefs(opts?: {
       try {
         const windowSlice: Record<string, unknown> = {};
         const globalSlice: Record<string, unknown> = {};
+        // The GLOBAL slice is sparse (task 1308): only keys that DIFFER from
+        // the shipped default are stored, so an untouched preference follows
+        // each release's defaults rather than freezing the day any other one
+        // was changed. `normalizeGlobalSlice` reads an absent key as its
+        // default, so absence is safe there. The WINDOW slice stays whole: it
+        // is one window's layout, not a release default, and its load folds
+        // read some absent keys as a LEGACY shape (`dockStack ?? activeLeft…`).
+        const sparse = sparseAgainst(newPrefs, DEFAULT_PREFS);
         for (const [k, v] of Object.entries(newPrefs)) {
-          if (GLOBAL_PREF_SET.has(k)) globalSlice[k] = v;
-          else if (!EPHEMERAL_WINDOW_SET.has(k)) windowSlice[k] = v;
+          if (GLOBAL_PREF_SET.has(k)) {
+            if (k in sparse) globalSlice[k] = v;
+          } else if (!EPHEMERAL_WINDOW_SET.has(k)) windowSlice[k] = v;
         }
         // Idempotent: a persist whose slice matches disk wakes no peer.
         // Read-modify-write (task 929): keys another BUILD wrote, which this

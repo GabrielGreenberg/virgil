@@ -37,7 +37,13 @@ import { render, fireEvent, cleanup, act } from "@testing-library/react";
 import { useViewPrefs, normalizeGlobalSlice } from "../useViewPrefs";
 
 const GLOBAL_KEY = "virgil-view-prefs/global";
-const persistedGlobal = () => JSON.parse(localStorage.getItem(GLOBAL_KEY) || "{}");
+// The global blob is SPARSE (task 1308): a key equal to its shipped default is
+// absent. Read it the way a reload does — raw values over the defaults, with no
+// repair applied to the raw values, so a re-published bad value still shows.
+const persistedGlobal = () => ({
+  ...normalizeGlobalSlice({}),
+  ...JSON.parse(localStorage.getItem(GLOBAL_KEY) || "{}"),
+});
 
 function installStorageShim(name: "localStorage" | "sessionStorage") {
   const store = new Map<string, string>();
