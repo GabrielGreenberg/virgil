@@ -30,6 +30,8 @@ const CARD_HOOKS = [
   "useReports",
   "useCutter",
   "useRevisions",
+  // Task 201: the card surface both wrappers above re-expose.
+  "useCommentSuggestionFamily",
   "useTodos",
   "useNotes",
   "useArchive",

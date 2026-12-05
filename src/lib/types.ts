@@ -55,7 +55,22 @@ export interface ClaudeSuggestion {
 // panel additionally tracks a per-document "revisions accepted" counter
 // (see RevisionsTracker), in lieu of Cutter's word-count goal.
 
-export interface RevisionRequestCard {
+/** The Revisions twins of the shared comment/suggestion FAMILY (task 201) —
+ *  one record shape, two panels; see `FamilyCommentCard`. */
+export type RevisionRequestCard = FamilyCommentCard;
+export type RevisionSuggestionCard = FamilySuggestionCard;
+
+// --- The comment/suggestion card FAMILY (task 201) ---
+//
+// Revisions and Cutter host the SAME two polymorphic card kinds — a free-form
+// comment and a structured suggestion — persisted in different sidecars
+// (`revisions.json` / `cutter.json`) under different kind tokens
+// (`revision-*` / `cutter-*`). The record shape is stated ONCE here; each panel
+// section names aliases of it, and the hook surface is ONE factory
+// (`src/hooks/useCommentSuggestionFamily.ts`). Anchored cards may be
+// paragraph-only (Mode A) or carry a text-range linkedAnchor mark (Mode B).
+
+export interface FamilyCommentCard {
   kind: "comment";
   id: string;
   createdAt: string;
@@ -69,7 +84,8 @@ export interface RevisionRequestCard {
   text: string;
   /** Tiptap JSONContent — canonical editable body. */
   content: unknown;
-  /** Flags this comment as something the user wants Claude to act on. */
+  /** Mirror of TodoItem.aiRequest — flags this comment as something the
+   *  user wants Claude to act on. */
   aiRequest: boolean;
   /** Mode B captured text (undefined for paragraph-only / unanchored). */
   selectedText?: string;
@@ -95,7 +111,7 @@ export interface RevisionRequestCard {
   links: Link[];
 }
 
-export interface RevisionSuggestionCard {
+export interface FamilySuggestionCard {
   kind: "suggestion";
   id: string;
   createdAt: string;
@@ -105,17 +121,29 @@ export interface RevisionSuggestionCard {
   /** Archived WITH its text (task 1193): the archive snippet every one of
    *  this card's links is dormant in. Owned by `@/links/dormant`. */
   archivedWith?: string;
+  /** Who composed this suggestion. Human-authored cards default to filling
+   *  any of the fields directly; AI-authored cards typically arrive with
+   *  the first three fields populated and `user_text` empty for the human
+   *  to refine before accepting. */
   author: "human" | "ai";
+  /** Target text reproduced (captured at creation; user-editable). */
   original_text: string;
+  /** Suggested replacement (user-editable). */
   suggested_text: string;
+  /** Comment / explanation of the cut/replacement (or revision). */
   explanation: string;
+  /** Human's revised version of `suggested_text`. Empty until the user
+   *  copies + edits the AI suggestion (or types their own). */
   user_text: string;
+  /** Optional free-form instructions for the AI on AI-authored cards
+   *  (e.g. "make it punchier", "preserve the citation"). Hidden behind
+   *  a collapsed affordance on human-authored cards — empty in practice. */
   instructions: string;
-  /** `applied` = the suggestion is spliced into the doc as a blue, revertable
-   *  range awaiting an explicit "Keep"; `stale` = the paragraph drifted since
-   *  the suggestion was drafted, so the blue range can no longer be resolved.
-   *  Both are reachable only via the flag-ON apply path (pending-changes-flag).
-   */
+  /** `applied` = the cut/replacement (or revision) is spliced into the doc as a blue,
+   *  revertable range awaiting an explicit "Keep"; `stale` = the paragraph
+   *  drifted since the suggestion was drafted, so the blue range can no longer
+   *  be resolved. Both are reachable only via the flag-ON apply path
+   *  (pending-changes-flag). */
   status: SuggestionStatus;
   /** The card→Task back-pointer an L3 responder stamps on a proposal
    *  (`apply_response.py complete-task --propose`): the `ai-requests.json` row
@@ -159,7 +187,8 @@ export interface RevisionSuggestionCard {
   links: Link[];
 }
 
-export type RevisionCard = RevisionRequestCard | RevisionSuggestionCard;
+export type FamilyCard = FamilyCommentCard | FamilySuggestionCard;
+export type RevisionCard = FamilyCard;
 
 export interface RevisionsTracker {
   /** Optional target number of accepted revisions to aim for. */
@@ -726,124 +755,12 @@ export interface NotesState {
 // can apply the textual replacement out-of-band; the editor never
 // mutates the document on accept.
 
-export interface CutterCommentCard {
-  kind: "comment";
-  id: string;
-  createdAt: string;
-  /** Archived (set aside): hidden from active list / omni / in-doc; shown under
-   *  View Archives/All. Absent ≡ active. See isArchivable (cards/predicates.ts). */
-  archived?: boolean;
-  /** Archived WITH its text (task 1193): the archive snippet every one of
-   *  this card's links is dormant in. Owned by `@/links/dormant`. */
-  archivedWith?: string;
-  /** Plain-text mirror of `content`, kept in sync on every write. */
-  text: string;
-  /** Tiptap JSONContent — canonical editable body. */
-  content: unknown;
-  /** Mirror of TodoItem.aiRequest — flags this comment as something the
-   *  user wants Claude to act on. */
-  aiRequest: boolean;
-  /** Mode B captured text (undefined for paragraph-only / unanchored). */
-  selectedText?: string;
-  /** The RICH capture of the same passage, taken at anchor time (task 488).
-   *  `selectedText` is `doc.textBetween`, which drops every mark and every
-   *  inline ATOM, so no render-time parse can recover a citation or a `$x$`
-   *  the user selected — this is what the "Original" surfaces render. Absent
-   *  on every pre-488 card and on skill-authored records, where the door falls
-   *  back to parsing the bytes. DISPLAY-ONLY: the string stays the currency the
-   *  apply path splices and the copy button copies. */
-  selectedContent?: unknown;
-  /** The LATEX capture of the same passage, taken at anchor time (task 696).
-   *  The THIRD derived form: `selectedText` is the relocation currency,
-   *  `selectedContent` the display one, and this is the APPLY one — the inline
-   *  LaTeX the span serializes to, which is the only dialect
-   *  `apply-suggestion.ts` can byte-match against the live paragraph. Seeding a
-   *  suggestion's `original_text` from the flattened line instead made every
-   *  cut over an emphasis / citation / footnote / `$x$` land `stale` on first
-   *  press, blaming a paragraph that had not changed. Absent on every pre-696
-   *  card (the apply path repairs those through its plain-text rung) and
-   *  whenever the span has no single inline form. */
-  selectedLatex?: string;
-  links: Link[];
-}
+/** The Cutter twins of the shared comment/suggestion FAMILY (task 201) —
+ *  one record shape, two panels; see `FamilyCommentCard`. */
+export type CutterCommentCard = FamilyCommentCard;
+export type CutterSuggestionCard = FamilySuggestionCard;
 
-export interface CutterSuggestionCard {
-  kind: "suggestion";
-  id: string;
-  createdAt: string;
-  /** Archived (set aside): hidden from active list / omni / in-doc; shown under
-   *  View Archives/All. Absent ≡ active. See isArchivable (cards/predicates.ts). */
-  archived?: boolean;
-  /** Archived WITH its text (task 1193): the archive snippet every one of
-   *  this card's links is dormant in. Owned by `@/links/dormant`. */
-  archivedWith?: string;
-  /** Who composed this suggestion. Human-authored cards default to filling
-   *  any of the fields directly; AI-authored cards typically arrive with
-   *  the first three fields populated and `user_text` empty for the human
-   *  to refine before accepting. */
-  author: "human" | "ai";
-  /** Target text reproduced (captured at creation; user-editable). */
-  original_text: string;
-  /** Suggested replacement (user-editable). */
-  suggested_text: string;
-  /** Comment / explanation of the cut/replacement. */
-  explanation: string;
-  /** Human's revised version of `suggested_text`. Empty until the user
-   *  copies + edits the AI suggestion (or types their own). */
-  user_text: string;
-  /** Optional free-form instructions for the AI on AI-authored cards
-   *  (e.g. "make it punchier", "preserve the citation"). Hidden behind
-   *  a collapsed affordance on human-authored cards — empty in practice. */
-  instructions: string;
-  /** `applied` = the cut/replacement is spliced into the doc as a blue,
-   *  revertable range awaiting an explicit "Keep"; `stale` = the paragraph
-   *  drifted since the suggestion was drafted, so the blue range can no longer
-   *  be resolved. Both are reachable only via the flag-ON apply path
-   *  (pending-changes-flag). */
-  status: SuggestionStatus;
-  /** The card→Task back-pointer an L3 responder stamps on a proposal
-   *  (`apply_response.py complete-task --propose`): the `ai-requests.json` row
-   *  this card answers. When `status` reaches a terminal `accepted`/`rejected`
-   *  the Task is finalized with that result — app side by
-   *  `src/links/proposal-finalize.ts`, script side by `cmd_accept`/`cmd_reject`
-   *  (task 1043). Absent on a human-authored suggestion. */
-  aiOriginRequestId?: string;
-  /** Set when `status` becomes `applied`: describes the in-doc splice so it can
-   *  be reverted (back to `original_text`) or kept. Absent until the apply path
-   *  runs (flag-ON only). */
-  appliedChange?: {
-    anchorId: string; // resolves the exact blue range
-    anchorUuid: string; // durable paragraph address
-    originalText: string; // pre-splice paragraph inline LaTeX — revert source + surviving-card body
-    replacement: string; // "" for a pure deletion
-    mode: "replace" | "delete";
-    appliedAt: string; // ISO timestamp
-    replacementAuthor?: "human" | "ai"; // task 1641 — the rule a preview re-apply holds
-  };
-  selectedText?: string;
-  /** The RICH capture of the same passage, taken at anchor time (task 488).
-   *  `selectedText` is `doc.textBetween`, which drops every mark and every
-   *  inline ATOM, so no render-time parse can recover a citation or a `$x$`
-   *  the user selected — this is what the "Original" surfaces render. Absent
-   *  on every pre-488 card and on skill-authored records, where the door falls
-   *  back to parsing the bytes. DISPLAY-ONLY: the string stays the currency the
-   *  apply path splices and the copy button copies. */
-  selectedContent?: unknown;
-  /** The LATEX capture of the same passage, taken at anchor time (task 696).
-   *  The THIRD derived form: `selectedText` is the relocation currency,
-   *  `selectedContent` the display one, and this is the APPLY one — the inline
-   *  LaTeX the span serializes to, which is the only dialect
-   *  `apply-suggestion.ts` can byte-match against the live paragraph. Seeding a
-   *  suggestion's `original_text` from the flattened line instead made every
-   *  cut over an emphasis / citation / footnote / `$x$` land `stale` on first
-   *  press, blaming a paragraph that had not changed. Absent on every pre-696
-   *  card (the apply path repairs those through its plain-text rung) and
-   *  whenever the span has no single inline form. */
-  selectedLatex?: string;
-  links: Link[];
-}
-
-export type CutterCard = CutterCommentCard | CutterSuggestionCard;
+export type CutterCard = FamilyCard;
 
 export interface CutterGoal {
   /** Desired final word count for the document. */

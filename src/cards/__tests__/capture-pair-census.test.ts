@@ -191,16 +191,13 @@ describe("captured-passage census (tasks 694 + 696)", () => {
   ].filter((s) => bearing.has(s.type));
 
   it("derives a non-empty set of capture-bearing card types from types.ts", () => {
-    // The four task-488 shapes. If this shrinks to nothing the census below is
+    // The task-488 shapes. Since task 201 the four panel names
+    // (Revision*/Cutter*) are aliases of the ONE comment/suggestion family, so
+    // the declarations are two. If this shrinks to nothing the census below is
     // vacuous, which is the failure mode a derived guard must refuse.
-    expect(bearing.size).toBeGreaterThanOrEqual(4);
+    expect(bearing.size).toBeGreaterThanOrEqual(2);
     expect([...bearing.keys()].sort()).toEqual(
-      expect.arrayContaining([
-        "CutterCommentCard",
-        "CutterSuggestionCard",
-        "RevisionRequestCard",
-        "RevisionSuggestionCard",
-      ]),
+      expect.arrayContaining(["FamilyCommentCard", "FamilySuggestionCard"]),
     );
   });
 
@@ -220,8 +217,10 @@ describe("captured-passage census (tasks 694 + 696)", () => {
   });
 
   it("finds every capture-bearing transform literal (the census is not empty)", () => {
-    // 4 clone literals + 4 capture-bearing morph converters.
-    expect(transforms.length).toBeGreaterThanOrEqual(8);
+    // 2 clone literals + 2 capture-bearing morph converters — one of each per
+    // direction, shared by Revisions and Cutter since task 201 (they were
+    // byte-identical twins, 4 + 4).
+    expect(transforms.length).toBeGreaterThanOrEqual(4);
   });
 
   it("every transform that rebuilds a capture-bearing card carries EVERY form", () => {

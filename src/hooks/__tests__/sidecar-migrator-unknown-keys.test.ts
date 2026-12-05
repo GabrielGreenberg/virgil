@@ -410,9 +410,14 @@ describe("census — every usePersistentState migrate registration is enveloped"
       }
     }
     for (const [file, text] of files) {
-      if (!text.includes("usePersistentState<")) continue;
+      // A comment/suggestion FAMILY spec (task 201) is a registration too: the
+      // family hook forwards `spec.migrate` to usePersistentState, so the
+      // census reads the migrator where it is NAMED — in the wrapper's spec.
+      if (!text.includes("usePersistentState<") && !text.includes("FamilySpec<")) continue;
       for (const m of text.matchAll(/\bmigrate:\s*([^,\n]+)/g)) {
         const ref = m[1].trim();
+        // The ONE forwarding door — every spec it forwards is censused above.
+        if (ref === "spec.migrate" && file.endsWith("useCommentSuggestionFamily.ts")) continue;
         // An inline arrow / function expression cannot be censused — lift it
         // to a named `withSidecarEnvelope` binding instead.
         if (!/^\w+$/.test(ref) || !envelopedNames.has(ref)) {

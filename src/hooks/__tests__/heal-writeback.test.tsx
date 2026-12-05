@@ -75,7 +75,13 @@ describe("census — every healing loader writes its load back", () => {
     const offenders = healers
       .filter(
         ([, t]) =>
-          !(t.includes("usePersistentState<") && /persistMigrationOnLoad:\s*true/.test(t)),
+          !(
+            (t.includes("usePersistentState<") && /persistMigrationOnLoad:\s*true/.test(t)) ||
+            // A comment/suggestion FAMILY wrapper (task 201): its migrator rides
+            // a `FamilySpec`, and the family hook registers write-back for every
+            // spec (`persistMigrationOnLoad: true` there, censused as a healer).
+            t.includes("FamilySpec<")
+          ),
       )
       .map(([f]) => f.slice(SRC.length + 1));
     expect(offenders).toEqual([]);
