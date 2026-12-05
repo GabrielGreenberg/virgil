@@ -184,7 +184,7 @@ import {
 import TexFilePickerModal from "./TexFilePickerModal";
 import NewDocumentModal from "./NewDocumentModal";
 import { useFocusMode } from "@/hooks/useFocusMode";
-import { useCloseFloatChord } from "@/hooks/useCloseFloatChord";
+import { useCloseChord, activeTabCloser } from "@/hooks/useCloseChord";
 import { useParaNavHistory } from "@/hooks/useParaNavHistory";
 import { frontmostOnScreen } from "@/floats/owner-floats";
 import { serializeToLatex } from "@/lib/latex-serializer";
@@ -692,13 +692,15 @@ export default function EditorLayout() {
     });
   }, [prefs.poppedOutPanels, prefs.cardFloats]);
 
-  // Cmd-W closes the most-recently-focused floating window ON SCREEN — a
-  // panel float, or a card float of the doc in front — one per press, never
-  // per auto-repeat. A float of a hidden doc is never the target (task 1400:
-  // it used to be, closing an invisible float while the visible one stayed).
-  // When nothing qualifies the host (PWA window or browser tab) handles the
-  // keystroke as usual. `toolbar` kind no longer originates here — EditorPane
-  // owns the detached toolbars and dismisses them via its own MRU.
+  // Cmd-W is ONE ladder, "close the frontmost thing on screen" (task 1685):
+  // (1) the most-recently-focused floating window ON SCREEN — a panel float,
+  // or a card float of the doc in front; else (2) the active Virgil-bar tab,
+  // through the same door its X uses; else (3) nothing — the keystroke is
+  // swallowed so Cmd-W never closes the app window. One close per press,
+  // never per auto-repeat. A float of a hidden doc is never the target (task
+  // 1400: it used to be, closing an invisible float while the visible one
+  // stayed). `toolbar` kind no longer originates here — EditorPane owns the
+  // detached toolbars and dismisses them via its own MRU.
   const docFloatsOnScreen = activePane === "doc" ? currentDocId : null;
   const frontmostFloat = useMemo(
     () => frontmostOnScreen(focusStack, docFloatsOnScreen),
@@ -711,7 +713,18 @@ export default function EditorLayout() {
     },
     [closePopout, closeCardPopout],
   );
-  useCloseFloatChord(frontmostFloat, closeFloating);
+  const closeActiveTab = activeTabCloser(
+    { activePane, currentDocId, currentPaperCitekey, currentLibraryOuterId },
+    {
+      closeDoc: closeTab,
+      closePaper: closePaperTab,
+      closeLibraryOuter: closeLibraryOuterTab,
+    },
+  );
+  useCloseChord([
+    frontmostFloat === undefined ? null : () => closeFloating(frontmostFloat),
+    closeActiveTab,
+  ]);
 
   // Raise-on-click: paint z-index for a card/text-object float, derived from the
   // MRU focus stack so clicking a buried float brings it forward (was insertion
