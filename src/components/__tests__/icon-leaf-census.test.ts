@@ -149,7 +149,10 @@ const RUNG_LITERALS = new Set(["2"]);
  */
 const OFF_RUNG_BASELINE: Record<string, number> = {
   "src/components/editor-layout/panel-icons.tsx": 15,
-  "src/components/ActionsMenuPanel.tsx": 8,
+  // Task 228 MOVED (not added) the lightning grid's 8 glyphs from
+  // ActionsMenuPanel.tsx onto the registry rows' icon table — same literals,
+  // net count unchanged.
+  "src/lib/actions/action-icons.tsx": 8,
   "src/panels/Outline/OutlinePanel.tsx": 4,
   "src/components/TabPlusMenu.tsx": 3,
   "src/components/EditorPane.tsx": 3,

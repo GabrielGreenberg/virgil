@@ -39,6 +39,7 @@ import {
   verdictOf,
   type ActionContext,
   type ActionRef,
+  type CardActionId,
 } from "@/lib/actions/action-registry";
 import { MenuProvider } from "./menu/MenuProvider";
 import { caretEditableHost } from "./menu/caret-host";
@@ -48,26 +49,15 @@ import {
   type DecoratedMenuRow,
 } from "./menu/MenuItemsFromRegistry";
 
-// The action union is owned here so the registry's per-kind action lists
-// in `text-object-registry.ts` constrain a subset of this union — the
-// menu is the source of truth for the global vocabulary, the registry
-// for the per-kind subset. (CHIP 3: the menu DATA — labels / letters / icons
-// / per-kind grey-out — now lives in `VIRGIL_ACTION_REGISTRY`; this menu is a
-// thin view rendered via `cardActionRows("grab")`. The `DragHandleAction`
-// TYPE stays here as the shared action-id union the dispatcher + the
-// `TEXT_OBJECT_REGISTRY[kind].actions` lists speak.)
-export type DragHandleAction =
-  | "footnote"
-  | "citation"
-  | "note"
-  | "highlight"
-  | "todo"
-  | "suggest-edit"
-  | "cutter"
-  | "report"
-  | "duplicate"
-  | "archive"
-  | "delete";
+// The grab-bar action union IS the registry's card vocabulary (task 228). It
+// used to be a hand-listed 11-member twin of `CardActionId`, kept equal only
+// by a test, so a new card row could reach the dispatcher's switch with no
+// case. Now it is the same type, and `drag-handle-actions.ts`'s switch is
+// exhaustive over it (the `row.id as DragHandleAction` casts only narrow a
+// card row's `ActionId` to the card vocabulary it is drawn from). The
+// name stays because the dispatcher + the `TEXT_OBJECT_REGISTRY[kind].actions`
+// lists speak it.
+export type DragHandleAction = CardActionId;
 
 const MENU_W = 220;
 const MENU_PAD_Y = 6;
