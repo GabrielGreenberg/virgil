@@ -21,8 +21,17 @@
  *     compressed copy. A visible docked copy beats a HIDDEN pane's float.
  *  3. the card's own float, unmeasured (jsdom lays nothing out), then the
  *     first match at all.
+ *
+ * Gathering is stated once too (task 1686): `resolveCardPresence(key, scope)`
+ * collects every `data-card-key` match in a pane's territory and runs the
+ * ladder. Every consumer that asks "which ONE copy of this card" — the new-card
+ * caret (`focusNewCard`) and the card→text placement (`usePlacement`) — goes
+ * through it; picking one element any other way is what
+ * `card-presence-census.test.ts` refuses.
  */
 import { isPaneElementVisible } from "@/lib/keep-alive/pane-visibility";
+import { attrSelector } from "@/lib/attr-selector";
+import { resolvePaneMarkers, type PaneScope } from "@/components/editor-layout/pane-dom";
 
 /** Stamped on a FLOATING `FloatingPanel` root with the key of the card (or
  *  text object) it floats. Absent on docked shells and on non-card floats. */
@@ -53,4 +62,14 @@ export function pickCardPresence(
   if (visible) return { el: visible, isFloat: false };
   if (floats[0]) return { el: floats[0], isFloat: true };
   return candidates[0] ? { el: candidates[0], isFloat: false } : null;
+}
+
+/** Gather every presence of the card stamped `key` (within `scope`, a pane's
+ *  territory: its root + its popped floats) and pick the one the user is
+ *  looking at. The ONE door for "which copy of this card" (task 1686). */
+export function resolveCardPresence(
+  key: string,
+  scope?: PaneScope,
+): CardPresence | null {
+  return pickCardPresence(resolvePaneMarkers(attrSelector("data-card-key", key), scope), key);
 }
