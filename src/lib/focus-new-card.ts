@@ -28,11 +28,10 @@
  * `\cite` lands the caret on the new card's merged search input, just
  * like the drag-handle path does).
  */
-import { attrSelector } from "@/lib/attr-selector";
 import { migrateLegacyKeyToFloat } from "@/floats/float-key";
 import { cardStampsPrimaryField, findCardPrimaryField } from "@/lib/card-primary-field";
-import { pickCardPresence } from "@/lib/card-presence";
-import { resolvePaneMarkers, type PaneScope } from "@/components/editor-layout/pane-dom";
+import { resolveCardPresence } from "@/lib/card-presence";
+import type { PaneScope } from "@/components/editor-layout/pane-dom";
 import type { ViewLifetime, ViewTimer } from "@/lib/tiptap/view-lifetime";
 
 /** The one pending request (focus is window-global — see the header). */
@@ -95,11 +94,7 @@ export function focusNewCard(
     // user is looking at (the float portals to <body>, AFTER the dock), so
     // the choice is `pickCardPresence`'s stated ladder: the card's own float,
     // then the visible copy, then the first match (task 1536).
-    const candidates = resolvePaneMarkers(
-      attrSelector("data-card-key", domKey),
-      opts.scope,
-    );
-    const presence = pickCardPresence(candidates, domKey);
+    const presence = resolveCardPresence(domKey, opts.scope);
     const lastAttempt = attempts + 1 >= MAX_ATTEMPTS;
     if (!presence || (opts.awaitFloat && !presence.isFloat && !lastAttempt)) {
       retry();

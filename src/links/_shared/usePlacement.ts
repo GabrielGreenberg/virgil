@@ -26,7 +26,8 @@
 
 import { useEffect, useRef } from "react";
 import type { Editor } from "@tiptap/react";
-import { paneRootOf, resolvePaneMarker } from "@/components/editor-layout/pane-dom";
+import { paneRootOf } from "@/components/editor-layout/pane-dom";
+import { resolveCardPresence } from "@/lib/card-presence";
 import { jumpTargetElement, resolveCardRowTargets } from "../jump-to-card";
 import { alignEntryToYIfNeeded } from "@/components/editor-layout/layout-scroll";
 import {
@@ -85,16 +86,17 @@ export function usePlacement({ editor, collections, store }: UsePlacementArgs): 
     // Locate the card element IN THIS EDITOR'S PANE (task 1458): card keys
     // are per-document, so another visible Reader can mount the same one, and
     // measuring ITS card would scroll this editor to match a stranger. Inside
-    // the pane's territory (root + its popped floats) the visible match wins —
-    // a popped float and a native list can both mount the card.
+    // the pane's territory (root + its popped floats) a card can be drawn more
+    // than once — its docked list row AND a popped float — and WHICH copy the
+    // user selected is `resolveCardPresence`'s stated ladder (task 1686): the
+    // card's own visible float beats its docked twin, so clicking a popped
+    // float's body aligns the text to the FLOAT, not to the dock row that DOM
+    // order (float portals after the app root) used to hand back.
     const cardKey = cardKeyForEntity(selection);
     if (!cardKey) return;
-    const cardEl = resolvePaneMarker(
-      `[data-card-key="${cardKey}"]`,
-      "fail-open",
-      paneRootOf(editor.view.dom),
-    );
-    if (!cardEl) return;
+    const presence = resolveCardPresence(cardKey, paneRootOf(editor.view.dom));
+    if (!presence) return;
+    const cardEl = presence.el;
     const cardY = cardEl.getBoundingClientRect().top;
 
     // Every place the card is drawn, per the anchor authority.

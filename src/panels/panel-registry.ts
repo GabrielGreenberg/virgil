@@ -32,6 +32,7 @@
 import type { PanelKind, CardKind } from "./_shared/types";
 import { CARD_REGISTRY } from "@/cards/card-registry";
 import { buildFloatKey } from "@/floats/float-key";
+import { attrSelector } from "@/lib/attr-selector";
 
 export interface PanelRegistryEntry {
   kind: PanelKind;
@@ -434,7 +435,7 @@ export function cardPopKey(cardKind: CardKind, id: string): string {
  *  re-introduces the legacy-grammar drift the AF flip exposed (the card stamps
  *  `cardPopKey`, not `<prefix>:<id>`). Keep the grammar in `cardPopKey` only. */
 export function cardDomSelector(cardKind: CardKind, id: string): string {
-  return `[data-card-key="${cardPopKey(cardKind, id)}"]`;
+  return attrSelector("data-card-key", cardPopKey(cardKind, id));
 }
 
 export function getPanelByCardKind(cardKind: CardKind): PanelRegistryEntry | null {
