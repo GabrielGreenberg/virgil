@@ -102,6 +102,41 @@ describe("comment/suggestion family parity (task 201)", () => {
     expect(src).not.toMatch(/function (revision|cutter)\w*To\w*\(/);
   });
 
+  // Stage 2 (task 1687): the PANEL side — comment card, omni builder,
+  // drop-spec — is one implementation per family too. Each panel file is a
+  // binding over the shared module and grows no body of its own.
+  it("each panel's comment card, omni builder and drop-spec are bindings over ONE shared module", () => {
+    const panels = [
+      { dir: "src/panels/Revisions", card: "RevisionRequestCard", family: "revision-comment", prefix: "revision", spec: "revisionDropSpec" },
+      { dir: "src/panels/Cutter", card: "CutterCommentCard", family: "cutter-comment", prefix: "cutter", spec: "cutterDropSpec" },
+    ] as const;
+    for (const p of panels) {
+      const card = read(`${p.dir}/${p.card}.tsx`);
+      expect(card, p.card).toMatch(/from "@\/panels\/_shared\/CommentCard"/);
+      expect(card, p.card).toContain(`family="${p.family}"`);
+      expect(card, p.card).not.toMatch(/EditableCard|useAnchoredCardShell|useExcerptCue|makeCompressedSummary/);
+
+      const omni = read(`${p.dir}/omni.tsx`);
+      expect(omni, `${p.dir}/omni.tsx`).toMatch(/from "@\/panels\/_shared\/family-omni"/);
+      expect(omni, `${p.dir}/omni.tsx`).toContain(`buildFamilyOmniItems("${p.prefix}", a)`);
+      expect(omni, `${p.dir}/omni.tsx`).not.toMatch(/buildOmniAnchorRows|cardPopKey|<\w+Card\b/);
+
+      // ONE spec per family, no per-kind twin.
+      const drop = read(`${p.dir}/drop-spec.ts`);
+      const specs = [...drop.matchAll(/export const (\w+) = textObjectSideReanchorSpec\(/g)].map((m) => m[1]);
+      expect(specs, `${p.dir}/drop-spec.ts`).toEqual([p.spec]);
+    }
+    const reg = read("src/cards/drop-specs/index.ts");
+    expect(reg).toMatch(/registerCardDropSpec\("cutter-comment", cutterDropSpec\)/);
+    expect(reg).toMatch(/registerCardDropSpec\("cutter-suggestion", cutterDropSpec\)/);
+    expect(reg).toMatch(/registerCardDropSpec\("revision-comment", revisionDropSpec\)/);
+    expect(reg).toMatch(/registerCardDropSpec\("revision-suggestion", revisionDropSpec\)/);
+    // The shared modules take the family as a parameter — no prefix literal.
+    for (const rel of ["src/panels/_shared/CommentCard.tsx", "src/panels/_shared/family-omni.tsx"]) {
+      expect(read(rel), rel).not.toMatch(/"(revision|cutter)-(comment|suggestion)"/);
+    }
+  });
+
   it("the panel card types are aliases of the ONE family shape", () => {
     const src = read("src/lib/types.ts");
     expect(src).toMatch(/export type RevisionRequestCard = FamilyCommentCard;/);

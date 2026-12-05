@@ -154,10 +154,12 @@ describe("task 935 — a multi-anchor omni row jumps to ITS OWN paragraph", () =
     const panelsDir = join(process.cwd(), "src/panels");
     const builders = readdirSync(panelsDir)
       .map((d) => join(panelsDir, d, "omni.tsx"))
+      // + the SHARED family builder Revisions/Cutter bind over (task 1687).
+      .concat(join(panelsDir, "_shared", "family-omni.tsx"))
       .filter((p) => existsSync(p))
       .map((p) => [p, readFileSync(p, "utf8")] as const)
       .filter(([, src]) => /\ba\.jumpToCard\(/.test(src));
-    expect(builders.length).toBeGreaterThanOrEqual(6);
+    expect(builders.length).toBeGreaterThanOrEqual(5);
     for (const [path, src] of builders) {
       const calls = src.match(/\ba\.jumpToCard\([^)]*\)/g) ?? [];
       expect(calls.length, path).toBeGreaterThan(0);

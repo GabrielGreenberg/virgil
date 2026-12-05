@@ -32,7 +32,6 @@ export function CutterSuggestionCard(props: {
   onSelect: (id: string | null) => void;
   onJump?: (sourceEl?: HTMLElement | null) => void;
   isPoppedOut?: boolean;
-  extraDataAttrs?: Record<string, string>;
 }) {
   return <SuggestionCard {...props} family="cutter-suggestion" />;
 }

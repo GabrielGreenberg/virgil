@@ -58,6 +58,10 @@ function omniBuilders(): Array<{ name: string; source: string }> {
       /* no omni.tsx in this panel folder */
     }
   }
+  // The SHARED family builder (task 1687): Revisions' and Cutter's omni.tsx
+  // are one-line bindings over it, so every leg below must read it too.
+  const family = path.join(PANELS, "_shared", "family-omni.tsx");
+  out.push({ name: "_shared/family-omni.tsx", source: codeOnly(readFileSync(family, "utf8")) });
   return out;
 }
 
@@ -180,7 +184,9 @@ describe("card-anchor authority census (task 369)", () => {
       .map((b) => b.name)
       .sort();
     expect(readers).toEqual(takers);
-    expect(readers.length).toBeGreaterThanOrEqual(6);
+    // Six paragraph-anchored builders pre-1687; Revisions + Cutter now share
+    // ONE family builder, so five files.
+    expect(readers.length).toBeGreaterThanOrEqual(5);
   });
 
   it("C1b — the margin memo keeps no private pid gate in front of the authority", () => {

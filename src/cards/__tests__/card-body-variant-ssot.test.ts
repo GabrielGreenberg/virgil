@@ -40,11 +40,20 @@ function walkSource(dir: string): string[] {
 // A body-`variant` prop on an EditableCard, in either sanctioned shape:
 //   variant="footnote" | variant="note"                (string literal)
 //   variant={bodyVariantForCardKind("<kind>")}         (derived — the SSOT)
+//   variant={bodyVariantForCardKind(family)}           (derived, family-
+//                                                       parameterized: a shared
+//                                                       card over several kinds,
+//                                                       task 1687 — the element's
+//                                                       `cardKind={family}` must
+//                                                       name the SAME identifier)
 // The button `variant="danger"|"warm"` on the suggestion cards' apply controls
 // is a different prop on a different component and never matches this set.
 const BODY_VARIANT_RE =
-  /variant=(?:"(footnote|note)"|\{\s*bodyVariantForCardKind\(\s*"([^"]+)"\s*\)\s*\})/g;
-const CARD_KIND_RE = /cardKind="([^"]+)"/g;
+  /variant=(?:"(footnote|note)"|\{\s*bodyVariantForCardKind\(\s*(?:"([^"]+)"|([A-Za-z_]\w*))\s*\)\s*\})/g;
+// `cardKind="kind"` (literal) or `cardKind={ident}` (family-parameterized —
+// captured as `{ident}` so it can only ever equal a derived IDENTIFIER, never
+// a kind string).
+const CARD_KIND_RE = /cardKind=(?:"([^"]+)"|\{([A-Za-z_]\w*)\})/g;
 const EDITABLE_CARD_RE = /<EditableCard[\s/>]/g;
 
 type Site = {
@@ -66,7 +75,7 @@ function precedingCardKind(source: string, index: number): string | null {
   CARD_KIND_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = CARD_KIND_RE.exec(source)) && m.index < index) {
-    found = m[1];
+    found = m[1] ?? `{${m[2]}}`;
   }
   return found;
 }
@@ -90,7 +99,7 @@ for (const file of files) {
       rel,
       index: m.index,
       literal: m[1],
-      derivedKind: m[2],
+      derivedKind: m[2] ?? (m[3] ? `{${m[3]}}` : undefined),
       cardKind,
     });
   }
@@ -100,8 +109,9 @@ describe("card body-variant SSOT (task 290)", () => {
   it("finds every card's EditableCard body variant (regex didn't silently match nothing)", () => {
     // Pre-290 there were 9 EditableCard body sites (Notes, Reports×2, Cutter,
     // Revisions, Archive, Footnotes×3). If this drops the migration or a new
-    // card is added, adjust — but never let it read 0.
-    expect(sites.length).toBeGreaterThanOrEqual(9);
+    // card is added, adjust — but never let it read 0. Task 1687 folded the
+    // Revisions/Cutter comment twins onto ONE shared `CommentCard` (8 sites).
+    expect(sites.length).toBeGreaterThanOrEqual(8);
   });
 
   it("every EditableCard passes a recognized (SSOT-derived or literal) body variant — none omitted or hand-rolled", () => {
@@ -131,6 +141,9 @@ describe("card body-variant SSOT (task 290)", () => {
       ).toBe(s.cardKind);
       // And the derivation must resolve to a defined dialect for a real kind
       // (guards a typo'd kind string slipping through the union at the JSX site).
+      // A family-parameterized site (`{ident}`) is typed by its parameter's
+      // kind union, so tsc already guards it; there is no literal to evaluate.
+      if (s.cardKind.startsWith("{")) continue;
       expect(bodyVariantForCardKind(s.cardKind as CardKind)).toMatch(
         /^(footnote|note)$/,
       );

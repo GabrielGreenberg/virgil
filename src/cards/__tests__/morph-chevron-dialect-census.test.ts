@@ -85,8 +85,10 @@ describe("kind-chevron dispatch census (task 722)", () => {
   it("finds the chevron sites at all (a census over nothing is vacuous)", () => {
     const handlers = files.flatMap((f) => chevronHandlers(readFileSync(f, "utf8")));
     // 7 docked cards + 8 float-chrome twins was the pre-fix population; the
-    // census must keep SEEING them, or it stops proving anything.
-    expect(handlers.length).toBeGreaterThanOrEqual(15);
+    // census must keep SEEING them, or it stops proving anything. Task 1687
+    // folded the Revisions/Cutter comment twins onto ONE shared `CommentCard`,
+    // so the docked population is 6 (one site serving two kinds).
+    expect(handlers.length).toBeGreaterThanOrEqual(14);
   });
 
   it("no handler tests its selection against a card-kind literal (the retired `if (k !== \"note\")` dialect)", () => {
