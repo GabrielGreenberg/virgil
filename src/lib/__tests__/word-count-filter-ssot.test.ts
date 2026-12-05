@@ -298,6 +298,29 @@ describe("census: nothing re-derives a total (the leg that catches the ORIGINAL 
     }
   });
 
+  it("no persisted record stores a FILTERED word total (task 1688)", () => {
+    // A record that snapshots "how many words" must store it BY CATEGORY and
+    // resolve it through `includedWords` at read time. A scalar is frozen on
+    // the include-set in force when it was written — the Cutter goal's
+    // `initialWords` was exactly that (toggle a Word Count category mid-goal
+    // and the bar emptied, or leapt forward by words never cut). The sidecar
+    // record shapes live in `src/lib/types.ts`; a numeric field there whose
+    // name says "words" is that shape. The one survivor is the legacy goal
+    // field, kept OPTIONAL and READ-ONLY so a pre-1688 goal still loads.
+    const TYPES = resolve(SRC, "lib/types.ts");
+    const types = PROD.find(([f]) => f === TYPES)![1];
+    const scalarWordFields = [
+      ...types.matchAll(/^\s+(?:readonly\s+)?(\w*(?:[Ww]ords|WordCount|[Ww]ordTotal))(\??)\s*:\s*number\s*;/gm),
+    ].map((m) => m[1] + m[2]);
+    expect(scalarWordFields, "a filtered word scalar on a record type").toEqual(["initialWords?"]);
+
+    // …and the legacy field is never WRITTEN fresh: its only object-literal
+    // construction is the migrator's pass-through of a value it just read.
+    const writers = PROD.filter(([f, code]) => f !== TYPES && /\binitialWords\s*:/.test(code))
+      .map(([f, code]) => [rel(f), (code.match(/\binitialWords\s*:\s*g\.initialWords\b/g) ?? []).length, (code.match(/\binitialWords\s*:/g) ?? []).length]);
+    expect(writers).toEqual([["src/hooks/useCutter.ts", 1, 1]]);
+  });
+
   it("the paper's tallies have ONE owner — EditorPane — and every word surface reads it (task 1342)", () => {
     // The filter door above is shared; the TALLIES it filters must be too.
     // The Cutter once re-derived them through its own flag-forked counter (a

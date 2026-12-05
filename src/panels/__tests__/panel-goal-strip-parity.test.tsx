@@ -134,8 +134,8 @@ function LegacyCutterGoalStrip({
     );
   }
 
-  const totalToCut = Math.max(0, goal.initialWords - goal.target);
-  const cutSoFar = Math.max(0, goal.initialWords - currentWords);
+  const totalToCut = Math.max(0, goal.initialWords! - goal.target);
+  const cutSoFar = Math.max(0, goal.initialWords! - currentWords);
   const leftToCut = Math.max(0, currentWords - goal.target);
   const reached = currentWords <= goal.target;
   const progress = totalToCut === 0 ? 1 : Math.min(1, cutSoFar / totalToCut);
@@ -521,7 +521,7 @@ describe("CutterGoalStrip renders identically to its pre-286 self", () => {
   it("no-goal state", () => {
     const r = parity(
       <LegacyCutterGoalStrip goal={null} currentWords={1240} onSetGoal={noop} onClearGoal={noop} />,
-      <CutterGoalStrip goal={null} currentWords={1240} onSetGoal={noop} onClearGoal={noop} />,
+      <CutterGoalStrip goal={null} currentWords={1240} baselineWords={null} onSetGoal={noop} onClearGoal={noop} />,
     );
     expect(r.shipped).toBe(r.legacy);
     expect(r.shipped).toContain("1,240 words");
@@ -532,7 +532,7 @@ describe("CutterGoalStrip renders identically to its pre-286 self", () => {
     const goal: CutterGoal = { target: 800, initialWords: 1400, setAt: "2026-08-01T00:00:00.000Z" };
     const r = parity(
       <LegacyCutterGoalStrip goal={goal} currentWords={1100} onSetGoal={noop} onClearGoal={noop} />,
-      <CutterGoalStrip goal={goal} currentWords={1100} onSetGoal={noop} onClearGoal={noop} />,
+      <CutterGoalStrip goal={goal} currentWords={1100} baselineWords={goal.initialWords!} onSetGoal={noop} onClearGoal={noop} />,
     );
     expect(r.shipped).toBe(r.legacy);
     expect(r.shipped).toContain("300 words to cut");
@@ -546,7 +546,7 @@ describe("CutterGoalStrip renders identically to its pre-286 self", () => {
     const goal: CutterGoal = { target: 800, initialWords: 1400, setAt: "2026-08-01T00:00:00.000Z" };
     const r = parity(
       <LegacyCutterGoalStrip goal={goal} currentWords={780} onSetGoal={noop} onClearGoal={noop} />,
-      <CutterGoalStrip goal={goal} currentWords={780} onSetGoal={noop} onClearGoal={noop} />,
+      <CutterGoalStrip goal={goal} currentWords={780} baselineWords={goal.initialWords!} onSetGoal={noop} onClearGoal={noop} />,
     );
     expect(r.shipped).toBe(r.legacy);
     // Both emerald spellings were really there — otherwise `tokenized()` is a
@@ -561,7 +561,7 @@ describe("CutterGoalStrip renders identically to its pre-286 self", () => {
   it("editing state, opened from + goal", () => {
     const r = parity(
       <LegacyCutterGoalStrip goal={null} currentWords={1240} onSetGoal={noop} onClearGoal={noop} />,
-      <CutterGoalStrip goal={null} currentWords={1240} onSetGoal={noop} onClearGoal={noop} />,
+      <CutterGoalStrip goal={null} currentWords={1240} baselineWords={null} onSetGoal={noop} onClearGoal={noop} />,
       clickHinted("Set goal"),
     );
     expect(r.shipped).toBe(r.legacy);
@@ -572,7 +572,7 @@ describe("CutterGoalStrip renders identically to its pre-286 self", () => {
     const goal: CutterGoal = { target: 800, initialWords: 1400, setAt: "2026-08-01T00:00:00.000Z" };
     const r = parity(
       <LegacyCutterGoalStrip goal={goal} currentWords={1100} onSetGoal={noop} onClearGoal={noop} />,
-      <CutterGoalStrip goal={goal} currentWords={1100} onSetGoal={noop} onClearGoal={noop} />,
+      <CutterGoalStrip goal={goal} currentWords={1100} baselineWords={goal.initialWords!} onSetGoal={noop} onClearGoal={noop} />,
       clickHinted("Edit goal"),
     );
     expect(r.shipped).toBe(r.legacy);
@@ -639,12 +639,12 @@ describe("the commit contract survives the extraction", () => {
     return input;
   };
 
-  it("Cutter: Enter commits the target WITH the live word count as the baseline", () => {
+  it("Cutter: Enter commits the target (the PANEL supplies the per-category baseline tallies, task 1688)", () => {
     const onSetGoal = vi.fn();
-    render(<CutterGoalStrip goal={null} currentWords={1240} onSetGoal={onSetGoal} onClearGoal={() => undefined} />);
+    render(<CutterGoalStrip goal={null} currentWords={1240} baselineWords={null} onSetGoal={onSetGoal} onClearGoal={() => undefined} />);
     const input = openAndType("800");
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onSetGoal).toHaveBeenCalledWith(800, 1240);
+    expect(onSetGoal).toHaveBeenCalledWith(800);
   });
 
   it("Cutter: an EMPTY draft commits nothing — the baseline is unrecoverable", () => {
@@ -652,7 +652,7 @@ describe("the commit contract survives the extraction", () => {
     // that unified this would silently discard `initialWords` on a stray blur.
     const onSetGoal = vi.fn();
     const onClearGoal = vi.fn();
-    render(<CutterGoalStrip goal={{ target: 800, initialWords: 1400, setAt: "2026-08-01T00:00:00.000Z" }} currentWords={1100} onSetGoal={onSetGoal} onClearGoal={onClearGoal} />);
+    render(<CutterGoalStrip goal={{ target: 800, initialWords: 1400, setAt: "2026-08-01T00:00:00.000Z" }} currentWords={1100} baselineWords={1400} onSetGoal={onSetGoal} onClearGoal={onClearGoal} />);
     const input = openAndType("", "Edit goal");
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onSetGoal).not.toHaveBeenCalled();
@@ -688,7 +688,7 @@ describe("the commit contract survives the extraction", () => {
   it("the ✕ clears, on both panels", () => {
     const onClearGoal = vi.fn();
     const { unmount } = render(
-      <CutterGoalStrip goal={{ target: 800, initialWords: 1400, setAt: "2026-08-01T00:00:00.000Z" }} currentWords={1100} onSetGoal={() => undefined} onClearGoal={onClearGoal} />,
+      <CutterGoalStrip goal={{ target: 800, initialWords: 1400, setAt: "2026-08-01T00:00:00.000Z" }} currentWords={1100} baselineWords={1400} onSetGoal={() => undefined} onClearGoal={onClearGoal} />,
     );
     fireEvent.click(screen.getByLabelText("Clear goal"));
     expect(onClearGoal).toHaveBeenCalledTimes(1);

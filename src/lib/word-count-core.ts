@@ -421,7 +421,7 @@ export function buildPerBlockCounts(doc: JSONContent | null): Record<Category, n
  * exists to close.
  */
 function sumIncluded(
-  per: Record<Category, number> | undefined,
+  per: Partial<Record<Category, number>> | undefined,
   include: IncludeSet,
 ): number {
   if (!per) return 0;
@@ -448,6 +448,22 @@ export function includedTotals(
     words: sumIncluded(counts?.words, include),
     characters: sumIncluded(counts?.characters, include),
   };
+}
+
+/**
+ * The filter door for a PERSISTED per-category word record (task 1688) — a
+ * baseline a feature snapshots and keeps (the Cutter goal's `initialCounts`).
+ * A record stores its counts BY CATEGORY and resolves them through this door at
+ * read time, so a later include-set change filters the stored side exactly as
+ * it filters the live side. Storing a pre-filtered scalar instead is the frozen
+ * copy `CategoryCounts` was made totalless to prevent; the census in
+ * `word-count-filter-ssot.test.ts` forbids one on a record type.
+ */
+export function includedWords(
+  per: Partial<Record<Category, number>> | null | undefined,
+  include: IncludeSet,
+): number {
+  return sumIncluded(per ?? undefined, include);
 }
 
 export function sumIncludedWords(

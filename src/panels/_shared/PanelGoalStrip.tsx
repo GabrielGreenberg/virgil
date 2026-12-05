@@ -33,7 +33,7 @@ import { isCommitEnter, isCancelEscape } from "@/lib/key-intent";
  * ONE seam is deliberately left to the caller: what an EMPTY draft means.
  * `onCommit` receives `null` for an empty field, and the two panels answer it
  * differently today — Revisions clears its target, the Cutter ignores it
- * (clearing there discards the `initialWords` baseline that all cut-progress
+ * (clearing there discards the goal's start baseline that all cut-progress
  * is measured against, and ✕ is the affordance for that). That divergence is a
  * DATA semantic, not chrome; unifying it is a product call this extraction
  * deliberately does not make, so both panels keep their exact pre-286

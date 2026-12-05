@@ -10,7 +10,7 @@ import type {
   CutterSuggestionCard,
 } from "@/lib/types";
 import type { Side } from "@/hooks/useViewPrefs";
-import type { CategoryCounts } from "@/lib/word-count-core";
+import type { Category, CategoryCounts } from "@/lib/word-count-core";
 import { useEditorRefContext } from "../contexts/editor-ref";
 import { useDockedJumpGate } from "../contexts/card-anchor";
 import { useSelectionsContext } from "../contexts/selections";
@@ -23,7 +23,7 @@ export interface CutterHostProps {
   panelSide: Side | null;
   cards: CutterCard[];
   goal: CutterGoal | null;
-  setGoal: (target: number, currentWords: number) => void;
+  setGoal: (target: number, currentCounts: Record<Category, number>) => void;
   clearGoal: () => void;
   updateCommentContent: (id: string, content: import("@tiptap/react").JSONContent) => void;
   setCommentAiRequest: (id: string, value: boolean) => void;
