@@ -217,7 +217,7 @@ describe("task 1352 — the grid's painted reads are DERIVED from its table", ()
 
   it("the grid cell ids are the table's, minus the row-less ¶ cell", () => {
     expect(LIGHTNING_GRID_CELL_IDS).toEqual(
-      LIGHTNING_GRID.map((c) => c.id).filter((id) => id !== "block-type"),
+      LIGHTNING_GRID.filter((id) => id !== "block-type"),
     );
   });
 

@@ -1206,6 +1206,15 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
           }
           break;
         }
+        default: {
+          // Task 228: exhaustive over the registry's card vocabulary. A new
+          // `CardActionId` (= `DragHandleAction`) stops compiling HERE until
+          // the dispatcher learns it, instead of reaching a switch with no
+          // case and doing nothing on a click.
+          const unhandled: never = action;
+          void unhandled;
+          break;
+        }
       }
 
       if (panelId) ensureOmniActiveForPanel(panelId);

@@ -442,12 +442,12 @@ function readCode(path: string): string {
 describe("census — both surfaces enter the SHARED dispatch", () => {
   it("the grid cell dispatches through runGridAction, never a private builder", () => {
     const src = readCode(PANEL);
-    // The cell exists — a row of the grid TABLE (task 1352)…
-    expect(src).toMatch(/\{ id: "forest", glyph:/);
+    // The cell exists — an id in the grid's layout TABLE (tasks 1352, 228)…
+    expect(src).toMatch(/LIGHTNING_GRID[^=]*=\s*\[[\s\S]*?"forest"[\s\S]*?\n\];/);
     // …and routes through the shared view-only ctx builder, which is the ONE
-    // place `canEdit` is threaded. The `\tex` cell beside it still calls
-    // `insertTexBlock(editor)` and builds its own ActionContext with no
-    // `canEdit` — the known task-228 member-5 trap. A new cell must not copy it.
+    // place `canEdit` is threaded. (The `\tex` cell once called a private
+    // `insertTexBlock(editor)` with no `canEdit` — task 638 deleted it; a new
+    // cell must not reintroduce that shape.)
     // Since task 1352 every glyph cell is rendered by ONE table call site, whose
     // run is `runGridAction(id)` with the cell's own id (pinned per site by
     // `grid-cell-applicability-census`).

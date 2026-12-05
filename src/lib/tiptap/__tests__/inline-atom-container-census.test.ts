@@ -343,10 +343,12 @@ describe("the door and the affordance read the SSOT (task 396)", () => {
     // stays here is the inline-atom pair specifically, so this suite still fails
     // on its own if these two rows are un-wired.
     const src = read("src/components/ActionsMenuPanel.tsx");
-    // Task 1352: both are rows of the grid TABLE, rendered by the ONE call site
-    // whose `disabled` asks `gridCellDisabled(id)` with the cell's own id.
-    expect(src).toMatch(/\{ id: "inline-math", glyph:/);
-    expect(src).toMatch(/\{ id: "ref", glyph:/);
+    // Task 1352: both are cells of the grid TABLE (a list of ids since task
+    // 228), rendered by the ONE call site whose `disabled` asks
+    // `gridCellDisabled(id)` with the cell's own id.
+    const table = /LIGHTNING_GRID[^=]*=\s*\[([\s\S]*?)\n\];/.exec(src)?.[1] ?? "";
+    expect(table).toContain('"inline-math"');
+    expect(table).toContain('"ref"');
     expect(src).toContain("disabled={gridCellDisabled(id)}");
     // …and NOT via a shared probe: the two rows pass different schema node
     // names, so one probe would assert the schema answers identically.

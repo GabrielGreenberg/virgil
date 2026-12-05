@@ -56,12 +56,13 @@ function idExpr(tag: string): string | null {
   return m[1] !== undefined ? `"${m[1]}"` : m[2]!;
 }
 
-/** An identifier id must be bound from the grid TABLE's own row — `const id:
- *  ActionId = cell.id;` inside `LIGHTNING_GRID.map((cell` — so the one call
- *  site cannot be fed an id from anywhere else. */
+/** An identifier id must be bound from the grid TABLE's own cell — `const id:
+ *  ActionId = cell;` inside `LIGHTNING_GRID.map((cell` (the table is a list of
+ *  ids since task 228) — so the one call site cannot be fed an id from anywhere
+ *  else. */
 const boundFromTable = (ident: string) =>
   new RegExp(
-    `LIGHTNING_GRID\\.map\\(\\((\\w+)[\\s\\S]*?const ${ident}(?::\\s*ActionId)?\\s*=\\s*\\1\\.id;`,
+    `LIGHTNING_GRID\\.map\\(\\((\\w+)[\\s\\S]*?const ${ident}(?::\\s*ActionId)?\\s*=\\s*\\1;`,
   ).test(SRC);
 
 /** Any `disabled=` prop, whatever it reads. */
@@ -92,12 +93,13 @@ describe("task 397 — every grid cell asks its own row", () => {
     // Task 1352: the grid is a TABLE (`LIGHTNING_GRID`) rendered by ONE
     // `FmtBtn` call site, so "every cell asks its own row" is a property of
     // that site. Fifteen glyph cells shipped at 397 — a floor on the TABLE's
-    // glyph rows rather than an equality, so a NEW cell doesn't fail this leg
-    // instead of its own; if either drops, the needle is stale and every leg
-    // below passes vacuously.
+    // ids rather than an equality, so a NEW cell doesn't fail this leg instead
+    // of its own; if either drops, the needle is stale and every leg below
+    // passes vacuously. (Task 228: the table holds ids only — glyphs are the
+    // rows' `icon`s.)
     expect(fmtBtns.length).toBeGreaterThanOrEqual(1);
     const table = /LIGHTNING_GRID[^=]*=\s*\[([\s\S]*?)\n\];/.exec(SRC)?.[1] ?? "";
-    expect((table.match(/\{ id: "[a-z-]+", glyph:/g) ?? []).length).toBeGreaterThanOrEqual(15);
+    expect((table.match(/"[a-z-]+"/g) ?? []).length).toBeGreaterThanOrEqual(17);
     // …and both bespoke cells are still rendered.
     for (const name of Object.keys(BESPOKE_CELLS)) {
       expect(elementsNamed(SRC, name).length, `${name} is no longer rendered`).toBeGreaterThan(0);

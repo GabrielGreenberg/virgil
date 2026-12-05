@@ -18,6 +18,7 @@
  * registry module.
  */
 
+import type { CardActionId } from "@/lib/actions/action-registry";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 // Type-only import (erased at compile time) — keeps the React-free
@@ -518,20 +519,10 @@ export interface MoveSource {
 }
 
 // ---------------------------------------------------------------------------
-// DragHandleAction — re-exported from the menu module to avoid the
-// circular reach (registry → menu → registry). The shape is owned by
-// the menu but the registry constrains which subset each kind exposes.
+// DragHandleAction — the registry's card vocabulary (task 228). This was a
+// third hand-listed copy of the 11 card ids (beside `DragHandleMenu`'s and the
+// registry's `CardActionId`); it is now the one type, imported type-only so no
+// runtime edge joins this module to the registry.
 // ---------------------------------------------------------------------------
 
-export type DragHandleAction =
-  | "footnote"
-  | "citation"
-  | "note"
-  | "highlight"
-  | "todo"
-  | "suggest-edit"
-  | "cutter"
-  | "report"
-  | "duplicate"
-  | "archive"
-  | "delete";
+export type DragHandleAction = CardActionId;
