@@ -579,7 +579,7 @@ function BibliographyPanel({
               : showSearch && searchScope === "library" && !searchQuery.trim() && isLibraryConnected
                 ? "Type to search the library."
                 : filter === "cited"
-                  ? "No cited entries found. Add citations in the editor and ensure a .bib file is available."
+                  ? "No cited entries found."
                   : "No entries found in the .bib file."}
         </div>
       }

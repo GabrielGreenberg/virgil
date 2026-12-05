@@ -10,7 +10,6 @@ import {
 } from "@/components/panel-primitives";
 import { PanelThemeMenuRow } from "@/components/PanelThemePicker";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
-import { CreationHint } from "@/panels/_shared/CreationHint";
 import { panelEmptySentence } from "@/panels/panel-registry";
 import { CardViewModeMenuItems } from "@/panels/_shared/CardViewModeMenu";
 import { withRecentlyAddedFirst } from "@/hooks/useRecentlyAddedTracker";
@@ -148,7 +147,6 @@ function FootnotePanel({
       emptyState={
         <div className={PANEL.empty}>
           {panelEmptySentence("footnotes")}
-          <CreationHint action="footnote" />
         </div>
       }
       onActivateItem={onActivateItem}

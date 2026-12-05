@@ -178,9 +178,7 @@ function ErrorsPanel({
       onActivateItem={jumpIfReachable}
       emptyState={
         errors.length === 0 ? (
-          <p className={PANEL.empty}>
-            No errors. Edit or compile to surface diagnostics.
-          </p>
+          <p className={PANEL.empty}>No errors.</p>
         ) : visible.length === 0 ? (
           <p className={PANEL.empty}>All errors dismissed.</p>
         ) : (

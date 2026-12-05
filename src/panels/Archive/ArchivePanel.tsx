@@ -10,7 +10,6 @@ import {
 } from "@/components/panel-primitives";
 import { PanelThemeMenuRow } from "@/components/PanelThemePicker";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
-import { CreationHint } from "@/panels/_shared/CreationHint";
 import { CardViewModeMenuItems } from "@/panels/_shared/CardViewModeMenu";
 import { ArchiveCard } from "./ArchiveCard";
 
@@ -69,7 +68,6 @@ function ArchivePanel({
       emptyState={
         <div className={PANEL.empty}>
           No archived text yet.
-          <CreationHint action="archive" />
         </div>
       }
       renderCard={(s, { selected }) => {

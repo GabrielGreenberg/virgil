@@ -8,7 +8,6 @@ import { Button } from "@/components/Button";
 import { IconArchive } from "@/components/editor-layout/panel-icons";
 import { PanelThemeMenuRow } from "@/components/PanelThemePicker";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
-import { CreationHint } from "@/panels/_shared/CreationHint";
 import { panelEmptySentence } from "@/panels/panel-registry";
 import { CardViewModeMenuItems } from "@/panels/_shared/CardViewModeMenu";
 import { useArchiveVisibleItems } from "@/panels/_shared/card-archive-view";
@@ -110,7 +109,6 @@ export default function TodoPanel({
       emptyState={
         <div className={PANEL.empty}>
           {panelEmptySentence("todo")}
-          <CreationHint action="todo" />
         </div>
       }
       renderCard={(item, { selected }) => (
