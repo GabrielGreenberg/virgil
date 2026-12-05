@@ -475,10 +475,12 @@ function mountSites(): Array<{ file: string; line: number; text: string }> {
       }
       if (!/\.tsx$/.test(e.name)) continue;
       const src = readFileSync(p, "utf8");
-      if (!/<(Revision|Cutter)SuggestionCard\b/.test(src)) continue;
+      if (!/<(Revision|Cutter)?SuggestionCard\b/.test(src)) continue;
       const lines = src.split("\n");
       for (let i = 0; i < lines.length; i++) {
-        if (!/<(Revision|Cutter)SuggestionCard\b/.test(lines[i])) continue;
+        // `<SuggestionCard` too: the shared family omni builder (task 1687)
+        // mounts the shared card directly, under its family token.
+        if (!/<(Revision|Cutter)?SuggestionCard\b/.test(lines[i])) continue;
         // The JSX element: from the tag to its closing `/>`.
         let j = i;
         const buf: string[] = [];
@@ -502,7 +504,8 @@ function mountSites(): Array<{ file: string; line: number; text: string }> {
 describe("task 684 census — no suggestion landing verb is wired per MOUNT SITE", () => {
   it("finds every mount site (the census is not vacuous)", () => {
     const sites = mountSites();
-    // docked panel ×2, omni builder ×2, float registry ×2.
+    // docked panel ×2, float registry ×2, the shared family omni builder ×1
+    // (task 1687), and the two panel bindings over `SuggestionCard` ×2.
     expect(sites.length).toBeGreaterThanOrEqual(6);
   });
 

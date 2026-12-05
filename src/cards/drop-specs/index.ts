@@ -12,18 +12,16 @@
  * cycle.
  *
  * `bib` / `ai` / `error` register nothing — they don't re-anchor by drop, so
- * their `dropSpec` stays `null`. The two revision kinds share `revisionDropSpec`
- * (which the legacy shared `revision` prefix used) — folding away the
+ * their `dropSpec` stays `null`. Each comment/suggestion family's two kinds
+ * share ONE spec — `revisionDropSpec` (which the legacy shared `revision`
+ * prefix used) and `cutterDropSpec` (task 1687) — folding away the
  * special-case the Stage-4 `lookupSpec` carried.
  */
 import { registerCardDropSpec, assertDropFacetCoverage } from "../card-registry";
 import { noteDropSpec, highlightDropSpec } from "@/panels/Notes/drop-spec";
 import { todoDropSpec } from "@/panels/Todo/drop-spec";
 import { archiveDropSpec } from "@/panels/Archive/drop-spec";
-import {
-  cutterCommentDropSpec,
-  cutterSuggestionDropSpec,
-} from "@/panels/Cutter/drop-spec";
+import { cutterDropSpec } from "@/panels/Cutter/drop-spec";
 import { revisionDropSpec } from "@/panels/Revisions/drop-spec";
 import { reportDropSpec, reportRequestDropSpec } from "@/panels/Reports/drop-spec";
 import { footnoteDropSpec } from "@/panels/Footnotes/drop-spec";
@@ -34,8 +32,8 @@ registerCardDropSpec("note", noteDropSpec);
 registerCardDropSpec("highlight", highlightDropSpec);
 registerCardDropSpec("todo", todoDropSpec);
 registerCardDropSpec("archive", archiveDropSpec);
-registerCardDropSpec("cutter-comment", cutterCommentDropSpec);
-registerCardDropSpec("cutter-suggestion", cutterSuggestionDropSpec);
+registerCardDropSpec("cutter-comment", cutterDropSpec);
+registerCardDropSpec("cutter-suggestion", cutterDropSpec);
 registerCardDropSpec("revision-comment", revisionDropSpec);
 registerCardDropSpec("revision-suggestion", revisionDropSpec);
 registerCardDropSpec("report", reportDropSpec);

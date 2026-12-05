@@ -61,8 +61,8 @@ const STAMP_DOOR: Record<string, { file: string; door: RegExp }> = {
   archive: { file: "panels/Archive/ArchiveCard.tsx", door: /<EditableCard\b/ },
   report: { file: "panels/Reports/ReportCard.tsx", door: /<EditableCard\b/ },
   "report-request": { file: "panels/Reports/ReportRequestCard.tsx", door: /<EditableCard\b/ },
-  "revision-comment": { file: "panels/Revisions/RevisionRequestCard.tsx", door: /<EditableCard\b/ },
-  "cutter-comment": { file: "panels/Cutter/CutterCommentCard.tsx", door: /<EditableCard\b/ },
+  "revision-comment": { file: "panels/_shared/CommentCard.tsx", door: /<EditableCard\b/ },
+  "cutter-comment": { file: "panels/_shared/CommentCard.tsx", door: /<EditableCard\b/ },
   todo: { file: "panels/Todo/TodoRow.tsx", door: /<CardTitleInput\b[\s\S]{0,800}?\bprimaryField\b/ },
   "revision-suggestion": {
     file: "panels/_shared/SuggestionCard.tsx",

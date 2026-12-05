@@ -49,8 +49,15 @@ function omniBuilderFiles(): string[] {
       // no omni.tsx in this panel folder
     }
   }
+  // The SHARED family builder (task 1687): Revisions' and Cutter's omni.tsx
+  // are one-line bindings over it, so the anchorState derivation those two
+  // panels render lives HERE — census it by the same rule.
+  out.push(...SHARED_BUILDERS);
   return out;
 }
+
+/** Shared omni builders that panel `omni.tsx` files delegate to. */
+const SHARED_BUILDERS = [path.join(PANELS, "_shared", "family-omni.tsx")];
 
 /**
  * Find every `anchorState:` property assignment whose value is NOT a
@@ -124,7 +131,9 @@ describe("anchor-state SSOT guardrail", () => {
     // Sanity: the forward exemption is only meaningful if builders really take
     // it — otherwise a rename of the shared reader would silently turn this
     // leg back into the pre-369 one with nothing failing.
-    expect(forwarders).toBeGreaterThanOrEqual(6);
+    // (Six paragraph-anchored builders pre-1687; Revisions + Cutter now share
+    // ONE family builder, so five files make the call.)
+    expect(forwarders).toBeGreaterThanOrEqual(5);
 
     expect(
       violations,

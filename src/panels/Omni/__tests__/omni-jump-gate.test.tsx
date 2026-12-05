@@ -442,17 +442,18 @@ describe("task 655 — census: the gate is decided in ONE file", () => {
   /** Every omni builder that reads the paragraph-anchor authority, DISCOVERED
    *  from the tree — so a seventh one cannot slip the census by not being
    *  listed here. */
-  const GATED = trackedFiles("src/panels", /^omni\.tsx$/)
+  const GATED = trackedFiles("src/panels", /^(family-)?omni\.tsx$/)
     .map((abs) => relative(REPO_ROOT, abs))
     .filter((rel) => read(rel).includes("buildOmniAnchorRows"));
 
-  it("discovers exactly the six paragraph-anchored builders", () => {
+  // Revisions' and Cutter's omni.tsx are one-line bindings over the ONE family
+  // builder (task 1687), so it is that shared file that reads the authority.
+  it("discovers exactly the paragraph-anchored builders", () => {
     expect(new Set(GATED)).toEqual(
       new Set([
         "src/panels/Notes/omni.tsx",
         "src/panels/Todo/omni.tsx",
-        "src/panels/Revisions/omni.tsx",
-        "src/panels/Cutter/omni.tsx",
+        "src/panels/_shared/family-omni.tsx",
         "src/panels/Reports/omni.tsx",
         "src/panels/Archive/omni.tsx",
       ]),
