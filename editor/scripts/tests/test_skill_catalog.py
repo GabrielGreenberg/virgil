@@ -61,7 +61,15 @@ check(all("\n" not in v["description"] and "  " not in v["description"] for v in
 heavy = sorted(n.split(":", 1)[1] for n, v in cat.items() if v["heavy"] and n.startswith("library:"))
 for n in ("ai-requests", "deep-index", "index-pending", "merge-bibs", "triage-pending"):
     check(n in heavy, f"library:{n} heavy")
-check("setup" not in heavy, "library:setup not heavy ('the heavy extraction tools' is an adjective)")
+# setup IS heavy (task 2026-10-23-1244) — because it declares `Heavy operation`,
+# not because of "the heavy extraction tools", an adjective the regex must skip.
+check("setup" in heavy, "library:setup heavy (declares `Heavy operation`)")
+check(not skill_catalog._HEAVY.search("Install the heavy extraction tools"),
+      "'the heavy extraction tools' is an adjective, not a declaration")
+# Totality: every non-developer library skill declares exactly one weight.
+for n, v in cat.items():
+    if n.startswith("library:") and not v["developerOnly"]:
+        check(v["heavy"] != v["light"], f"{n} declares exactly one weight")
 for n in ("index-paper", "triage-pdf", "authenticate-bib", "apply-bib-edit"):
     check(cat[f"library:{n}"]["light"] and not cat[f"library:{n}"]["heavy"], f"library:{n} light")
 
