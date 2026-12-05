@@ -123,8 +123,31 @@ describe("card-body scroll census (task 1424)", () => {
     const body = m![1];
     expect(body).toMatch(/overflow-y:\s*auto/);
     expect(body).toMatch(/overscroll-behavior:\s*contain/);
+    // Task 1683: the half-pane bound stays the UPPER bound; the per-body
+    // room (`--card-room-h`) narrows it; a floor holds it up.
+    expect(body).toMatch(/max-height:\s*max\(\s*var\(--card-body-floor\)/);
     expect(body).toMatch(
-      /max-height:\s*min\(50vh,\s*calc\(var\(--scroll-viewport-h,\s*100dvh\)\s*\*\s*0\.5\)\)/,
+      /min\(50vh,\s*calc\(var\(--scroll-viewport-h,\s*100dvh\)\s*\*\s*0\.5\),\s*var\(--card-room-h,\s*100dvh\)\)/,
     );
+  });
+
+  it("every cardBodyScroll() element also takes cardBodyRoomRef (task 1683)", () => {
+    // The cap is position-aware only where the room is MEASURED. A body that
+    // wears the class without the ref falls back to the position-blind
+    // half-pane cap — the defect 1683 fixed. Pair them per file: each
+    // `cardBodyScroll(` call site is matched by a `ref={cardBodyRoomRef}`.
+    const offenders: string[] = [];
+    let population = 0;
+    for (const p of SRC) {
+      const r = rel(p);
+      const code = readWithStrings(p);
+      const uses = (code.match(/\bcardBodyScroll\(isPoppedOut\)/g) ?? []).length;
+      if (uses === 0) continue;
+      population++;
+      const refs = (code.match(/ref=\{cardBodyRoomRef\}/g) ?? []).length;
+      if (refs < uses) offenders.push(`${r}: ${uses} capped bodies, ${refs} room refs`);
+    }
+    expect(population).toBeGreaterThanOrEqual(6);
+    expect(offenders, "capped card body without a measured room").toEqual([]);
   });
 });

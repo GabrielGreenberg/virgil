@@ -79,6 +79,11 @@ const SCOPE_TEETH: Record<Scope, RegExp> = {
 };
 
 const LEDGER: Record<string, Row> = {
+  "lib/card-body-room.ts": {
+    scope: "singleton",
+    events: ["window.resize"],
+    why: "ONE listener shared by every expanded card body (task 1683), armed while any is mounted and detached with the last; parked through parkDuringLayoutGesture; a hidden pane's bodies have no layout and are skipped by the measure itself",
+  },
   "components/EditorPane.tsx": {
     scope: "owner",
     events: ["window.virgil-stack-drop"],

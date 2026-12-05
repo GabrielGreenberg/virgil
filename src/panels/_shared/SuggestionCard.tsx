@@ -1,5 +1,6 @@
 "use client";
 
+import { cardBodyRoomRef } from "@/lib/card-body-room";
 import { useRef } from "react";
 import { CARD_REGISTRY, morphOptionsFor } from "@/cards/card-registry";
 import type { CardMorphHandler } from "@/cards/types";
@@ -278,6 +279,7 @@ export function SuggestionCard({
         />
       ) : (
         <div
+          ref={cardBodyRoomRef}
           className={`px-3 pt-2 pb-2 space-y-2.5 ${cardBodyScroll(isPoppedOut)}`}
           onClick={(e) => e.stopPropagation()}
         >

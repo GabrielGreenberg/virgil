@@ -1,5 +1,6 @@
 "use client";
 
+import { cardBodyRoomRef } from "@/lib/card-body-room";
 import { useMemo, useRef } from "react";
 import type { HighlightCard as HighlightCardData } from "@/lib/types";
 import {
@@ -134,7 +135,7 @@ export function HighlightCard({
           </div>
         </div>
       ) : (
-        <div className={`${PANEL.cardBody} ${cardBodyScroll(isPoppedOut)} space-y-2`} onClick={(e) => e.stopPropagation()}>
+        <div ref={cardBodyRoomRef} className={`${PANEL.cardBody} ${cardBodyScroll(isPoppedOut)} space-y-2`} onClick={(e) => e.stopPropagation()}>
           {/* The highlighted words ARE a quote of the paper, so they render
               through the one door every quoting card uses (task 825) — the
               borrowed main-text treatment, not a hand-set serif line. */}

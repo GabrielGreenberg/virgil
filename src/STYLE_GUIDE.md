@@ -1865,6 +1865,16 @@ instead). Every expanded body — EditableCard (note, report, footnote, archive,
 hand-roll a `maxHeight`. The editor inside never scrolls the document
 (`scrollWithinOwnBox`, see the refocus-is-not-navigation law).
 
+**The cap also FITS the card on screen (task 1683).** Half a pane is the upper
+bound; the body is further shortened to the room left between its top and the
+bottom of its viewport (minus the card's footer and a 12px margin), so a card
+expanded low on screen ends above the window edge and scrolls internally. A
+120px floor keeps a card at the very bottom readable. The room is measured by
+`cardBodyRoomRef` (`src/lib/card-body-room.ts`) — attach `ref={cardBodyRoomRef}`
+beside every `cardBodyScroll(isPoppedOut)`; it measures at expand and on
+resize settle, never per scroll frame. Shrink, don't lift: the card stays at
+its anchor.
+
 ### Card header interaction (ratified 2026-06-11)
 
 The docked unified header is a two-gesture surface — **click = toggle
