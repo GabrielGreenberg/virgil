@@ -1383,17 +1383,30 @@ function FocusBand({
 
   if (!band) return null;
 
-  const transition = animated ? "top var(--motion-slide) ease, height var(--motion-slide) ease" : "none";
+  // The band's glide is MOVEMENT, so it rides a `motion-safe:` CLASS (task 775
+  // / 1689): an inline `transition` is out of reach of any reduced-motion
+  // query. Position is a composite-only `translateY` (the PositionHighlight /
+  // task 351 form) rather than a `top` layout animation. While a drag is live
+  // `animated` is false and the class is simply absent, so the band tracks the
+  // cursor with no trailing glide.
+  const bandGlide = animated
+    ? "motion-safe:transition-[transform,height] duration-(--motion-slide) ease-[ease]"
+    : undefined;
+  const handleGlide = animated
+    ? "motion-safe:transition-[transform] duration-(--motion-slide) ease-[ease]"
+    : undefined;
 
   return (
     <>
       {/* Highlight band — light yellow */}
       <div
+        className={bandGlide}
         style={{
           position: "absolute",
           left: 2,
           right: 2,
-          top: band.top,
+          top: 0,
+          transform: `translateY(${band.top}px)`,
           height: band.height,
           // The focus band is the app's "lit region" language, so it takes the
           // shared amber-highlight family rather than a private yellow (task
@@ -1405,16 +1418,17 @@ function FocusBand({
           borderRadius: "var(--radius-md)",
           pointerEvents: "none",
           zIndex: 3,
-          transition,
         }}
       />
       {/* Border */}
       <div
+        className={bandGlide}
         style={{
           position: "absolute",
           left: 2,
           right: 2,
-          top: band.top,
+          top: 0,
+          transform: `translateY(${band.top}px)`,
           height: band.height,
           // `--amber-highlight-edge` (= --amber-500, #d4a843) is the family's
           // stated "border + ring" rung. Against the retired #d4aa17 only RED
@@ -1426,17 +1440,18 @@ function FocusBand({
           borderRadius: "var(--radius-md)",
           pointerEvents: "none",
           zIndex: 4,
-          transition,
         }}
       />
       {/* Top handle */}
       {!focusState.locked && (
         <div
           onMouseDown={startDrag("top")}
+          className={handleGlide}
           style={{
             position: "absolute",
             left: "50%",
-            top: band.top - FOCUS_HANDLE / 2,
+            top: 0,
+            transform: `translateY(${band.top - FOCUS_HANDLE / 2}px)`,
             width: FOCUS_HANDLE,
             height: FOCUS_HANDLE,
             marginLeft: -FOCUS_HANDLE / 2,
@@ -1445,7 +1460,6 @@ function FocusBand({
             border: "2px solid var(--pod-panel)",
             cursor: "ns-resize",
             zIndex: 6,
-            transition: animated ? "top var(--motion-slide) ease" : "none",
             boxShadow: "var(--menu-shadow)",
           }}
         />
@@ -1454,10 +1468,12 @@ function FocusBand({
       {!focusState.locked && (
         <div
           onMouseDown={startDrag("bottom")}
+          className={handleGlide}
           style={{
             position: "absolute",
             left: "50%",
-            top: band.top + band.height - FOCUS_HANDLE / 2,
+            top: 0,
+            transform: `translateY(${band.top + band.height - FOCUS_HANDLE / 2}px)`,
             width: FOCUS_HANDLE,
             height: FOCUS_HANDLE,
             marginLeft: -FOCUS_HANDLE / 2,
@@ -1466,7 +1482,6 @@ function FocusBand({
             border: "2px solid var(--pod-panel)",
             cursor: "ns-resize",
             zIndex: 6,
-            transition: animated ? "top var(--motion-slide) ease" : "none",
             boxShadow: "var(--menu-shadow)",
           }}
         />

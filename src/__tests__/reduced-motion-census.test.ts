@@ -136,15 +136,74 @@ function tailwindViolations(abs: string, src: string): string[] {
  *  declaration: the value runs to the closing quote, `;` or end of line. */
 const INLINE = /\btransition\s*[:=]\s*[`"']?([^;`"'\n]*)/g;
 
+/** A transition whose value is an EXPRESSION, not a literal (task 1689): a
+ *  ternary / `&&` / identifier after `transition:`/`=`, or any binding whose
+ *  NAME says it holds a transition (`const bandTransition = …`). The quoted
+ *  form above reads `on ? "top 1s" : "none"` as the word `on` — so an
+ *  expression's every string literal is read instead. */
+const INLINE_EXPR =
+  /\b(?:transition|(?:const|let|var)\s+\w*[Tt]ransition\w*)\s*[:=](?!=)[ \t]*(?![`"'\s])/g;
+
+/** The expression starting at `from`: to `;`, a depth-0 `,`, an unmatched
+ *  closer, or a newline that no continuation (`?` `:` `&&` `||` `+`, or a
+ *  trailing operator) carries on. String literals are skipped whole. */
+function expressionAt(src: string, from: number): string {
+  let depth = 0;
+  let i = from;
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'" || c === "`") {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === "\\") i++;
+      continue;
+    }
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") {
+      if (--depth < 0) break;
+    } else if (depth === 0 && (c === ";" || c === ",")) break;
+    else if (depth === 0 && c === "\n") {
+      const before = src.slice(from, i).trimEnd();
+      const after = src.slice(i + 1).trimStart();
+      if (!/[?:&|+=(]$/.test(before) && !/^(\?|:|&&|\|\||\+)/.test(after)) break;
+    }
+  }
+  return src.slice(from, i);
+}
+
+/** Every string literal's content inside an expression (`${…}` → a time). */
+function literalsIn(expr: string): string[] {
+  return [...expr.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) =>
+    m[2].replace(/\$\{[^}]*\}/g, "0ms"),
+  );
+}
+
+/** Properties a literal NAMES (a duration-only segment names nothing here: a
+ *  `const fooTransitionMs = "200ms"` binding is not a transition shorthand). */
+function namedProps(value: string): string[] {
+  const v = value.trim();
+  if (!v || /^(none|unset|initial|inherit)$/.test(v)) return [];
+  return v.split(",").map((seg) => seg.trim().split(/\s+/)[0] ?? "");
+}
+
 function inlineViolations(abs: string, src: string): string[] {
   const rel = path.relative(REPO_ROOT, abs);
   const hits: string[] = [];
+  const lineOf = (at: number) => src.slice(0, at).split("\n").length;
   for (const m of src.matchAll(INLINE)) {
     const value = m[1].replace(/\$\{[^}]*\}/g, "0ms");
     if (transitionedProps("transition", value).some((p) => MOVEMENT.test(p))) {
-      const line = src.slice(0, m.index).split("\n").length;
-      hits.push(`${rel}:${line} transition: ${value.trim()}`);
+      hits.push(`${rel}:${lineOf(m.index)} transition: ${value.trim()}`);
     }
+  }
+  for (const m of src.matchAll(INLINE_EXPR)) {
+    let expr = expressionAt(src, m.index + m[0].length);
+    // A bare identifier (`transition: t`) is followed one hop to its binding.
+    const id = /^\s*([A-Za-z_$][\w$]*)\s*$/.exec(expr)?.[1];
+    if (id) {
+      const bind = new RegExp(`\\b(?:const|let|var)\\s+${id.replace(/\$/g, "\\$")}\\s*=\\s*`).exec(src);
+      expr = bind ? expressionAt(src, bind.index + bind[0].length) : "";
+    }
+    const moving = literalsIn(expr).filter((lit) => namedProps(lit).some((p) => MOVEMENT.test(p)));
+    if (moving.length) hits.push(`${rel}:${lineOf(m.index)} transition: ${moving.join(" | ")}`);
   }
   return hits;
 }
@@ -191,6 +250,27 @@ describe("reduced motion — every movement opts in (task 775)", () => {
     expect(
       inlineViolations(fake, "el.style.cssText = `\n  will-change: transform; transition: transform 0.1s ease;\n`;"),
     ).toHaveLength(1);
+  });
+
+  it("the inline leg reads an EXPRESSION, not the text up to its first quote (task 1689)", () => {
+    const fake = path.join(REPO_ROOT, "src/x.tsx");
+    // A conditional value: the old capture read `on ? ` as the property `on`.
+    expect(inlineViolations(fake, `const s = { transition: on ? "top 1s" : "none" };`)).toHaveLength(1);
+    expect(inlineViolations(fake, `el.style.transition = on && "transform 1s";`)).toHaveLength(1);
+    // A binding named for a transition, multi-line ternary included.
+    expect(
+      inlineViolations(fake, `const transition = x\n  ? "height 1s, top 1s"\n  : "none";`),
+    ).toHaveLength(1);
+    expect(inlineViolations(fake, `const bandTransition = x ? "left 1s" : "none";`)).toHaveLength(1);
+    // The `{ transition }` shorthand / an identifier value: the binding is what bites.
+    expect(
+      inlineViolations(fake, `const t = on ? "top 1s" : "none";\nconst s = { transition: t };`),
+    ).toHaveLength(1);
+    // Non-movement conditionals, durations and absent glides stay clean.
+    expect(inlineViolations(fake, `const s = { transition: on ? "opacity 1s" : "none" };`)).toEqual([]);
+    expect(inlineViolations(fake, `const fadeTransitionMs = "200ms";`)).toEqual([]);
+    expect(inlineViolations(fake, `const s = { transition: on ? undefined : "none" };`)).toEqual([]);
+    expect(inlineViolations(fake, `if (a.transition === b) {}`)).toEqual([]);
   });
 
   it.each(STYLESHEETS)("%s: no movement outside the opt-in", (rel) => {

@@ -92,7 +92,7 @@ function setup() {
 describe("FocusBand overlay measure (task 709)", () => {
   it("paints over exactly its in-band rows", () => {
     const { bandEl } = setup();
-    expect(bandEl()?.style.top).toBe("40px");
+    expect(bandEl()?.style.transform).toBe("translateY(40px)");
     expect(bandEl()?.style.height).toBe("20px");
   });
 
@@ -120,7 +120,7 @@ describe("FocusBand overlay measure (task 709)", () => {
       await Promise.resolve();
     });
     act(() => flushRaf());
-    expect(bandEl()?.style.top).toBe("40px");
+    expect(bandEl()?.style.transform).toBe("translateY(40px)");
   });
 
   it("unfolding brings the band back onto the rows", async () => {
@@ -135,6 +135,6 @@ describe("FocusBand overlay measure (task 709)", () => {
       container.insertBefore(rows.h2, rows.h5);
       await Promise.resolve();
     });
-    expect(bandEl()?.style.top).toBe("40px");
+    expect(bandEl()?.style.transform).toBe("translateY(40px)");
   });
 });
