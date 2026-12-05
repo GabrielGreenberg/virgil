@@ -7,7 +7,8 @@ description: |
   endnotes for X", "Virgil, the footnotes in <citekey> are broken".
   Walks the full Tier 0 → Tier 4 ladder including endnote-style
   sub-tiers. Subskill of /library/deep-index; invoke directly when only
-  footnote recovery is needed. Does NOT trigger for prose cleanup
+  footnote recovery is needed. Heavy operation — a multi-tier rewrite of a paper's main.tex; run it from inside the library folder.
+  Does NOT trigger for prose cleanup
   (use /library/di-clean-prose) or bibliography work (use /library/clean-bibliography).
 arguments: <citekey>
 ---

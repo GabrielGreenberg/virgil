@@ -5,7 +5,8 @@ description: |
   align pagination anchors. Triggers on: "clean the prose for
   <citekey>", "fix the headings in this paper", "tidy the title and
   drop caps for X". Subskill of /library/deep-index (its Phase 3); invoke
-  directly when only prose-level cleanup is needed. Does NOT trigger
+  directly when only prose-level cleanup is needed. Heavy operation — a structural rewrite of a paper's main.tex; run it from inside the library folder.
+  Does NOT trigger
   for footnote recovery (use /library/recover-footnotes) or bibliography
   cleanup (use /library/clean-bibliography).
 arguments: <citekey>

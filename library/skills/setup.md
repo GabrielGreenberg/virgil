@@ -7,6 +7,7 @@ description: |
   install the heavy indexing tools", "my library says it's missing
   extraction models", "fix the models toast". Idempotent — re-runs
   only install what's missing. Pass `--force` to redo from scratch.
+  Heavy operation — installs Python packages and downloads multi-GB ML models into the library, so run it from inside the library folder.
   Does NOT trigger for indexing a paper (use /library/index-paper) or
   cleaning up an already-indexed paper (use /library/deep-index).
 ---

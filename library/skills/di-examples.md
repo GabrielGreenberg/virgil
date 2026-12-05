@@ -5,7 +5,8 @@ description: |
   Triggers on: "convert examples for <citekey>", "format the linguistic
   examples in this paper", "do the expex pass on X", "Virgil, mathify
   the formal semantics in <citekey>". Subskill of /library/deep-index;
-  invoke directly when only example/math conversion is needed. Does
+  invoke directly when only example/math conversion is needed. Heavy operation — converts every numbered example and formula in a paper's main.tex; run it from inside the library folder.
+  Does
   NOT trigger for general prose cleanup (use /library/di-clean-prose) or
   footnote recovery (use /library/recover-footnotes).
 arguments: <citekey>

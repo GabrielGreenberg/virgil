@@ -7,7 +7,8 @@ description: |
   numbers from the PDF to this paper". Reads the PDF alternate (the
   sibling `papers/<citekey>/<citekey>.pdf` the catalog lists under
   `pdf.alternates`), lines up the pagination, and inserts
-  `\pgmark{N}` anchors into main.tex. Does NOT trigger for first-time
+  `\pgmark{N}` anchors into main.tex. Light — safe to invoke from a paper session with --library.
+  Does NOT trigger for first-time
   indexing (use /library/index-paper). Args: <citekey>.
 ---
 

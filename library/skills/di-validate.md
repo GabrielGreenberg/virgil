@@ -6,7 +6,8 @@ description: |
   more cleanup", "run the validator on this paper". Produces a
   punch-list of any remaining issues and classifies outstanding work
   by category. Subskill of /library/deep-index; invoke directly when you just
-  want a status check. Does NOT trigger for running the structural
+  want a status check. Light — safe to invoke from a paper session with --library.
+  Does NOT trigger for running the structural
   cleanup itself (use /library/deep-index).
 arguments: <citekey>
 ---

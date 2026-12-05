@@ -332,10 +332,10 @@ frontmatter, beside the reason ("must run from inside the library folder",
 invoke from a paper session with --library` and dispatches inline in any mode
 where `library_path` resolves.
 
-A skill that declares **neither** is treated as light, because that is what the
-front door has always done with one — but that is a gap in the declaration, not
-a licence. If the ask is plainly a whole-library or multi-paper write, treat it
-as heavy whatever its description omits.
+The declaration is **total**: every non-developer library skill declares
+exactly one of the two, and a census in `front-door-doctrine.test.ts` fails the
+build when one declares neither or both — so there is no undeclared case for
+this Step to guess at.
 
 What this branch is *not*: a capability check. Every library skill's own
 Bootstrap resolves the library root and `cd`s into it, so a heavy op dispatched
