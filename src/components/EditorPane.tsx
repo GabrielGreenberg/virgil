@@ -174,7 +174,7 @@ import { useBibReview } from "@/hooks/useBibReview";
 import { useBibSettings } from "@/hooks/useBibSettings";
 import { highlightContext, noteContext, useNotes } from "@/hooks/useNotes";
 import { useDormantStores, dormantStoreOfKind, type DormantStore } from "@/hooks/useDormantStores";
-import { makeCardEventRecorder } from "@/cards/lifecycle/card-event-history";
+import { makeCardEventRecorder, registerCardRecordDoors } from "@/cards/lifecycle/card-event-history";
 import type { CardRecordDoor } from "@/lib/tiptap/card-history-event";
 import type { ArchiveOriginPanel } from "@/lib/archive-origin";
 import { useAiRequests } from "@/hooks/useAiRequests";
@@ -1592,6 +1592,12 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     }
     return doors;
   }, [dormantStores]);
+  // The same doors, registered for this pane's editor so a card MOVE (a drop,
+  // outside the lifecycle executor) reaches the timeline too.
+  useEffect(
+    () => (editor ? registerCardRecordDoors(editor, [...cardRecordDoors.values()]) : undefined),
+    [editor, cardRecordDoors],
+  );
   const cardLifecycleSignal = useMemo(
     () =>
       makeCardEventRecorder({

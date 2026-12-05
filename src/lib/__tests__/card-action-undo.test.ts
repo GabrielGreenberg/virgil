@@ -29,7 +29,12 @@ import {
   type CardImage,
   type CardRecordDoor,
 } from "@/lib/tiptap/card-history-event";
-import { makeCardEventRecorder, swapSlotsFor } from "@/cards/lifecycle/card-event-history";
+import {
+  makeCardEventRecorder,
+  recordCardEdit,
+  registerCardRecordDoors,
+  swapSlotsFor,
+} from "@/cards/lifecycle/card-event-history";
 import type { CardLifecycleSignal } from "@/cards/lifecycle/card-lifecycle-signal";
 import {
   handleTimelineUndoKey,
@@ -318,6 +323,46 @@ describe("the pane recorder: every lifecycle signal becomes a card event", () =>
     expect(
       swapSlotsFor({ type: "card-deleted", kind: "footnote", id: "f1", before: { id: "f1", body: "x" } }, () => null),
     ).toBeNull();
+  });
+});
+
+describe("a card MOVED to another paragraph (a drop) is an event too", () => {
+  it("one Undo puts the card's links AND its old mark back; Redo moves it again", () => {
+    const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n1"), T(" here.")), P("p2", T("there"))]);
+    const store = memStore([{ ...note("n1"), links: ["p1"] }]);
+    const off = registerCardRecordDoors(ed, [memStore([]).door, store.door]);
+    // The drop path's order: record, strip the old mark, rewrite the links.
+    expect(recordCardEdit(ed, "n1")).toBe(true);
+    removeLinkedAnchor(ed, "a1");
+    store.replace({ ...note("n1"), links: ["p2"] } as never);
+    expect(undoDepth(ed.state)).toBe(1);
+
+    ed.commands.undo();
+    expect(anchorIds(ed)).toEqual(["a1"]);
+    expect(store.get("n1")).toEqual({ ...note("n1"), links: ["p1"] });
+    ed.commands.redo();
+    expect(anchorIds(ed)).toEqual([]);
+    expect(store.get("n1")).toEqual({ ...note("n1"), links: ["p2"] });
+    off();
+    expect(recordCardEdit(ed, "n1")).toBe(false); // the departed pane's doors are gone
+  });
+
+  it("a card no registered store holds records nothing", () => {
+    const ed = mount([P("p1", T("a"))]);
+    const off = registerCardRecordDoors(ed, [memStore([]).door]);
+    expect(recordCardEdit(ed, "ghost")).toBe(false);
+    expect(undoDepth(ed.state)).toBe(0);
+    off();
+  });
+
+  it("a stale cleanup never removes a newer registration", () => {
+    const ed = mount([P("p1", T("a"))]);
+    const store = memStore([note("n1")]);
+    const offOld = registerCardRecordDoors(ed, [memStore([]).door]);
+    const offNew = registerCardRecordDoors(ed, [store.door]);
+    offOld();
+    expect(recordCardEdit(ed, "n1")).toBe(true);
+    offNew();
   });
 });
 

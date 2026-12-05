@@ -481,6 +481,10 @@ stack — the history's own rules.
   `appendedTransaction`): within `CARD_EVENT_JOIN_MS` and with nothing entered
   in history since, so one Undo returns mark and card together. Any other
   lifecycle strip stays out of history (task 933).
+- **A card MOVE** (a paragraph-side drop, outside the executor) records through
+  `recordCardEdit(editor, id)` over the pane's doors, registered per editor
+  (`registerCardRecordDoors`) — called BEFORE the edit so the old mark's strip
+  joins the event.
 - **Not recorded:** a blank card of a content kind (the pristine discard), inline
   atoms (their removal is a text edit), kinds with no carrying store.
 - **The app-level Cmd-Z** (`timeline-undo-key.ts`, mounted once in

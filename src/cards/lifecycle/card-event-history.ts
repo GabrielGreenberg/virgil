@@ -112,3 +112,45 @@ export function makeCardEventRecorder(deps: CardEventRecorderDeps): CardLifecycl
     }
   };
 }
+
+// ── Record EDITS that are not lifecycle events (a card MOVED to another
+//    paragraph) ──────────────────────────────────────────────────────────────
+//
+// A drop that re-anchors a card rewrites its record (links) and strips its old
+// mark, outside the lifecycle executor. It reaches the same timeline through
+// the pane's record doors, registered PER EDITOR (a departing pane removes only
+// its own entry — the per-doc keep-alive law): the drop path names the card by
+// id, and the store that holds it answers. Call it BEFORE the edit, so the
+// event holds the pre-image and the mark strip that follows joins it.
+
+const DOORS = new WeakMap<object, readonly CardRecordDoor[]>();
+
+/** Register a pane's record doors for its main editor. Returns the cleanup,
+ *  which removes the entry only if it is still this registration's. */
+export function registerCardRecordDoors(
+  editor: object,
+  doors: readonly CardRecordDoor[],
+): () => void {
+  DOORS.set(editor, doors);
+  return () => {
+    if (DOORS.get(editor) === doors) DOORS.delete(editor);
+  };
+}
+
+/**
+ * Put an imminent edit of card `id`'s record on `editor`'s undo timeline: the
+ * event holds the record as it is NOW; Undo puts it back, Redo restores the
+ * edited one. Returns whether an event was recorded (false when no store of
+ * this editor holds the card, or nothing worth recording).
+ */
+export function recordCardEdit(editor: EditorLike | null | undefined, id: string): boolean {
+  if (!editor) return false;
+  const doors = DOORS.get(editor);
+  if (!doors) return false;
+  for (const door of doors) {
+    const image = door.read(id);
+    if (!image) continue;
+    return recordCardEvent(editor, cardSwapCompanion([{ door, id, image }]));
+  }
+  return false;
+}
