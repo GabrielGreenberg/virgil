@@ -37,17 +37,13 @@ import { walkFiles } from "../lib/__tests__/_source-scan";
  *                 identical today, silently desynced the moment the token
  *                 moves.)
  *   2. ROUTING    every `emptyState` slot renders through `PANEL.empty`.
- *   3. COPY       a panel that is GENUINELY empty names what's missing and
- *                 teaches the way in. A filter/search miss is exempt — nothing
- *                 is missing, and the way forward is the query the user has.
- *   5. PROVENANCE the way in is DERIVED, not remembered (task 727 — see the
- *                 postscript below).
- *
- * Leg 3 is the one the guide's prose is really about, and the reason it is
- * scoped to "at least one branch teaches" rather than "every branch": several
- * slots are a ternary whose other arms ARE the exempt filter/search misses
- * ("No matches found.", "All errors dismissed."). Demanding a how-to there
- * would be demanding a lie.
+ *   3. COPY       an empty state NAMES what's missing and does not explain how
+ *                 to make it (task 2026-12-05-1681). No second "Type … or
+ *                 pick …" sentence, no imperative, no named control. The few
+ *                 units that answer a state the USER chose (a search with no
+ *                 query yet, a filter or archive VIEW that hid everything) are
+ *                 exempt one by one, keyed on their copy, in
+ *                 EXPLAINER_EXEMPT — each with why it is not a how-to.
  *
  *   4. ABSENCE   the richer composition the guide says is NOT shipped stays
  *                un-shipped — no `EmptyState` component, no icon in an empty
@@ -62,42 +58,16 @@ import { walkFiles } from "../lib/__tests__/_source-scan";
  * is verbatim the defect this file exists to close. Adversarial review caught
  * exactly that in the first cut of this fix.
  *
- * What NO census can reach, stated plainly: whether a teaching sentence is
- * TRUE. Outline's copy read "Use the Section dropdown in the toolbar to add
- * headings" — a control that does not exist (headings live in the ¶ Block type
- * menu inside the lightning-bolt panel, and `\section` typed in the editor) —
- * and it satisfied every mechanical shape of `teaches`. A regex pins the SHAPE
- * of a how-to; only a reader pins whether it is honest.
- *
- * ---------------------------------------------------------------------------
- * TASK 727 — so stop asking a reader. The paragraph above was written as a
- * confession of a limit, and it was read as a limit for one release: the
- * Examples panel spent that release telling every new user to "click the (1)
- * glyph in the formatting toolbar", a control retired with the MenuBar's
- * example buttons. A repo-wide search for the literal found the panel's
- * sentence, the style guide quoting that sentence as the MODEL of a good empty
- * state, and this file quoting it in a failure message. Three copies of one
- * lie, and following it exactly produced nothing.
- *
- * The limit was never "a test cannot know the truth" — it was "a SENTENCE
- * cannot, because it is a second copy of a fact the app already holds."
- * `VIRGIL_ACTION_REGISTRY` declares, per action, which surfaces reach it and
- * what each is called, and `assertActionCoverage` reconciles `slashName`
- * against the live `VIRGIL_COMMANDS` both ways. Copy DERIVED from that row
- * (`@/lib/actions/creation-routes` → `<CreationHint action="…" />`) is true by
- * that same proof, and a retired surface takes its clause with it.
- *
- * So leg 5 below asks for PROVENANCE rather than truth: an empty state that
- * names an in-editor way to create something must derive it. The vocabulary it
- * greps for is the one the three stale sentences were built from — a toolbar, a
- * glyph, a dropdown, a button, a `\command`, a "+". Two stated limits. (a) It
- * sees a named CONTROL, never a paraphrase: Bibliography's "Add citations in
- * the editor and ensure a .bib file is available" names no control and is out
- * of reach — deliberately unconverted, because that panel's "+" offers
- * "Search library…"/"Request entry" rather than a citation, so the shared
- * derivation would promise a button that makes something else. (b) The
- * derivation's own honesty is the registry's problem, pinned one file over in
- * `src/lib/actions/__tests__/creation-routes.test.ts`.
+ * History, briefly. Leg 3 used to demand the OPPOSITE: every genuinely-empty
+ * panel had to TEACH the way in, and task 727 made that teaching a projection
+ * of `VIRGIL_ACTION_REGISTRY` (`CreationHint` / `creation-routes.ts`) after
+ * three hand-written how-tos named controls that no longer existed (a toolbar
+ * `(1)` glyph, a Section dropdown). That made the sentence TRUE; task 1681
+ * retired it anyway, because Gabriel does not want it at all — "don't need
+ * explainer text in general." The lesson the vanished-control saga taught
+ * survives as this leg's vocabulary: copy that names a control is a second copy
+ * of a fact the app already holds, so the cheapest honest empty state names no
+ * control at all.
  */
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -131,25 +101,39 @@ const PERMITTED_EMPTY_CLASS_SPELLERS = [
 const PERMITTED_LIBRARY_EMPTY_CLASS_SPELLERS: string[] = [];
 
 /**
- * Direct `PANEL.empty` renderers exempt from the TEACHING half, by the guide's
- * own filter/search carve-out. Keyed on the copy itself, so rewording forces a
- * fresh look rather than inheriting an exemption.
+ * Copy UNITS that may carry a way forward, because they answer a state the
+ * user chose rather than an absence — a query not typed yet, a search or
+ * filter that matched nothing, a view that hides everything. Keyed on the
+ * file AND the unit's own opening words, so rewording forces a fresh look
+ * rather than inheriting an exemption. A genuinely-empty panel ("No notes
+ * yet.") never qualifies: the fix there is to delete the clause.
  */
-const EXEMPT_FROM_TEACHING: { file: string; copy: string; why: string }[] = [
+const EXPLAINER_EXEMPT: { file: string; copy: string; why: string }[] = [
   {
     file: "panels/Search/SearchPanel.tsx",
     copy: "Type to search your document.",
-    why: "no query yet — nothing is missing, and the way in IS the query about to be typed",
-  },
-  {
-    file: "panels/Search/SearchPanel.tsx",
-    copy: "No matches found.",
-    why: "a search miss — the way forward is the query the user already has",
+    why: "no query yet — nothing is missing; the line labels the input the user is about to type into",
   },
   {
     file: "panels/Search/SearchPanel.tsx",
     copy: "Showing the first",
     why: "not an empty state at all — an informational note sitting BELOW live results",
+  },
+  {
+    file: "panels/Bibliography/BibliographyPanel.tsx",
+    copy: "Type to search the library.",
+    why: "library search with no query yet — the Search panel's case, one panel over",
+  },
+
+  {
+    file: "panels/_shared/ArchiveViewEmptyState.tsx",
+    copy: "Every card here is archived.",
+    why: "an archive VIEW hid every card (task 478) — without the way out, the cards look deleted",
+  },
+  {
+    file: "panels/_shared/ArchiveViewEmptyState.tsx",
+    copy: "Nothing archived yet.",
+    why: "the Archives view the user switched to is empty — the way out is the view they chose",
   },
 ];
 
@@ -398,27 +382,26 @@ function copyUnits(body: string): string[] {
     .filter((u) => u.length > 0 && !/[{}()=<>]/.test(u) && /\p{L}{3}/u.test(u));
 }
 
-/** Names what's missing AND teaches: a sentence break with prose after it. */
+/** A second sentence after the noun: "No X yet. <anything>". */
 const teaches = (unit: string) => /[.!?]\s+\p{L}/u.test(unit);
 
 /**
- * Does this empty state get its how-to from the registry instead of writing one
- * (task 727)? `<CreationHint action="…" />` paints the sentence
- * `creationSentence()` builds from `VIRGIL_ACTION_REGISTRY`, so the slot's own
- * copy is the NOUN alone and `teaches` — which reads source text, not a render
- * — correctly finds no second sentence there.
+ * An imperative at a clause start — the grammar of a how-to. Case-insensitive,
+ * and anchored at the unit's start or after a sentence break / dash / paren, so
+ * "No errors. Edit or compile to …" and "(… — switch to …)" both read as
+ * instructions while a noun ("No citations") does not.
  */
-const derivesTeaching = (body: string) => /<CreationHint\b/.test(body);
+const IMPERATIVE =
+  /(^|[.!?—–(]\s*)(type|click|pick|press|tap|select|choose|drag|drop|hover|use|add|open|switch|edit|compile|run|insert|create|write)\b/iu;
+
+/** "… to add one" / "… to create it" — the purpose clause of a how-to. */
+const PURPOSE_CLAUSE = /\bto (add|create|insert|make|start) (one|it|some|them)\b/i;
 
 /**
- * The vocabulary of an IN-EDITOR creation surface: the words the three stale
- * sentences named their vanished controls with. Copy that reaches for any of
- * them is making a claim the action registry owns, and must derive it.
- *
- * "+" is here for the same reason a toolbar glyph is: the Examples panel
- * declared an `onAdd` no host passed, so a panel asserting a "+" is asserting a
- * control it does not know it has. `CardListPanel` provides the answer through
- * `PanelAddProvider`, from the button it is about to render.
+ * The vocabulary of an on-screen CONTROL: the words the stale how-tos named
+ * their vanished controls with (task 727). An empty state that names one is
+ * explaining how to make something, and is a second copy of a fact the app
+ * already holds.
  */
 const SURFACE_VOCABULARY: { re: RegExp; what: string }[] = [
   { re: /\btool\s?bar\b/i, what: "a toolbar" },
@@ -431,6 +414,17 @@ const SURFACE_VOCABULARY: { re: RegExp; what: string }[] = [
   { re: /(^|[\s"'(])\+([\s"')]|$)/, what: 'a panel "+"' },
   { re: /\\[a-zA-Z]+/, what: "a LaTeX command" },
 ];
+
+/** Every way a copy unit explains rather than names — empty means clean. */
+function explainerHits(unit: string): string[] {
+  const hits: string[] = [];
+  if (teaches(unit)) hits.push("a second sentence after the noun");
+  const imp = unit.match(IMPERATIVE);
+  if (imp) hits.push(`an imperative ("${imp[2]}")`);
+  if (PURPOSE_CLAUSE.test(unit)) hits.push('a "to add one" purpose clause');
+  for (const v of SURFACE_VOCABULARY) if (v.re.test(unit)) hits.push(v.what);
+  return hits;
+}
 
 const SLOTS = emptyStateSlots(SRC).filter(
   // CardListPanel is the slot's HOST — its `emptyState` occurrences are the
@@ -446,12 +440,8 @@ const EMPTY_STATES = [...SLOTS, ...DIRECT];
 const label = (s: Slot) =>
   `${s.file}${s.grouped ? "" : ` [${copyUnits(s.body)[0]?.slice(0, 40) ?? "?"}]`}`;
 
-const exemption = (s: Slot) =>
-  s.grouped
-    ? undefined
-    : EXEMPT_FROM_TEACHING.find(
-        (e) => s.file === e.file && copyUnits(s.body).some((u) => u.startsWith(e.copy)),
-      );
+const exemptionFor = (file: string, unit: string) =>
+  EXPLAINER_EXEMPT.find((e) => e.file === file && unit.startsWith(e.copy));
 
 // ── Legs 2 and 3: routing and copy ──────────────────────────────────────────
 
@@ -474,68 +464,41 @@ describe("every panel empty state routes through PANEL.empty", () => {
   );
 });
 
-describe("an empty panel teaches the way in", () => {
+describe("an empty state names what's missing and does not explain how to make it", () => {
   it.each(EMPTY_STATES.map((s) => [label(s), s] as const))(
-    "%s names what's missing and how to add one",
+    "%s carries no explainer clause",
     (name, slot) => {
-      if (exemption(slot)) return; // filter/search miss — the guide's carve-out
-      const units = copyUnits(slot.body);
-      expect(
-        derivesTeaching(slot.body) || units.some(teaches),
-        `${name}: ${
-          slot.grouped
-            ? "every branch of this empty state is a bare sentence. At least the " +
-              "genuinely-empty branch must also teach the way in"
-            : "this empty state names the absence and teaches nothing"
-        } — "No examples yet." followed by ` +
-          '<CreationHint action="example" />, which derives the way in from the ' +
-          "action registry. A filter/search miss is exempt; say so in " +
-          "EXEMPT_FROM_TEACHING with the reason nothing is missing.\n" +
-          `copy read: ${JSON.stringify(units)}`,
-      ).toBe(true);
-    },
-  );
-
-  it("every teaching exemption is still claimed by a live empty state", () => {
-    // A stale exemption is an unpinned empty state wearing a pin's clothes.
-    const unclaimed = EXEMPT_FROM_TEACHING.filter(
-      (e) => !DIRECT.some((s) => exemption(s) === e),
-    ).map((e) => `${e.file}: ${e.copy}`);
-    expect(unclaimed, "delete the entry, or restore the copy it names").toEqual([]);
-  });
-});
-
-// ── Leg 5: the way in is DERIVED, not remembered (task 727) ────────────────
-
-describe("an empty state does not name a creation surface from memory", () => {
-  it("finds the panels that derive (a census that finds nothing proves nothing)", () => {
-    // Floor, not an exact count. The nine card panels plus Outline's two sites
-    // derive today; a refactor that quietly unhooks them all must fail here
-    // rather than pass the leg below by having nothing left to check.
-    const deriving = EMPTY_STATES.filter((s) => derivesTeaching(s.body));
-    expect(deriving.length).toBeGreaterThanOrEqual(9);
-  });
-
-  it.each(EMPTY_STATES.map((s) => [label(s), s] as const))(
-    "%s names no control it wrote down by hand",
-    (name, slot) => {
-      if (derivesTeaching(slot.body)) return; // the route comes from the registry
-      const hits = copyUnits(slot.body).flatMap((unit) =>
-        SURFACE_VOCABULARY.filter((v) => v.re.test(unit)).map(
-          (v) => `${v.what} — in ${JSON.stringify(unit)}`,
-        ),
-      );
+      const hits = copyUnits(slot.body)
+        .filter((u) => !exemptionFor(slot.file, u))
+        .flatMap((u) => explainerHits(u).map((h) => `${h} — in ${JSON.stringify(u)}`));
       expect(
         hits,
-        `${name}: this copy names an in-editor way to create something, and the ` +
-          "action registry owns that fact. Render the noun and let " +
-          '`<CreationHint action="…" />` say the rest ' +
-          "(src/lib/actions/creation-routes.ts). This is the leg that would have " +
-          "caught the `(1)` toolbar glyph, and Outline's Section dropdown before " +
-          "it.",
+        `${name}: an empty state names what's missing ("No notes yet.") and stops ` +
+          "(task 2026-12-05-1681; STYLE_GUIDE §Panels). Delete the how-to. Only a " +
+          "unit answering a state the USER chose (a query not typed yet, a filter " +
+          "or view that hid everything) may keep a way forward — add it to " +
+          "EXPLAINER_EXEMPT with the reason.",
       ).toEqual([]);
     },
   );
+
+  it("every explainer exemption is still claimed by live copy", () => {
+    // A stale exemption is an unpinned empty state wearing a pin's clothes.
+    const unclaimed = EXPLAINER_EXEMPT.filter(
+      (e) =>
+        !EMPTY_STATES.some(
+          (s) => s.file === e.file && copyUnits(s.body).some((u) => exemptionFor(s.file, u) === e),
+        ),
+    ).map((e) => `${e.file}: ${e.copy}`);
+    expect(unclaimed, "delete the entry, or restore the copy it names").toEqual([]);
+  });
+
+  it("the retired CreationHint stays retired", () => {
+    const sites = walkSource(SRC)
+      .filter((f) => /\bCreationHint\b|creation-routes/.test(readFileSync(f, "utf8")))
+      .map((f) => rel(SRC, f));
+    expect(sites, "empty states no longer teach the way in (task 1681)").toEqual([]);
+  });
 });
 
 // ── Leg 6: the NOUN is derived too (task 1526) ─────────────────────────────
@@ -556,7 +519,7 @@ const NOUN_EXEMPT: { file: string; why: string }[] = [
   },
   {
     file: "panels/Errors/ErrorsPanel.tsx",
-    why: "a diagnostics status (\"No errors.\" plus a compile hint), not an absence the user creates their way out of",
+    why: "a diagnostics status (\"No errors.\"), not an absence the user creates their way out of",
   },
 ];
 
@@ -584,7 +547,7 @@ describe("an empty card panel names the kinds its own menu offers", () => {
 
   it("flags the sentence task 1526 was filed for", () => {
     const shipped =
-      '<div className={PANEL.empty}>No comments or suggestions yet.<CreationHint action="cutter" /></div>';
+      "<div className={PANEL.empty}>No comments or suggestions yet.</div>";
     expect(/\{panelEmptySentence\(/.test(shipped)).toBe(false);
     expect(copyUnits(shipped).filter((u) => /^No\b.*\byet\b/.test(u))).toEqual([
       "No comments or suggestions yet.",
@@ -684,65 +647,43 @@ describe("the guard would catch what it was written for", () => {
     expect(copyUnits(twoBareBranches).some(teaches)).toBe(false);
   });
 
-  // ── Leg 5's plants: the sentence that shipped, and the two before it ──────
+  // ── Leg 3's plants: every how-to that has shipped, and the one now retired ──
 
-  it("flags the exact sentence task 727 was filed for", () => {
+  const flagged = (body: string) => copyUnits(body).flatMap(explainerHits);
+
+  it("flags the sentence task 1681 was filed for", () => {
+    // The Outline empty state as CreationHint painted it (both remote drops).
     const shipped =
-      '<div className={PANEL.empty}>No examples. Click the ' +
-      '<span className="font-mono">(1)</span> glyph in the formatting toolbar ' +
-      "to insert one.</div>";
-    expect(derivesTeaching(shipped)).toBe(false);
-    const hits = copyUnits(shipped).flatMap((u) =>
-      SURFACE_VOCABULARY.filter((v) => v.re.test(u)).map((v) => v.what),
-    );
-    expect(hits).toContain("a glyph");
-    expect(hits).toContain("a toolbar");
+      '<div className={PANEL.empty}>No sections yet. Type <code>\\section</code> in the ' +
+      "editor, or pick <span>Section</span> from the \u26A1 menu.</div>";
+    expect(flagged(shipped).length).toBeGreaterThan(0);
   });
 
-  it("flags the two sentences that shipped before it, in the same shape", () => {
-    // Outline's retired copy (a dropdown that did not exist), and its
-    // hand-written replacement — true on the day it was written, and a fourth
-    // copy of a fact the registry owns.
-    const dropdown =
-      "<div className={PANEL.empty}>No sections yet. Use the Section dropdown " +
-      "in the toolbar to add headings.</div>";
-    const byHand =
-      "<div className={PANEL.empty}>No sections yet. Type \\section in the " +
-      "editor to add one.</div>";
-    for (const body of [dropdown, byHand]) {
-      const hits = copyUnits(body).flatMap((u) =>
-        SURFACE_VOCABULARY.filter((v) => v.re.test(u)).map((v) => v.what),
-      );
-      expect(hits.length, body).toBeGreaterThan(0);
+  it("flags the hand-written how-tos that shipped before it", () => {
+    for (const body of [
+      // task 727's stale toolbar glyph
+      '<div className={PANEL.empty}>No examples. Click the <span className="font-mono">(1)</span> glyph in the formatting toolbar to insert one.</div>',
+      // Outline's nonexistent Section dropdown
+      "<div className={PANEL.empty}>No sections yet. Use the Section dropdown in the toolbar to add headings.</div>",
+      // a "+" asserted on the panel's own authority
+      "<div className={PANEL.empty}>No tasks yet. Click &quot;+&quot; to create one.</div>",
+      // the Errors / Bibliography clauses task 1681 retired
+      "<p className={PANEL.empty}>No errors. Edit or compile to surface diagnostics.</p>",
+      '<div className={PANEL.empty}>{"No cited entries found. Add citations in the editor and ensure a .bib file is available."}</div>',
+    ]) {
+      expect(flagged(body).length, body).toBeGreaterThan(0);
     }
   });
 
-  it("flags a panel that promises a \"+\" on its own authority", () => {
-    // `CardListPanel` knows whether a "+" will be painted; a panel does not.
-    const claimsPlus =
-      '<div className={PANEL.empty}>No tasks yet. Click &quot;+&quot; to create one.</div>';
-    const hits = copyUnits(claimsPlus).flatMap((u) =>
-      SURFACE_VOCABULARY.filter((v) => v.re.test(u)).map((v) => v.what),
-    );
-    expect(hits).toContain('a panel "+"');
-  });
-
-  it("clears the copy that legitimately names a PANEL control", () => {
-    // The ⋮ view menu is the panel's own chrome, not an editor creation
-    // surface — the view-aware empty state must keep naming it.
-    const viewCopy =
-      "<div className={PANEL.empty}>Nothing archived yet. Switch to View " +
-      "Active in the \u22EE menu.</div>";
-    const hits = copyUnits(viewCopy).flatMap((u) =>
-      SURFACE_VOCABULARY.filter((v) => v.re.test(u)).map((v) => v.what),
-    );
-    expect(hits).toEqual([]);
-  });
-
-  it("reads a derived empty state as both teaching and clean", () => {
-    const derived =
-      '<div className={PANEL.empty}>No examples yet.<CreationHint action="example" /></div>';
-    expect(derivesTeaching(derived)).toBe(true);
-    expect(copyUnits(derived).some(teaches)).toBe(false); // the noun alone
+  it("clears a bare noun sentence", () => {
+    for (const body of [
+      "<div className={PANEL.empty}>No sections yet.</div>",
+      '<div className={PANEL.empty}>{panelEmptySentence("notes")}</div>',
+      "<p className={PANEL.empty}>No errors.</p>",
+      "<p className={PANEL.empty}>No errors match the filter.</p>",
+      "<p className={PANEL.empty}>All errors dismissed.</p>",
+    ]) {
+      expect(flagged(body), body).toEqual([]);
+    }
   });
 });

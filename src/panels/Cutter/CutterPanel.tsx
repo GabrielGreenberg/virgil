@@ -15,7 +15,6 @@ import { useWordCountConfig } from "@/hooks/useWordCountConfig";
 import { includedTotals, type CategoryCounts } from "@/lib/word-count-core";
 import { PanelThemeMenuRow } from "@/components/PanelThemePicker";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
-import { CreationHint } from "@/panels/_shared/CreationHint";
 import { CardViewModeMenuItems } from "@/panels/_shared/CardViewModeMenu";
 import { cardTypeLabel, panelEmptySentence } from "@/panels/panel-registry";
 import { byCreatedAt, withRecentlyAddedFirst } from "@/hooks/useRecentlyAddedTracker";
@@ -141,7 +140,6 @@ export default function CutterPanel({
       emptyState={
         <div className={PANEL.empty}>
           {panelEmptySentence("cutter")}
-          <CreationHint action="cutter" />
         </div>
       }
       renderCard={(it, { selected }) => {

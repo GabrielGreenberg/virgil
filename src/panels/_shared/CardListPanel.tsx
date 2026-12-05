@@ -50,7 +50,6 @@ import {
   useCardArchiveView,
 } from "./card-archive-view";
 import { ArchiveViewEmptyState } from "./ArchiveViewEmptyState";
-import { PanelAddProvider } from "./CreationHint";
 import { isCommitEnter } from "@/lib/key-intent";
 
 export interface CardListPanelProps<T> {
@@ -94,16 +93,13 @@ export interface CardListPanelProps<T> {
 
   /** The panel's GENUINELY-empty state — the NOUN that names what is missing
    *  ("No examples yet.", from `panelEmptySentence(panelKind)` — task 1526),
-   *  followed by `<CreationHint action="…" />` for the way
-   *  in. Rendered when nothing is filtered out.
+   *  and nothing more. Rendered when nothing is filtered out.
    *
-   *  This docstring used to say the panel authors the whole sentence "because
-   *  only it knows how its cards are made" — and that was the bug (task 727).
-   *  The panel does not know: `VIRGIL_ACTION_REGISTRY` owns the surfaces, and a
-   *  panel writing them from memory is how the Examples panel spent its life
-   *  pointing at a `(1)` toolbar glyph that had been deleted. The "+" half is
-   *  not the panel's either — it comes from `PanelAddProvider` below, fed by the
-   *  button this component is actually about to render.
+   *  An empty state names what's missing; it does not explain how to make it
+   *  (task 2026-12-05-1681 — the derived "Type … or pick …" teaching clause,
+   *  task 727's registry-derived hint, was retired at Gabriel's request:
+   *  "don't need explainer text in general"). `panel-empty-state-contract`
+   *  fails on an instructional clause re-added here.
    *
    *  A panel supplies this and NOTHING else: when the archive view is what
    *  emptied the list, `CardListPanel` renders the shared view-aware state
@@ -320,14 +316,6 @@ export function CardListPanel<T>({
     [onAddOptions, leaveArchivesView],
   );
 
-  // Whether the header will actually paint a "+" — the exact condition
-  // `PanelHeader` renders on (`onAddOptions ? dropdown : onAdd && button`).
-  // Published to the empty state through `PanelAddProvider` so a panel's copy
-  // never ASSERTS a "+": it asks the surface that owns one. Task 727 — the
-  // Examples panel declared an `onAdd` no host passed while its sentence named
-  // a toolbar glyph that no longer existed; both were promises nobody kept.
-  const hasAddButton = handleAddOptions != null || handleAdd != null;
-
   return (
     // Docked card panels DECLARE their compressed-line count (R8) rather than
     // relying on the silent context default — keeps omni (2) / docked (1)
@@ -358,7 +346,7 @@ export function CardListPanel<T>({
           {viewEmpty ? (
             <ArchiveViewEmptyState reason={viewEmpty} />
           ) : (
-            <PanelAddProvider value={hasAddButton}>{emptyState}</PanelAddProvider>
+            emptyState
           )}
           {listTrailing}
         </>

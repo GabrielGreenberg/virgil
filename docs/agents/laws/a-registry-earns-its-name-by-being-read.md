@@ -5482,6 +5482,15 @@ phantom that satisfies a proxy is the proxy's fault as much as the phantom's.
 
 ## The copy half — a SENTENCE is a reader too, and it never re-reads (task 727)
 
+> **Superseded in part by task 2026-12-05-1681.** The derived teaching clause this
+> section built (`CreationHint`, `creation-routes.ts`, `PanelAddProvider`) is
+> DELETED: Gabriel does not want explainer text in empty states at all ("don't
+> need explainer text in general"), so an empty state is now the noun sentence
+> alone and `panel-empty-state-contract.test.ts` fails on any how-to clause. The
+> rule below still stands for any sentence that DOES name a control; the
+> cheapest way to obey it is the one 1681 took — name none.
+
+
 > **User-facing copy that states a fact a registry owns is a second copy of that
 > fact, and it is the copy nothing updates.** A panel does not know how its cards
 > are made. The registry knows. The panel knows the NOUN.

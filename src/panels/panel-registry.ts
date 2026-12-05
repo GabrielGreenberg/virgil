@@ -291,8 +291,8 @@ export function cardKindQualifiers(kinds: Iterable<CardKind>): Map<CardKind, str
  *  kind-chevron already show. Each noun is `cardKindNoun`'s plural (task
  *  1581); two nouns join with "or", three or more as "a, b, or c". Before this
  *  the sentence was hand-spelled per panel, and Cutter's "No comments or
- *  suggestions yet." named neither of its kinds' labels. The way-in half stays
- *  `<CreationHint>`'s (task 727). */
+ *  suggestions yet." named neither of its kinds' labels. The sentence is the
+ *  WHOLE empty state: no "how to make one" clause follows it (task 1681). */
 export function panelEmptySentence(panelKind: PanelKind): string {
   const nouns = [
     ...new Set(

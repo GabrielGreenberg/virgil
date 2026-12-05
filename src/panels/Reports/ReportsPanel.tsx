@@ -12,7 +12,6 @@ import type {
 import { ItemMenu, PANEL } from "@/components/panel-primitives";
 import { PanelThemeMenuRow } from "@/components/PanelThemePicker";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
-import { CreationHint } from "@/panels/_shared/CreationHint";
 import { CardViewModeMenuItems } from "@/panels/_shared/CardViewModeMenu";
 import { cardTypeLabel, panelEmptySentence } from "@/panels/panel-registry";
 import { byCreatedAt, withRecentlyAddedFirst } from "@/hooks/useRecentlyAddedTracker";
@@ -113,7 +112,6 @@ export default function ReportsPanel({
       emptyState={
         <div className={PANEL.empty}>
           {panelEmptySentence("reports")}
-          <CreationHint action="report" />
         </div>
       }
       renderCard={(it, { selected }) => {

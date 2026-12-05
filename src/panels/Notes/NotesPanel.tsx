@@ -15,7 +15,6 @@ import {
 } from "@/components/panel-primitives";
 import { PanelThemeMenuRow } from "@/components/PanelThemePicker";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
-import { CreationHint } from "@/panels/_shared/CreationHint";
 import { CardViewModeMenuItems } from "@/panels/_shared/CardViewModeMenu";
 import { cardTypeLabel, panelEmptySentence } from "@/panels/panel-registry";
 import { byCreatedAt, withRecentlyAddedFirst } from "@/hooks/useRecentlyAddedTracker";
@@ -113,7 +112,6 @@ export default function NotesPanel({
       emptyState={
         <div className={PANEL.empty}>
           {panelEmptySentence("notes")}
-          <CreationHint action="note" />
         </div>
       }
       renderCard={(card, { selected }) => {

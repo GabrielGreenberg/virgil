@@ -8,7 +8,6 @@ import {
 } from "@/components/panel-primitives";
 import { PanelThemeMenuRow } from "@/components/PanelThemePicker";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
-import { CreationHint } from "@/panels/_shared/CreationHint";
 import { panelEmptySentence } from "@/panels/panel-registry";
 import { ExampleCard } from "./ExampleCard";
 
@@ -53,7 +52,6 @@ function ExamplesPanel(props: ExamplesPanelProps) {
       emptyState={
         <div className={PANEL.empty}>
           {panelEmptySentence("examples")}
-          <CreationHint action="example" />
         </div>
       }
       onActivateItem={onActivate}
