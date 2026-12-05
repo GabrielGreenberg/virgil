@@ -553,7 +553,7 @@ export function ActionsMenuPanel({
   // item content). The asymmetry is by design, not a bug to "fix" — and since
   // BOTH derive from the ONE `menuTarget` (same `paragraphUuid`, same
   // `nodeKind`/`range`), they cannot diverge on anchor identity.
-  const cardRowVerdict = (entry: (typeof LIGHTNING_CARD_ROWS)[number]) => {
+  const cardRowCtx = (): ActionContext => {
     const applyRef =
       mode === "cursor"
         ? { kind: "cursor" as const, pos: range.from, paragraphId: paragraphUuid }
@@ -569,16 +569,23 @@ export function ActionsMenuPanel({
     // gesture ref short-circuited to "allow", so the lightning bolt let you add
     // a citation to a `titleField` / footnote to a codeBlock — the SAME
     // corruption the grab-bar already greyed out. Now all four surfaces agree.
-    // Task 968: `verdictOf` — the row's own `applies()` state plus WHY.
-    return verdictOf(entry, { ref: applyRef, canEdit, view: editor.view } as ActionContext);
+    return { ref: applyRef, canEdit, view: editor.view } as ActionContext;
   };
+  // Task 968: `verdictOf` — the row's own `applies()` state plus WHY.
+  const cardRowVerdict = (entry: (typeof LIGHTNING_CARD_ROWS)[number]) =>
+    verdictOf(entry, cardRowCtx());
   // Task 1538: the SAME decorator the grab menu uses — so the delete row's
   // painted "⌫" carries the registry's Backspace/Delete aliases here too, and
-  // the hint names a key this panel honours.
+  // the hint names a key this panel honours. Task 228 (dispatch half): the
+  // decorator re-asks the row's gate at CLICK time on the SAME probe ctx the
+  // verdict was painted from (built fresh, so it reads the live editor), and
+  // only a pass dispatches. A refused click leaves the panel open — its grey
+  // repaints within the frame (`useLiveEditorSignature` below).
   const cardRows: DecoratedMenuRow[] = LIGHTNING_CARD_ROWS.map((entry) =>
-    decorateCardRow(entry, cardRowVerdict(entry), () =>
-      runAction(entry.id as DragHandleAction),
-    ),
+    decorateCardRow(entry, cardRowVerdict(entry), {
+      gate: cardRowCtx,
+      dispatch: () => runAction(entry.id as DragHandleAction),
+    }),
   );
 
   // Task 738 — the painted state FOLLOWS the live editor while the panel is

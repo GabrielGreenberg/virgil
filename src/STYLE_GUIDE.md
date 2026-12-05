@@ -3632,6 +3632,12 @@ Enter/click commit refuses on.
   every surface builds rows through the one `decorateCardRow`, so the grab
   menu and the ⚡ panel bind the same keys their shared hint paints. No view
   keys behaviour on a row id. CI: `card-row-key-verb-census.test.ts`.
+  **A card row's click re-asks its gate** (task 228): `decorateCardRow` takes
+  a commit `{gate, dispatch, onRefuse?}`, builds the CLICK-time ctx from `gate()`,
+  and asks `actionGate(row, ctx)` before `dispatch` fires — so a card click
+  holds every gate slash/typed hold through `runAction`, and a verdict that
+  flipped since paint refuses. The grab menu closes on refusal; the ⚡ panel
+  stays open and repaints the grey. CI: `card-row-commit-gate.test.tsx`.
 - **One grey, one red — stated once** (task 967). Every `<Menu>` row
   (`MenuActionRow`, `MenuToggleRow`, the grab/lightning `MenuItemsFromRegistry`
   list) takes its disabled ink, destructive tone (`text-danger` +

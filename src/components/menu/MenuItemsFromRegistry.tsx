@@ -18,7 +18,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { MenuSeparator } from "./MenuChrome";
 import { menuRowReasonProps, menuRowRovingStyle, menuRowToneClass } from "./row-tone";
 import { useMenuItem } from "./useMenuItem";
-import type { ActionSpec, ActionVerdict } from "@/lib/actions/action-registry";
+import { actionGate } from "@/lib/actions/action-registry";
+import type { ActionContext, ActionSpec, ActionVerdict } from "@/lib/actions/action-registry";
 
 /** A row decorated with its per-open disabled state — what a caller passes
  *  after resolving the registry `applies()` for this menu's kind/context. */
@@ -47,15 +48,43 @@ export interface DecoratedMenuRow {
  * the mapping, and the copies drifted (the grab menu bound Backspace/Delete to
  * Delete by an `id === "delete"` one-off; the ⚡ panel painted "⌫" over a key
  * that did nothing).
+ *
+ * The COMMIT half (task 228, the "dispatch half"). A card row's click goes to
+ * the grab-bar dispatcher, not through `runAction` — so before this the click
+ * trusted the RENDER-time `verdict`, and a gate added to the row's `applies()`
+ * held on slash/typed (which cross the run door) but not on a click here. The
+ * decorator now owns the re-ask: `commit.gate()` builds the CLICK-time ctx
+ * (null = the target went stale), the row's own gate (`actionGate` — the run
+ * door's gate half, live pen ∧ host first, then `applies()`) is asked again,
+ * and only a pass reaches `commit.dispatch`. So every card surface built here
+ * re-asks its offer's question at commit structurally — a view cannot skip it.
  */
+export interface CardRowCommit {
+  /** The click-time ctx the gate is asked at; `null` = target stale, refuse. */
+  gate: () => ActionContext | null;
+  /** The dispatch, reached only when the gate passes; given the gate's ctx. */
+  dispatch: (ctx: ActionContext) => void;
+  /** Called instead of `dispatch` when the click is refused (stale or gated). */
+  onRefuse?: () => void;
+}
+
 export function decorateCardRow(
   row: Pick<
     ActionSpec,
-    "id" | "label" | "letter" | "keyAliases" | "icon" | "separator" | "destructive"
+    "id" | "label" | "letter" | "keyAliases" | "icon" | "separator" | "destructive" | "applies"
   >,
   verdict: ActionVerdict,
-  run: () => void,
+  commit: CardRowCommit,
 ): DecoratedMenuRow {
+  const run = () => {
+    const ctx = commit.gate();
+    const gate = ctx ? actionGate(row, ctx) : "disabled";
+    if (!ctx || gate === "disabled" || gate === "read-only") {
+      commit.onRefuse?.();
+      return;
+    }
+    commit.dispatch(ctx);
+  };
   return {
     id: row.id,
     label: row.label,
