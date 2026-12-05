@@ -1,0 +1,142 @@
+"use client";
+
+import { useMemo, useState, type KeyboardEvent } from "react";
+import type { ExampleInfo } from "@/components/Editor";
+import { useExampleSourcesContextOrNull } from "@/components/editor-layout/contexts/example-sources";
+import {
+  citationCommandsIn,
+  displayLocator,
+  sourceFromCitationCommands,
+  type ExampleSource,
+} from "@/lib/example-sources";
+
+/**
+ * The Example card's SOURCE line (task 2026-12-04-1678) — "where this example
+ * came from", like a bibliography card: author-year + locator read through the
+ * paper's bib-entry lookup, an Edit affordance, and a **Cite source** button
+ * that inserts the paper's parenthetical cite with the locator as postnote.
+ *
+ * The stored source wins; with none stored, a citation INSIDE the example
+ * prefills it (shown as a suggestion — saving or citing does not require
+ * storing it first). An unknown citekey is shown as such, never dropped.
+ *
+ * Escape CANCELS an edit (the "Escape means cancel" law); Return / Save
+ * commits; nothing is written until a commit.
+ */
+export function ExampleSourceLine({ example }: { example: ExampleInfo }) {
+  const ctx = useExampleSourcesContextOrNull();
+  const stored = ctx?.rowFor(example.exampleId)?.source ?? null;
+  const prefill = useMemo(
+    () =>
+      sourceFromCitationCommands(
+        citationCommandsIn([example.bodyContent, ...example.items.map((it) => it.content)]),
+      ),
+    [example.bodyContent, example.items],
+  );
+  const [draft, setDraft] = useState<ExampleSource | null>(null);
+  if (!ctx) return null;
+
+  const source = stored ?? prefill;
+  const fromCitation = !stored && !!prefill;
+  const editing = draft !== null;
+
+  const commit = () => {
+    if (!draft) return;
+    const citekey = draft.citekey.trim();
+    ctx.setSource(example.exampleId, citekey ? { citekey, locator: draft.locator.trim() } : null);
+    setDraft(null);
+  };
+  const cancel = () => setDraft(null);
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commit();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      cancel();
+    }
+  };
+
+  if (editing) {
+    return (
+      <div
+        className="px-3 pb-2 flex flex-wrap items-center gap-1.5 text-xs"
+        data-example-source="editing"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span className="text-ink-muted">Source</span>
+        <input
+          aria-label="Source citekey"
+          className="card-mono text-xs rounded border border-edge-subtle bg-surface px-1.5 py-0.5 min-w-0 w-32 focus-ring"
+          placeholder="citekey"
+          autoFocus
+          value={draft.citekey}
+          onChange={(e) => setDraft({ ...draft, citekey: e.target.value })}
+          onKeyDown={onKeyDown}
+        />
+        <input
+          aria-label="Source locator"
+          className="text-xs rounded border border-edge-subtle bg-surface px-1.5 py-0.5 min-w-0 w-24 focus-ring"
+          placeholder="ex. 38"
+          value={draft.locator}
+          onChange={(e) => setDraft({ ...draft, locator: e.target.value })}
+          onKeyDown={onKeyDown}
+        />
+        <button type="button" className="text-xs text-ink-muted hover:text-ink-body underline focus-ring" onClick={commit}>
+          Save
+        </button>
+        <button type="button" className="text-xs text-ink-muted hover:text-ink-body focus-ring" onClick={cancel} title="Cancel (Escape)">
+          Cancel
+        </button>
+      </div>
+    );
+  }
+
+  const label = source ? ctx.describeCitekey(source.citekey) : null;
+  const locator = source ? displayLocator(source.locator) : "";
+  return (
+    <div
+      className="px-3 pb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted"
+      data-example-source={source ? (label ? "known" : "unknown") : "none"}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {source ? (
+        <span className="min-w-0">
+          <span>Source: </span>
+          {label ? (
+            <span className="text-ink-body">{label}</span>
+          ) : (
+            <span className="text-ink-body" title="Not in this paper's bibliography">
+              <span className="card-mono">{source.citekey}</span>
+              <span className="italic"> (not in bibliography)</span>
+            </span>
+          )}
+          {locator && <span className="text-ink-body">, {locator}</span>}
+          {fromCitation && <span className="italic"> — from the citation in this example</span>}
+        </span>
+      ) : (
+        <span className="italic">No source</span>
+      )}
+      {ctx.writable && (
+        <button
+          type="button"
+          className="text-xs text-ink-muted hover:text-ink-body underline focus-ring"
+          onClick={() => setDraft(source ? { ...source } : { citekey: "", locator: "" })}
+        >
+          {source ? "Edit" : "Add source"}
+        </button>
+      )}
+      {ctx.writable && source && (
+        <button
+          type="button"
+          className="text-xs text-ink-muted hover:text-ink-body underline focus-ring"
+          title={`Insert ${ctx.citeCommandFor(source)} at the end of the example`}
+          onClick={() => ctx.citeSource(example.exampleId, source)}
+        >
+          Cite source
+        </button>
+      )}
+    </div>
+  );
+}

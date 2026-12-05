@@ -220,6 +220,8 @@ import { useAutoApplyPendingChanges } from "@/hooks/useAutoApplyPendingChanges";
 import { usePristineCardManager } from "@/hooks/usePristineCardManager";
 import { PristineCardsProvider } from "./editor-layout/contexts/pristine-cards";
 import { CitationDisplayProvider } from "./editor-layout/contexts/citation-display";
+import { ExampleSourcesProvider } from "./editor-layout/contexts/example-sources";
+import { useExampleSourcesHost } from "./editor-layout/example-sources-host";
 import { type PoppedCardDeps } from "./editor-layout/floating-cards";
 import { FloatHost } from "@/floats/FloatHost";
 import { captureFloatToStack } from "@/floats/resolve-floatable";
@@ -1290,6 +1292,18 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // routing for the dev preview); for main-app docs they resolve
   // through the regular FsaDocIndex.
   const citationsHook = useCitations(docId, citationPristine);
+  // Example sources (task 1678): the `examples.json` sidecar + the value every
+  // Example card reads its source row / Cite button from.
+  const exampleSourcesValue = useExampleSourcesHost({
+    docId,
+    editor,
+    bibEntries: citationsHook.bibEntries,
+    getBibEntry: citationsHook.getBibEntry,
+    bibPackage: citationsHook.bibPackage,
+    getCitationDisplayText: citationsHook.getDisplayText,
+    addCitation: citationsHook.addCitation,
+    writable: isCardMutationAllowed(chrome, "example"),
+  });
   // Only consult the library's master.bib once the doc actually
   // references at least one citation key. Parsing master.bib (citation-
   // js) was firing for every editor session — including empty/scratch
@@ -7037,6 +7051,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
             getRefDisplayText,
           }}
         >
+        <ExampleSourcesProvider value={exampleSourcesValue}>
         <PristineCardsProvider value={pristineManager}>
         <RecentlyAddedProvider value={recentlyAdded}>
         <CardCreationProvider value={cardCreation}>
@@ -8480,6 +8495,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
         </CardCreationProvider>
         </RecentlyAddedProvider>
         </PristineCardsProvider>
+        </ExampleSourcesProvider>
         </CitationDisplayProvider>
       </CardAnchorProvider>
       </EditorRefProvider>

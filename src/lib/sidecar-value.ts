@@ -173,12 +173,13 @@ export const SIDECAR_VALUE: Readonly<Record<string, SidecarValueEntry>> =
     // non-issue: it is written only on a deliberate "Add to dictionary".
     "dictionary.json": { tier: "content", store: "disk", mount: true },
     "document-settings.json": { tier: "content", store: "disk", mount: true },
-    // RETIRED (task 726) — see `legacy` on {@link SidecarValueEntry}. An
-    // example's canonical form is the `\ex … \xe` block in the `.tex`, and
-    // its per-block title is a paragraph-title BLOCK attribute (task 343); the
-    // sidecar's "panel-only display title" was a superseded mechanism no card
-    // ever rendered. `useExamples` is deleted; nothing reads or writes this.
-    "examples.json": { tier: "content", store: "disk", mount: false, legacy: true },
+    // Per-example SOURCE metadata (task 1678): `{ v: 1, byId }`, keyed by the
+    // example's `\vexid` — the citekey + locator it came from, which the
+    // `.tex` has no place for. The example itself stays the `\ex … \xe` block
+    // (task 726 retired the file's old "panel-only display title" rows; a
+    // pre-726 file is read tolerantly by `migrateExampleSources`). Written only
+    // on a deliberate source edit and the load-time liveness prune.
+    "examples.json": { tier: "content", store: "disk", mount: true },
     "footnotes.json": { tier: "content", store: "disk", mount: true },
     "notes.json": { tier: "content", store: "disk", mount: true },
     "orphaned-footnotes.json": { tier: "content", store: "disk", mount: true },
