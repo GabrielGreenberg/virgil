@@ -59,7 +59,7 @@ describe("top/bottom margin floor reaches the pod edge (chip 9)", () => {
 
 describe("Editor prose padding no longer references the dead --doc-top-extra (chip 9)", () => {
   it("the prose top padding reads only --editor-pt", () => {
-    expect(EDITOR).toContain("pt-[var(--editor-pt,40px)]");
+    expect(EDITOR).toContain("pt-[var(--editor-pt)]");
   });
 
   it("never references --doc-top-extra anywhere", () => {
@@ -67,7 +67,7 @@ describe("Editor prose padding no longer references the dead --doc-top-extra (ch
   });
 
   it("the bottom padding is unchanged (--editor-pb)", () => {
-    expect(EDITOR).toContain("pb-[var(--editor-pb,40px)]");
+    expect(EDITOR).toContain("pb-[var(--editor-pb)]");
   });
 });
 

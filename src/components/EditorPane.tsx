@@ -7361,7 +7361,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
                 // the lane is NOT reserved, so `--editor-pl/pr` collapse to the
                 // 48px comfort cap and this floor follows them down — the
                 // editor keeps its width instead of reserving an unused lane.
-                minWidth: 'calc(300px + var(--editor-pl, 88px) + var(--editor-pr, 72px) + 2px + var(--editor-wrapper-inset, 0px))',
+                minWidth: 'calc(300px + var(--editor-pl) + var(--editor-pr) + 2px + var(--editor-wrapper-inset, 0px))',
                 display: "flex",
                 flexDirection: "column",
                 // Containing block for the grab-handle portal wrapper
@@ -7492,8 +7492,8 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
                 style={{
                   position: "sticky",
                   top: 'var(--chrome-top)',
-                  height: "var(--editor-pt, 40px)",
-                  marginBottom: "calc(-1 * var(--editor-pt, 40px))",
+                  height: "var(--editor-pt)",
+                  marginBottom: "calc(-1 * var(--editor-pt))",
                   zIndex: 15,
                   background:
                     "linear-gradient(to bottom, var(--surface) 0, var(--surface) calc(100% - 18px), transparent 100%)",
@@ -8055,7 +8055,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
                         className="flex items-center gap-2 pointer-events-auto"
                         style={{
                           position: "absolute",
-                          top: "calc(var(--editor-pt, 40px) + 8px)",
+                          top: "calc(var(--editor-pt) + 8px)",
                           right: 8,
                           zIndex: 1,
                           padding: "4px 8px",
@@ -8377,8 +8377,8 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
                   // bottom (at the card's bottom edge); inner edge at
                   // `viewport - pod-bottom - pb`, the bottom guide bar.
                   bottom: 'var(--pod-bottom)',
-                  height: "var(--editor-pb, 40px)",
-                  marginTop: "calc(-1 * var(--editor-pb, 40px))",
+                  height: "var(--editor-pb)",
+                  marginTop: "calc(-1 * var(--editor-pb))",
                   zIndex: 15,
                   display: "var(--cap-bottom-display, block)",
                   background:

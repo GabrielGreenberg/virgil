@@ -13,8 +13,10 @@
 //
 // Geometry model (jsdom lays nothing out): every block has a CONTENT-space
 // top; its client top is `contentTop - scrollEl.scrollTop` (scroll viewport
-// at client 0). The chrome vars are unset, so the inset is the SSOT's
-// fallback (38 + 40 = 78) — the shipped default.
+// at client 0). The chrome vars are stamped on the editor DOM the way the
+// column cascades them in the app (38 + 40 = 78), so the geometry below is
+// independent of the shipped margin default (task 1691 — the fallback now
+// tracks useViewPrefs.defaults.json).
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
@@ -100,6 +102,8 @@ function mountRig(): Rig {
     pos: structure.blocks.get(uuid)!.pos,
   }));
   const dom = editor.view.dom as HTMLElement;
+  dom.style.setProperty("--chrome-top", "38px");
+  dom.style.setProperty("--editor-pt", "40px");
   Object.defineProperty(dom, "offsetHeight", { value: 2400, configurable: true });
   dom.getBoundingClientRect = () => {
     const t = -scrollEl.scrollTop;

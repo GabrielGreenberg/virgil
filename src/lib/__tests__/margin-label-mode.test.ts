@@ -41,7 +41,7 @@ describe("the block-label column", () => {
     const spellings = css.match(/- var\(--margin-col-label\) -/g) ?? [];
     expect(spellings).toHaveLength(1);
     expect(css).toMatch(
-      /\[data-margin-labels="side"\] \.tiptap \{\s*--margin-label-col-width: calc\(var\(--editor-pl, 88px\) - var\(--margin-col-label\) - var\(--margin-label-outboard-gap\)\);/,
+      /\[data-margin-labels="side"\] \.tiptap \{\s*--margin-label-col-width: calc\(var\(--editor-pl\) - var\(--margin-col-label\) - var\(--margin-label-outboard-gap\)\);/,
     );
     expect(css).toContain("--margin-label-outboard-gap: 8px;");
     const readers = css.match(/width: var\(--margin-label-col-width\);/g) ?? [];

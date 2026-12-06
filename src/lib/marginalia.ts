@@ -985,8 +985,9 @@ export const MARGINALIA_MARGIN_WIDTH = MARGINALIA_MARGIN_WIDTH_LEFT;
  * The left value CHANGED at task 670 (80 → 88) and that is the fix, not a
  * side effect: 80 counted only the pod-anchored half of the lane plus an inner
  * pad, so it floored the margin 8px INSIDE the text-anchored chevron column.
- * 88 is the shipped `--editor-pl` default, so nothing moves at rest — what
- * changes is that the drag can no longer walk the two stacks into each other.
+ * The floor is DERIVED from the lane bands, not from any shipped margin
+ * default (the shipped default, 155, sits well above it — task 1691); what
+ * changed is that the drag can no longer walk the two stacks into each other.
  */
 export const MARGINALIA_MIN_MARGIN_RIGHT = MARGINALIA_MARGIN_WIDTH_RIGHT;
 export const MARGINALIA_MIN_MARGIN_LEFT =

@@ -546,10 +546,11 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       attributes: {
         // Page padding driven by --editor-pl / --editor-pr / --editor-pt
         // / --editor-pb (set on the editor column from the persisted
-        // user prefs `editor{Left,Right,Top,Bottom}Margin`, defaults
-        // 88/72/40/40). The left default 88 = 72px marginalia margin
-        // + 8px breathing strip for heading fold-chevron + extra.
-        // Right 72 sits flush against the 72px right margin.
+        // user prefs `editor{Left,Right,Top,Bottom}Margin`; shipped
+        // defaults in useViewPrefs.defaults.json, read through
+        // DEFAULT_EDITOR_MARGINS — task 1691). The column ALWAYS sets
+        // them, so these classes carry no fallback length: a literal here
+        // was a stale copy of the defaults.
         //
         // L/R control prose column width directly (page padding).
         // T/B serve a dual role: they set the height of the persistent
@@ -571,7 +572,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
           // pop-out floats and lifted drag clones build their OWN bare
           // `.tiptap` class strings (they don't route through this config),
           // so they never inherit the 40px lead-in.
-          "doc-prose-leadin prose prose-stone max-w-none focus:outline-none min-h-[calc(100vh-8rem)] pl-[var(--editor-pl,88px)] pr-[var(--editor-pr,72px)] pt-[var(--editor-pt,40px)] pb-[var(--editor-pb,40px)]",
+          "doc-prose-leadin prose prose-stone max-w-none focus:outline-none min-h-[calc(100vh-8rem)] pl-[var(--editor-pl)] pr-[var(--editor-pr)] pt-[var(--editor-pt)] pb-[var(--editor-pb)]",
         // Grammarly's extension is a per-keystroke O(doc) DOM scanner for
         // users who have it installed; these attributes are its documented
         // opt-out and inert for everyone else. Native spellcheck is NOT
