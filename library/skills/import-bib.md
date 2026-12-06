@@ -23,7 +23,7 @@ description: |
   `/library/authenticate-bib`. Does NOT sync a working paper's bib
   against the library — that's `/editor/sync-bib-to-library`.
 
-  Args: `<citekey>`.
+  Args: `<citekey>` [--library <path>].
 ---
 
 # /library/import-bib $ARGUMENTS
@@ -47,6 +47,16 @@ safe to invoke directly.
 Resolve the library root and cd into it before running anything else.
 
 ```bash
+# Set from the invocation: LIBRARY holds the value of an explicit
+# `--library <path>`, and stays empty when the caller didn't pass one.
+# Build the flag as an ARRAY, not a `${LIBRARY:+--library "$LIBRARY"}`
+# string — under zsh that idiom collapses into ONE argument
+# ("--library /path") and argparse rejects it. Empty array = zero args,
+# so an absent flag falls through to the normal resolution chain.
+LIBRARY=""   # e.g. LIBRARY="/Users/me/Papers/Virgil-Library"
+lib_args=()
+[ -n "$LIBRARY" ] && lib_args=(--library "$LIBRARY")
+
 library_path_py=""
 for candidate in .virgil/scripts/editor/library_path.py editor/scripts/library_path.py; do
   [ -f "$candidate" ] && { library_path_py="$candidate"; break; }
@@ -55,7 +65,7 @@ if [ -z "$library_path_py" ]; then
   echo "No library set up. Pick a library in Virgil first."
   exit 1
 fi
-library_root="$(python3 "$library_path_py" --get 2>/dev/null)" || {
+library_root="$(python3 "$library_path_py" --get "${lib_args[@]}" 2>/dev/null)" || {
   echo "No library set up. Pick a library in Virgil first."
   echo "  (Or run: python3 $library_path_py --set <abs-path>)"
   exit 1
@@ -124,6 +134,14 @@ A claim left behind stays `running` for an hour (the app refuses the
 user's re-file as "already being processed", and merge-bibs refuses to
 start); released, the request is `failed` — re-fileable at once, retried
 by the next drain, `poisoned` after three failures.
+
+- `--library <path>` — override library-path resolution. Useful when
+  invoking this skill **from a paper session** with multiple libraries on
+  disk; without it the normal chain
+  (the cwd when it is a library → `./.virgil/library-path.json` →
+  `VIRGIL_LIBRARY_ROOT` → `~/.config/virgil/library-path.json` →
+  `~/Virgil-Library/`, each validated) is used. The bootstrap above
+  threads it into `library_path.py --get`.
 
 ## Steps
 

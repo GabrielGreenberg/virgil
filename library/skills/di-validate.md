@@ -9,7 +9,7 @@ description: |
   want a status check. Light — safe to invoke from a paper session with --library.
   Does NOT trigger for running the structural
   cleanup itself (use /library/deep-index).
-arguments: <citekey>
+arguments: <citekey> [--library <path>]
 ---
 
 # Validate & audit
@@ -31,6 +31,16 @@ This skill operates on the user's Virgil Library. Resolve the library
 root and cd into it before running anything else.
 
 ```bash
+# Set from the invocation: LIBRARY holds the value of an explicit
+# `--library <path>`, and stays empty when the caller didn't pass one.
+# Build the flag as an ARRAY, not a `${LIBRARY:+--library "$LIBRARY"}`
+# string — under zsh that idiom collapses into ONE argument
+# ("--library /path") and argparse rejects it. Empty array = zero args,
+# so an absent flag falls through to the normal resolution chain.
+LIBRARY=""   # e.g. LIBRARY="/Users/me/Papers/Virgil-Library"
+lib_args=()
+[ -n "$LIBRARY" ] && lib_args=(--library "$LIBRARY")
+
 # Find library_path.py — synced PWA folders have it under .virgil/scripts/,
 # the Virgil source repo has it under editor/scripts/. Either is fine.
 library_path_py=""
@@ -41,7 +51,7 @@ if [ -z "$library_path_py" ]; then
   echo "No library set up. Pick a library in Virgil first."
   exit 1
 fi
-library_root="$(python3 "$library_path_py" --get 2>/dev/null)" || {
+library_root="$(python3 "$library_path_py" --get "${lib_args[@]}" 2>/dev/null)" || {
   echo "No library set up. Pick a library in Virgil first."
   echo "  (Or run: python3 $library_path_py --set <abs-path>)"
   exit 1
@@ -55,6 +65,17 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
 > Shared doctrine: read [_doctrine.md](_doctrine.md). The validator
 > and audit are the truthful-signal gate for the convergence loop —
 > false positives mean the agent makes bad decisions.
+
+## Args
+
+- `<citekey>` (`$ARGUMENTS`) — the paper to validate.
+- `--library <path>` — override library-path resolution. Useful when
+  invoking this skill **from a paper session** with multiple libraries on
+  disk; without it the normal chain
+  (the cwd when it is a library → `./.virgil/library-path.json` →
+  `VIRGIL_LIBRARY_ROOT` → `~/.config/virgil/library-path.json` →
+  `~/Virgil-Library/`, each validated) is used. The bootstrap above
+  threads it into `library_path.py --get`.
 
 Operates on `papers/$ARGUMENTS/main.tex` and the catalog row. The
 §9.5 audit punch-list — its command line, its check inventory and its
