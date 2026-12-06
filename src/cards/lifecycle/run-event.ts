@@ -406,6 +406,7 @@ export async function settleAppliedSpliceForCard(
   kind: CardKind,
   id: string,
   ops: AppliedSpliceOps | undefined,
+  hooks?: AppliedSpliceSettleHooks,
 ): Promise<AppliedSpliceSettleOutcome> {
   if (!ops) return "none";
   if (!ownsAppliedSplice(kind)) return "none";
@@ -415,7 +416,23 @@ export async function settleAppliedSpliceForCard(
     appliedSpliceSettleMessage(eventType, kind, splice),
   );
   if (!resolution) return "declined";
+  if (hooks?.answered && !hooks.answered()) return "declined";
   return (await ops.settle(kind, id, resolution)) ? "settled" : "declined";
+}
+
+/**
+ * The seam BETWEEN the two halves of the door (task 1698). The ask is
+ * unbounded user time; the settle is the settlement's own write. A caller that
+ * carries a position across the whole door must tell the two apart — every
+ * transaction that lands DURING the ask is someone else's, and only what lands
+ * inside `settle` is the settlement's rewrite. `answered` runs after the user
+ * answered and immediately before `settle`, so the caller can carry its range
+ * through the foreign edits by exact mapping and snapshot the document the
+ * settlement starts from. Returning false refuses the settle (the door reports
+ * `"declined"`; the caller knows why).
+ */
+export interface AppliedSpliceSettleHooks {
+  answered?: () => boolean;
 }
 
 /** The executor's view of the door above. `"declined"` → don't proceed;

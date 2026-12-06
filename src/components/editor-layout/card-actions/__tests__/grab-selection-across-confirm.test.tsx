@@ -39,6 +39,12 @@ import {
   type DragHandleRef,
 } from "../drag-handle-actions";
 import { trackDispatchTarget } from "../grab-menu-target";
+import type {
+  AppliedSpliceOps,
+  AppliedSpliceResolution,
+} from "@/cards/lifecycle/applied-splice";
+import { linkCardKey } from "@/links/link-dom-contract";
+import { findLinkedAnchorRange } from "@/lib/linked-anchor-range";
 
 class ResizeObserverStub {
   observe() {}
@@ -67,7 +73,7 @@ const FIXTURE = (): JSONContent[] => [
 /** "beta" — paragraph opens at 0, its text at 1, "alpha " is 6 chars. */
 const BETA: DragHandleRef = { kind: "selection", from: 7, to: 11, paragraphId: "p-A" };
 
-function mountHost(): Editor {
+function mountHost(content: JSONContent[] = FIXTURE()): Editor {
   const ctx: EditorExtensionsCtx = {
     surface: "main",
     editableRef: { current: true },
@@ -83,11 +89,15 @@ function mountHost(): Editor {
     element,
     editable: true,
     extensions: buildEditorExtensions(ctx),
-    content: { type: "doc", content: FIXTURE() },
+    content: { type: "doc", content },
   });
 }
 
-function makeHarness(editor: Editor, duringConfirm: () => void) {
+function makeHarness(
+  editor: Editor,
+  duringConfirm: () => void,
+  appliedSplice: AppliedSpliceOps = { get: () => null, ask: async () => null, settle: () => true },
+) {
   const notify = vi.fn();
   const confirm = vi.fn(async () => {
     duringConfirm();
@@ -101,7 +111,7 @@ function makeHarness(editor: Editor, duringConfirm: () => void) {
     ) as unknown as DragHandleActionsDeps["cardCreation"],
     cardLifecycle: { get: () => ({ clone: () => "c", delete: () => {} }) },
     anchorRetarget: { retarget: () => [], carry: () => 0 },
-    appliedSplice: { get: () => null, ask: async () => null, settle: () => true },
+    appliedSplice,
     confirm,
     notify,
     prefs: { placements: [], activeLeft: null, activeRight: null } as never,
@@ -193,6 +203,144 @@ describe("task 1181 — a selection ref is carried across the confirm await", ()
     await h.dispatch("delete", { kind: "paragraph", id: "p-A" });
     expect(texts(editor)).toEqual(["second"]);
     editor.destroy();
+  });
+});
+
+// TASK 1698 — the SECOND gap. A range leg awaits the keep/revert prompt of an
+// applied suggestion inside the passage. The settle phase used to snapshot the
+// doc BEFORE that prompt and diff it against the doc AFTER the settlement, so
+// every foreign edit that landed while the prompt was open was folded into the
+// "settlement's rewrite" — the range's start, inside that one diff region, was
+// pushed past it and the delete clipped the user's selection. Now the foreign
+// edits ride the dispatch's exact mapping and only the settlement is diffed.
+const SUGG = "sugg-1";
+/** "alpha " + applied "beta" + " gamma"; the selection is "beta gamma". */
+const APPLIED_FIXTURE = (): JSONContent[] => [
+  {
+    type: "paragraph",
+    attrs: { uuid: "p-A" },
+    content: [
+      { type: "text", text: "alpha " },
+      {
+        type: "text",
+        text: "beta",
+        marks: [
+          {
+            type: "linkedAnchor",
+            attrs: { anchorId: "anchor-1", linkCard: linkCardKey("revision-suggestion", SUGG) },
+          },
+        ],
+      },
+      { type: "text", text: " gamma" },
+    ],
+  },
+  { type: "paragraph", attrs: { uuid: "p-B" }, content: [{ type: "text", text: "second" }] },
+];
+const BETA_GAMMA: DragHandleRef = { kind: "selection", from: 7, to: 17, paragraphId: "p-A" };
+
+/** A scripted settle bag: `duringAsk` lands while the prompt is open; Keep
+ *  drops the anchor (no text change), Revert restores a LONGER original. */
+function settleOps(
+  editor: Editor,
+  answer: AppliedSpliceResolution,
+  duringAsk: () => void,
+): { ops: AppliedSpliceOps; counts: { asks: number; settles: number } } {
+  const counts = { asks: 0, settles: 0 };
+  let live = true;
+  const ops: AppliedSpliceOps = {
+    get: (kind, id) =>
+      live && kind === "revision-suggestion" && id === SUGG
+        ? { anchorId: "anchor-1", mode: "replace" }
+        : null,
+    ask: async () => {
+      counts.asks++;
+      duringAsk();
+      return answer;
+    },
+    settle: () => {
+      counts.settles++;
+      const span = findLinkedAnchorRange(editor.state.doc, "anchor-1");
+      if (!span) return false;
+      const mark = editor.schema.marks.linkedAnchor;
+      const tr =
+        answer === "keep"
+          ? editor.state.tr.removeMark(span.from, span.to, mark)
+          : editor.state.tr.insertText("the original", span.from, span.to);
+      if (answer === "revert") tr.removeMark(span.from, span.from + 12, mark);
+      editor.view.dispatch(tr);
+      live = false;
+      return true;
+    },
+  };
+  return { ops, counts };
+}
+
+describe("task 1698 — a foreign edit during the SETTLE prompt cannot shift or clip the range", () => {
+  for (const action of ["delete", "archive"] as const) {
+    for (const answer of ["keep", "revert"] as const) {
+      it(`${action} + ${answer}: an insert ABOVE the passage → exactly the user's selection goes`, async () => {
+        const editor = mountHost(APPLIED_FIXTURE());
+        const { ops, counts } = settleOps(editor, answer, () => {
+          editor.view.dispatch(editor.state.tr.insertText("XYZ ", 1));
+        });
+        const h = makeHarness(editor, () => {}, ops);
+
+        await h.dispatch(action, BETA_GAMMA);
+
+        expect(counts.asks, "the fixture must exercise the settle prompt").toBe(1);
+        expect(counts.settles).toBe(1);
+        // Pre-fix: the whole-doc diff [1, …) swallowed `from`, so the first
+        // characters of the user's selection survived the delete.
+        expect(texts(editor)).toEqual(["XYZ alpha ", "second"]);
+        expect(h.notify).not.toHaveBeenCalled();
+        editor.destroy();
+      });
+
+      it(`${action} + ${answer}: a BLOCK inserted above → exactly the user's selection goes`, async () => {
+        const editor = mountHost(APPLIED_FIXTURE());
+        const { ops } = settleOps(editor, answer, () => {
+          const para = editor.schema.nodes.paragraph.create(
+            { uuid: "p-0" },
+            editor.schema.text("inserted above"),
+          );
+          editor.view.dispatch(editor.state.tr.insert(0, para));
+        });
+        const h = makeHarness(editor, () => {}, ops);
+
+        await h.dispatch(action, BETA_GAMMA);
+
+        expect(texts(editor)).toEqual(["inserted above", "alpha ", "second"]);
+        expect(h.notify).not.toHaveBeenCalled();
+        editor.destroy();
+      });
+
+      it(`${action} + ${answer}: the passage ITSELF edited during the prompt → loud refusal, nothing removed`, async () => {
+        const editor = mountHost(APPLIED_FIXTURE());
+        const { ops, counts } = settleOps(editor, answer, () => {
+          editor.view.dispatch(editor.state.tr.insertText("!", 14)); // " ga!mma"
+        });
+        const h = makeHarness(editor, () => {}, ops);
+
+        await h.dispatch(action, BETA_GAMMA);
+
+        expect(counts.settles, "a refused gesture settles nothing").toBe(0);
+        expect(texts(editor)).toEqual(["alpha beta ga!mma", "second"]);
+        expect(h.notify, "the user answered — the refusal must be loud").toHaveBeenCalledTimes(1);
+        expect(String(h.notify.mock.calls[0][0].message)).toMatch(/changed while you were confirming/);
+        editor.destroy();
+      });
+    }
+  }
+
+  it("positive control: no foreign edit → Keep deletes the selection, Revert's restore included", async () => {
+    for (const answer of ["keep", "revert"] as const) {
+      const editor = mountHost(APPLIED_FIXTURE());
+      const { ops } = settleOps(editor, answer, () => {});
+      const h = makeHarness(editor, () => {}, ops);
+      await h.dispatch("delete", BETA_GAMMA);
+      expect(texts(editor)).toEqual(["alpha ", "second"]);
+      editor.destroy();
+    }
   });
 });
 

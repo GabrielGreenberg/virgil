@@ -458,10 +458,10 @@ export interface RangeSettlement {
    *  reverted has nothing of theirs left to delete. */
   readonly from: number;
   readonly to: number;
-  /** True iff at least one settlement actually landed — i.e. the document has
-   *  moved since the caller computed its range, and anything the caller derived
-   *  from the pre-settle doc (an archive capture, a displaced-anchor sweep) must
-   *  be re-derived. */
+  /** True iff the document moved while the settle phase ran — a settlement
+   *  landed, or a foreign edit did — so anything the caller derived from the
+   *  pre-settle doc (an archive capture, a displaced-anchor sweep) must be
+   *  re-derived. */
   readonly docMoved: boolean;
 }
 
@@ -491,6 +491,9 @@ export interface RangeSettlement {
  * the user left it for a cancel; for a decline that follows an earlier
  * settlement in the same range, those earlier answers stand — they were
  * explicit user decisions about the document, not steps of the deletion.
+ * It is also `null` when the `carrier` refused — the target itself was edited
+ * while a prompt was open (task 1698); the carrier knows, so the caller can
+ * tell that refusal from a cancel and say so.
  *
  * KIND-AGNOSTIC BY CONSTRUCTION: it asks `settleAppliedSpliceForCard` about
  * EVERY card in the range, and that door gates on `ownsAppliedSplice`. There is
@@ -502,37 +505,87 @@ export async function settleRangeCardObligations(
   from: number,
   to: number,
   ops: AppliedSpliceOps | undefined,
+  carrier?: RangeCarrier | null,
 ): Promise<RangeSettlement | null> {
-  const hits = walkRangeCards(editor.state.doc, from, to);
+  const walked = editor.state.doc;
+  const hits = walkRangeCards(walked, from, to);
   const targets = hits.map(({ kind, id }) => ({ kind, id }));
   const unmoved: RangeSettlement = { targets, from, to, docMoved: false };
   if (!ops || hits.length === 0) return unmoved;
-  let range = { from, to };
+  let range: { from: number; to: number } | null = { from, to };
   let settledAny = false;
   for (const hit of hits) {
-    const before = editor.state.doc;
-    // The anchor's extent, re-read against the CURRENT doc: an earlier
-    // settlement in this same range may have moved it.
-    const extent =
-      settledAny && hit.anchorId
-        ? findLinkedAnchorRange(before, hit.anchorId)
-        : hit.extent;
+    // The doc the settlement starts from, and the anchor's extent in it —
+    // both taken at the LAST moment before the settle's own write (the
+    // `answered` hook), never before the prompt.
+    let before = editor.state.doc;
+    let extent = hit.extent;
     const outcome = await settleAppliedSpliceForCard(
       "delete",
       hit.kind,
       hit.id,
       ops,
+      {
+        answered: () => {
+          // ONE MAPPING RULE FOR THE WHOLE AWAIT (task 1698). Everything that
+          // landed while the prompt was open — a cowork apply, an external
+          // reload, an anchor-mint flush — is someone else's edit, and is
+          // carried by the dispatch's exact mapping, with its staleness rule:
+          // an edit INSIDE the passage refuses. Without a carrier the
+          // pre-prompt snapshot stands (the diff below then spans the prompt).
+          if (carrier && range) {
+            range = carrier.follow(range);
+            if (!range) return false;
+            before = editor.state.doc;
+          } else if (!carrier && settledAny) {
+            before = editor.state.doc;
+          }
+          // The anchor's extent, re-read against the doc the settlement
+          // starts from: an earlier settlement — or a foreign edit — may have
+          // moved it.
+          if (hit.anchorId && before !== walked) {
+            extent = findLinkedAnchorRange(before, hit.anchorId);
+          }
+          return true;
+        },
+      },
     );
+    if (!range) return null;
     if (outcome === "declined") return null;
     if (outcome !== "settled") continue;
     settledAny = true;
     // Carry the range across exactly this settlement (task 897) — a mapping
     // through the rewrite, never a scalar shift that assumes the range
-    // CONTAINED it.
+    // CONTAINED it. `before` was snapshotted after the prompt, so the diff
+    // spans the settlement's own write and nothing else; re-basing the
+    // carrier past it keeps that write out of the exact mapping.
     range = mapRangeThroughSettlement(before, editor.state.doc, range, extent);
+    carrier?.mark();
   }
-  if (!settledAny) return unmoved;
+  // The tail: anything that landed after the last answer.
+  if (carrier && range) range = carrier.follow(range);
+  if (!range) return null;
+  if (editor.state.doc === walked) return unmoved;
   return { targets, from: range.from, to: range.to, docMoved: true };
+}
+
+/**
+ * How a destructive range gesture carries its range across the settle phase's
+ * awaits (task 1698). The DISPATCHER owns it, because the staleness rule is
+ * the target's: a selection names its passage by position, so an edit inside
+ * it refuses; a block addresses by uuid, so only a collapse does. The settle
+ * phase calls `follow` after each answer (and once at the end) and `mark` past
+ * each settlement's own write — so foreign edits are mapped exactly, and the
+ * settlement alone is diffed.
+ */
+export interface RangeCarrier {
+  /** `span` — true at the last `follow`/`mark` — carried through every edit
+   *  since, re-basing to now. Null when the target itself changed (the
+   *  carrier remembers it refused; the settle phase returns null). */
+  follow(span: { from: number; to: number }): { from: number; to: number } | null;
+  /** Re-base to now without mapping: the edits since were already accounted
+   *  for (the settlement's own write). */
+  mark(): void;
 }
 
 /**

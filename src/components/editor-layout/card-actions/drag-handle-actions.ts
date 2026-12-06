@@ -43,8 +43,8 @@ import {
   commitRangeDelete,
   expandCascadeRange,
   settleRangeCardObligations,
+  type RangeCarrier,
   type RangeDeleteFate,
-  type RangeSettlement,
 } from "@/text-objects/delete-range";
 import {
   cardFateRequestForRange,
@@ -366,22 +366,29 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
         }
         ref = live;
       }
-      // The SECOND gap: the settle prompt a range leg awaits (task 636). A
-      // settlement's own rewrite is carried by `settleRangeCardObligations`
-      // itself (`mapRangeThroughSettlement`); when nothing settled, every edit
-      // that landed while the prompt was open is someone else's, and the range
-      // is carried through those by the same rule as above. Recorded edits mark
-      // the settlement `docMoved`, so anything derived from the pre-prompt doc
-      // (the archive capture) is re-derived. Null = the target itself went.
-      // RESIDUAL: a foreign edit that lands in the SAME prompt as a settlement
-      // rides `mapRangeThroughSettlement`'s snapshot diff, not this mapping.
-      const carryAcrossSettle = (
-        s: RangeSettlement,
-        mark: number,
-      ): RangeSettlement | null => {
-        if (!tracker || s.docMoved || tracker.checkpoint() === mark) return s;
-        const span = tracker.follow(ref, { from: s.from, to: s.to }, mark);
-        return span ? { ...s, from: span.from, to: span.to, docMoved: true } : null;
+      // The SECOND gap: the settle prompt a range leg awaits (task 636). The
+      // range is carried across it by the SAME rule as above — one mapping
+      // for the whole await (task 1698): `settleRangeCardObligations` follows
+      // the target through every foreign edit that landed while a prompt was
+      // open (refusing when the passage itself changed), and diffs only each
+      // settlement's OWN write. The carrier remembers a refusal, so a null
+      // from the settle phase is told apart from the user's Cancel.
+      const carrier = (): (RangeCarrier & { refused: boolean }) | null => {
+        if (!tracker) return null;
+        let since = tracker.checkpoint();
+        const c = {
+          refused: false,
+          follow(span: { from: number; to: number }) {
+            const out = tracker.follow(ref, span, since);
+            since = tracker.checkpoint();
+            if (!out) c.refused = true;
+            return out;
+          },
+          mark() {
+            since = tracker.checkpoint();
+          },
+        };
+        return c;
       };
 
       // Annotation actions (H/N/F/C/Q/T/E/X) work on the heading line for
@@ -947,17 +954,16 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
           // every splice in the range FIRST; a decline aborts the whole gesture
           // with the document untouched. The returned range is corrected for
           // whatever the settlements moved.
-          const archiveMark = tracker?.checkpoint() ?? 0;
-          const asked = await settleRangeCardObligations(
+          const archiveCarry = carrier();
+          const settlement = await settleRangeCardObligations(
             ed,
             extended.from,
             extended.to,
             appliedSplice,
+            archiveCarry,
           );
-          if (!asked) break;
-          const settlement = carryAcrossSettle(asked, archiveMark);
           if (!settlement) {
-            notifyTargetMoved("Archive", clicked, notify);
+            if (archiveCarry?.refused) notifyTargetMoved("Archive", clicked, notify);
             break;
           }
           // A selection wholly inside an applied span the user just REVERTED
@@ -1150,17 +1156,16 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
           // the user answered, Cancel left a card whose text had vanished, and
           // Revert could no longer resolve the range it existed to restore. A
           // decline aborts the whole gesture with the document untouched.
-          const deleteMark = tracker?.checkpoint() ?? 0;
-          const asked = await settleRangeCardObligations(
+          const deleteCarry = carrier();
+          const settlement = await settleRangeCardObligations(
             ed,
             extended.from,
             extended.to,
             appliedSplice,
+            deleteCarry,
           );
-          if (!asked) break;
-          const settlement = carryAcrossSettle(asked, deleteMark);
           if (!settlement) {
-            notifyTargetMoved("Delete", clicked, notify);
+            if (deleteCarry?.refused) notifyTargetMoved("Delete", clicked, notify);
             break;
           }
           // Nothing of the user's selection survives the settlement (it lay
