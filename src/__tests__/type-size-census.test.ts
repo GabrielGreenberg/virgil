@@ -71,7 +71,6 @@ const UI_RUNGS = new Set([11, 12, 13, 15, 20]);
 
 /** A px size off the ladder, with the reason. Key: `<file>|<matched literal>`. */
 const OFF_LADDER: Record<string, string> = {
-  "src/components/ActionsMenuPanel.tsx|fontSize: 14": "the A colour tile: a glyph drawn as an icon",
   "library/components/LeftList.tsx|fontSize: 8": "decorative ▾",
   "library/components/PaperAiRequestsMenu.tsx|fontSize: 9": "decorative ▾",
   "library/components/LibrariesNavigator.tsx|fontSize: 16": "the + glyph on an icon button",

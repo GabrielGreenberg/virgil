@@ -113,8 +113,9 @@ function TileText({ children }: { children: React.ReactNode }) {
  *
  * Two lightning cells are bespoke nested-menu triggers and have no entry here:
  * `text-color` (its swatch paints the last-applied colour, `ColorGridCell`) and
- * the ¶ block-type cell (no action row of its own). The lightning reconciliation
- * test pins that every other grid cell's row carries an icon.
+ * the ¶ block-type cell (no action row of its own). Their glyphs live in the
+ * sibling `GRID_CELL_GLYPHS` below. The lightning reconciliation test pins that
+ * every other grid cell's row carries an icon.
  */
 export const GRID_ACTION_ICONS: Readonly<Partial<Record<ActionId, React.ReactNode>>> = {
   bold: (
@@ -213,4 +214,32 @@ export const GRID_ACTION_ICONS: Readonly<Partial<Record<ActionId, React.ReactNod
       <path d="M2 8 H14" />
     </svg>
   ),
+};
+
+/** The lightning grid's two bespoke nested-menu cells (no registry glyph row). */
+export type BespokeGridCellId = "block-type" | "text-color";
+
+/**
+ * The glyphs of the two bespoke grid cells (task 1693) — the twin of
+ * `GRID_ACTION_ICONS` for the cells that open a nested menu instead of running
+ * a row. Drawn at the grid's ONE metric (`TileText`), so ¶ and "A" read as part
+ * of the set rather than a sampler: ¶ used to be an inline 15px glyph on a
+ * self-styled header-toolbar pill, and "A" a 600-weight serif in `--ink-strong`
+ * — the only cell in the paper's serif and the only one not at the shell's
+ * resting ink. A serif "A" is a common text-colour idiom; it is declined here
+ * so the grid keeps one typeface, and this table is where to restate it.
+ *
+ * The cell SHELL (hover, cursor, ink, roving fill) is `ActionsMenuPanel`'s, and
+ * the colour cell adds its swatch bar beneath the glyph as a child of its own.
+ */
+export const GRID_CELL_GLYPHS: Readonly<Record<BespokeGridCellId, React.ReactNode>> = {
+  "block-type": (
+    <>
+      <TileText>&#182;</TileText>
+      <svg width="8" height="5" viewBox="0 0 8 5" fill="currentColor" aria-hidden>
+        <path d="M0 0l4 5 4-5z" />
+      </svg>
+    </>
+  ),
+  "text-color": <TileText>A</TileText>,
 };

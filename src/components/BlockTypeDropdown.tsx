@@ -6,6 +6,7 @@ import { MenuProvider } from "./menu/MenuProvider";
 import { MenuRadioGroup } from "./menu/MenuRadioGroup";
 import type { FloatingMenuPlacement } from "@/hooks/useFloatingMenuPosition";
 import { elementAnchor } from "./menu/live-anchor";
+import { GRID_CELL_GLYPHS } from "@/lib/actions/action-icons";
 // CHIP 5a: the BlockType dropdown's heading items route through the canonical
 // `headingRun` (SET + numbered:true) in the action registry — the SAME `run()`
 // the `\chapter`…`\subsubsection` slash commands call. The dropdown used to
@@ -184,7 +185,7 @@ export function BlockTypeDropdown({
   const dropdownClassName = "py-1 min-w-[160px]";
 
   return (
-    <div className="relative">
+    <div className="relative w-full h-full">
       <button
         ref={setTrigger}
         type="button"
@@ -197,14 +198,18 @@ export function BlockTypeDropdown({
         aria-description={disabled && disabledReason ? disabledReason : undefined}
         {...menuTriggerAria("menu", open)}
         data-button-exempt="glyph + caret menu trigger, not a labelled action"
-        className={`px-1.5 py-0.5 rounded text-sm flex items-center gap-1 focus-ring ${
-          disabled
-            ? "text-ink-faint cursor-not-allowed"
-            : "text-[var(--muted)] hover-on-light hover:text-ink-body"
-        }`}
+        // BARE (task 1693): the trigger FILLS its host cell and paints nothing of
+        // its own — no padding, pill radius, hover fill or ink. The lightning
+        // grid's cell shell (`BlockTypeGridCell`) owns hover, cursor, ink and the
+        // roving fill over the WHOLE cell; this button inherits ink + cursor from
+        // it. It used to wear its header-toolbar chrome (`px-1.5 py-0.5 rounded
+        // hover-on-light`), so hovering ¶ lit a small pill in the middle of the
+        // cell and the cell's margin lit nothing. `focus-ring` stays: Tab can land
+        // on a native button.
+        className="w-full h-full rounded flex items-center justify-center gap-1 focus-ring"
+        style={{ color: "inherit", cursor: "inherit" }}
       >
-        <span style={{ fontSize: "15px", lineHeight: 1 }}>&#182;</span>
-        <svg width="8" height="5" viewBox="0 0 8 5" fill="currentColor"><path d="M0 0l4 5 4-5z"/></svg>
+        {GRID_CELL_GLYPHS["block-type"]}
       </button>
       {open && (
         <MenuProvider

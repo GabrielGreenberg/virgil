@@ -63,6 +63,7 @@ import { useStorageKeySync } from "@/lib/cross-window-storage";
 import { useCollabContext } from "@/hooks/useCollab";
 import { BlockTypeDropdown } from "./BlockTypeDropdown";
 import { blockTypeVerdict } from "@/lib/actions/block-type";
+import { GRID_CELL_GLYPHS } from "@/lib/actions/action-icons";
 import { SelectionColorPopover } from "./SelectionColorPopover";
 import { type FloatingMenuPlacement } from "@/hooks/useFloatingMenuPosition";
 import { MenuProvider } from "./menu/MenuProvider";
@@ -78,7 +79,7 @@ import {
 } from "./menu/MenuItemsFromRegistry";
 import { compoundCellProps, useMenuItem } from "./menu/useMenuItem";
 import { MenuSeparator } from "./menu/MenuChrome";
-import { menuCellToneStyle, menuRowRovingStyle } from "./menu/row-tone";
+import { menuCellToneStyle } from "./menu/row-tone";
 import { actionHint } from "@/components/action-hint";
 
 const COLOR_PALETTE_KEY = "virgil:selection-menu-color-palette";
@@ -751,8 +752,9 @@ export function ActionsMenuPanel({
 }
 
 /**
- * Shared shell for the lightning grid's two `<button>`-based cells (`FmtBtn`
- * and `ColorGridCell`): the fixed row height and the borderless surface. The
+ * The ONE shell of every lightning grid cell (`FmtBtn`, `ColorGridCell` and
+ * `BlockTypeGridCell` — task 1693 brought the two nested-menu triggers inside
+ * it): the fixed row height and the borderless surface. The
  * STATE look — roving fill, format-applied surface, disabled ink + cursor — is
  * the menu's, not the grid's (task 986): `menuCellToneStyle` in
  * `menu/row-tone.ts`, so a greyed cell is the same grey as a greyed card row
@@ -763,8 +765,9 @@ function gridCellShellStyle(): React.CSSProperties {
 }
 
 /**
- * Shared className for the two button grid cells: the flex/rounded/transition
- * base, with `hover-on-light` gated off when disabled. `extra` appends
+ * Shared className for every grid cell: the flex/rounded/transition base, with
+ * `hover-on-light` gated off when disabled — over the WHOLE cell, so a bespoke
+ * cell's occupant never paints a hover of its own. `extra` appends
  * cell-specific classes (the color cell's `flex-col`).
  */
 function gridCellClassName(disabled?: boolean, extra?: string): string {
@@ -908,14 +911,12 @@ function ColorGridCell({
       className={gridCellClassName(disabled, "flex-col")}
       style={{
         ...gridCellShellStyle(),
-        ...menuCellToneStyle({ roving, disabled, ink: "var(--ink-strong)" }),
+        ...menuCellToneStyle({ roving, disabled }),
         padding: 0,
         lineHeight: 1,
       }}
     >
-      <span style={{ fontFamily: "var(--font-serif, serif)", fontWeight: 600, fontSize: 14 }}>
-        A
-      </span>
+      {GRID_CELL_GLYPHS["text-color"]}
       <span
         aria-hidden
         style={{
@@ -937,6 +938,11 @@ function ColorGridCell({
  * nested, portaled dropdown (which auto-registers into this menu's click-outside
  * excludes, R8). We wrap it in a registered grid cell so arrows can land on
  * it; Enter/Space (and click) open the dropdown by clicking the inner trigger.
+ *
+ * This `<div>` IS the cell shell (task 1693) — the same class, height and
+ * state tone as `FmtBtn` — and the dropdown's trigger is a BARE occupant that
+ * fills it, so hover, cursor and ink cover the whole cell. Its glyph is the
+ * table's (`GRID_CELL_GLYPHS`, read by the trigger), at the grid's one metric.
  */
 function BlockTypeGridCell({
   row,
@@ -976,11 +982,11 @@ function BlockTypeGridCell({
         wrapRef.current = el;
         cell.ref(el);
       }}
-      className="flex items-center justify-center"
+      data-grid-cell="block-type"
+      className={gridCellClassName(disabled)}
       style={{
-        height: FORMATTING_ROW_H,
-        borderRadius: "var(--radius-sm)",
-        ...menuRowRovingStyle(roving, disabled),
+        ...gridCellShellStyle(),
+        ...menuCellToneStyle({ roving, disabled }),
       }}
     >
       <BlockTypeDropdown
