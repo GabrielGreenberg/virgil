@@ -674,3 +674,50 @@ export function censusBareMenuRows(): BareRowHit[] {
   }
   return hits;
 }
+
+// ───────────────────────────────────────────────────────────────────────────
+// The ARIA population (task 1702) — a FOURTH question about the same
+// subsystem: *does this menu ANNOUNCE its roving row?* A menu that never takes
+// DOM focus (the caret stays in an editable, or a trigger keeps it) is silent
+// to assistive tech unless its active row reaches `aria-activedescendant` on
+// the focus-holding element — and there is ONE door for that write,
+// `claimActiveDescendant` (`caret-host.ts`), which `useMenuKeyboard` (and so
+// every `MenuProvider` / `AnchoredMenu`) already goes through.
+//
+// The slash popup shipped mute because this axis had no census: task 459 put
+// it on the SURFACE axis, task 1364 on PLACEMENT, and nothing asked the
+// keyboard/ARIA question of a menu that does not mount the primitive. The
+// population is discovered by the QUESTION again (task 404's rule): a
+// declaration that SAYS it is a menu — `role="menu"`/`"listbox"`, or the menu
+// tier's own `menu-surface` class in a `className` — is a menu, whatever
+// mechanism it uses for keys.
+// ───────────────────────────────────────────────────────────────────────────
+
+/** A declaration that says it is a menu: a JSX menu/listbox role, or the menu
+ *  surface class written into a `className` (a CSS selector string such as
+ *  `".menu-surface"` in a dismiss guard is NOT a declaration). */
+export const DECLARES_MENU =
+  /\brole=\{?["'](?:menu|listbox)["']\}?|\bclassName=\{?\s*[`"'][^`"']*\bmenu-surface\b/;
+
+/** Reaching any of these IS reaching the ARIA door: the primitive's keyboard
+ *  controller claims the host itself; a hand-rolled menu claims directly. */
+export const ARIA_DOOR =
+  /\b(?:claimActiveDescendant|useMenuKeyboard|MenuProvider|AnchoredMenu)\b/;
+
+/** Every menu declaration in both silos, comment-stripped. */
+export function menuDeclarations(): Array<{ key: string; block: string }> {
+  const hits: Array<{ key: string; block: string }> = [];
+  for (const [prefix, root] of [
+    ["src", SRC],
+    ["library", LIBRARY],
+  ] as const) {
+    for (const file of walkSource(root)) {
+      const rel = `${prefix}/${path.relative(root, file).split(path.sep).join("/")}`;
+      const source = stripComments(readFileSync(file, "utf8"));
+      for (const { name, block } of splitDeclarations(source)) {
+        if (DECLARES_MENU.test(block)) hits.push({ key: `${rel}::${name}`, block });
+      }
+    }
+  }
+  return hits;
+}

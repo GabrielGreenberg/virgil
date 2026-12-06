@@ -3377,7 +3377,12 @@ for any command menu, kebab, or anchored dropdown; don't hand-roll a portal +
 - **keyboard / roving nav** — one `useMenuKeyboard` controller; items opt in via
   `useMenuItem` (or `<MenuItemsFromRegistry>`) to gain arrow-nav + the roving
   active highlight. Items never take `.focus()` (roving `aria-activedescendant`
-  only) so the editor caret never moves;
+  only) so the editor caret never moves. A menu whose keys a DIFFERENT owner
+  drives (the `\` popup: its ProseMirror plugin owns the arrows) still
+  announces its row through the same door — `claimActiveDescendant` on the
+  editable (`caret-host.ts`) — with `role="menu"` + `menuitem` rows carrying
+  stable ids (task 1702; `caret-menu-aria-census.test.ts` asks every declared
+  menu this question);
 - **container surface** — `.menu-surface`, stamped on the container: background,
   border, shadow and radius, each from the `--menu-*` tier in `globals.css`
   (see **Menu surface** below).

@@ -23,7 +23,7 @@
  * commit ACCEPTS.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/react";
 import { useSlashPopupState } from "@/lib/slash-popup-store";
@@ -31,6 +31,10 @@ import { executeSlashSelectionAt } from "@/lib/tiptap/slash-popup";
 import { slashCommandReason } from "@/lib/tiptap/slash-applicability";
 import { OPEN_CHROME_MENU_Z } from "@/floats/float-policy";
 import { menuRowRovingStyle, menuRowToneClass } from "@/components/menu/row-tone";
+import {
+  claimActiveDescendant,
+  type ActiveDescendantClaim,
+} from "@/components/menu/caret-host";
 import {
   recordScrollPlacement,
   SCROLL_PORTAL_SLASH_POPUP,
@@ -217,6 +221,42 @@ function SlashCommandList({
     trackAnchor,
   });
 
+  // Task 1702 — the caret-menu ARIA contract, through the ONE door the other
+  // caret menus use (`caret-host.ts`). The popup never takes DOM focus: the
+  // caret stays in the PM editable and the plugin owns the keys. So, exactly
+  // like the grab / lightning / heading / colour menus, the roving row is
+  // ANNOUNCED by `aria-activedescendant` on that editable — written through a
+  // CLAIM, so a popup opened over a host another menu already claims stacks on
+  // top of it and releasing re-shows that menu's row instead of stripping it.
+  // The host is the popup's OWN editor's editable (`editor.view.dom`) — the
+  // element `caretEditableHost()` resolves while the caret is in it, but taken
+  // from the editor so a keep-alive sibling pane can never be written.
+  // This list is mounted only while the popup is open, so mount/unmount ARE
+  // the claim's open/close.
+  const menuId = useId();
+  const rowDomId = (name: string) => `${menuId}-opt-${name}`;
+  const claimRef = useRef<ActiveDescendantClaim | null>(null);
+  const host = editor && !editor.isDestroyed ? editor.view.dom : null;
+  useEffect(() => {
+    if (!host) return;
+    const claim = claimActiveDescendant(host);
+    claimRef.current = claim;
+    return () => {
+      claim.release();
+      if (claimRef.current === claim) claimRef.current = null;
+    };
+  }, [host]);
+  const activeName =
+    selectedIndex >= 0 &&
+    selectedIndex < filtered.length &&
+    !disabled.includes(filtered[selectedIndex])
+      ? filtered[selectedIndex]
+      : null;
+  const activeDomId = activeName ? rowDomId(activeName) : null;
+  useEffect(() => {
+    claimRef.current?.set(activeDomId);
+  }, [activeDomId, host]);
+
   // Keep the roving row inside the list's visible band. Once the list is
   // capped and scrolls, ArrowUp/Down would otherwise move a highlight the
   // user cannot see. `scrollTop` on the list, not `scrollIntoView`, so no
@@ -245,6 +285,9 @@ function SlashCommandList({
       // pod grey, and Tailwind's stock `shadow-md` where they use the pod halo.
       // Task 459. Everything else here is LAYOUT, which is still the caller's.
       className="slash-command-popup menu-surface py-1"
+      id={menuId}
+      role="menu"
+      aria-label="LaTeX commands"
       ref={(el) => {
         listRef.current = el;
         ref(el);
@@ -281,7 +324,12 @@ function SlashCommandList({
           <button
             key={name}
             type="button"
+            role="menuitem"
+            id={rowDomId(name)}
+            tabIndex={-1}
             disabled={isDisabled}
+            aria-disabled={isDisabled || undefined}
+            data-active={selected ? "" : undefined}
             {...describedHint(why)}
             onClick={() => {
               if (!editor) return;
