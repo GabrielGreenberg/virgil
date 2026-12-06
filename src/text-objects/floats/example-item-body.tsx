@@ -57,6 +57,8 @@ import { buildEditorExtensions } from "@/lib/editor-extensions";
 import { useSpellcheckPortRef } from "@/lib/spell/spellcheck-context";
 import { findSourceNodeByUuid } from "@/lib/float-source-range";
 import { useDocWriteHandleOrNull } from "@/components/editor-layout/DocPipeline";
+import { useStructuralRevisions } from "@/hooks/useStructuralRevisions";
+import { useMainExpexWidths } from "@/hooks/useMainExpexWidths";
 import {
   useFloatEditable,
   useFloatMainSync,
@@ -430,6 +432,13 @@ export function ExampleItemBody({
     readSource,
   });
 
+  // Doc-adaptive column widths (task 1701, the item twin of 1666). The seed
+  // is the full expex envelope (`wrapItemForFloat`) carrying main's
+  // numbering, but this editor has no ExpexNumbering, so without main's
+  // widths a popped `(12b)` or long roman marker wraps at the 1.5em default.
+  // Same one read+apply as the block float, on `rev.examples`.
+  const rev = useStructuralRevisions(mainEditor);
+  useMainExpexWidths(floatEditor, mainEditor, rev.examples);
 
   return (
     <FloatBodyFrame

@@ -188,3 +188,37 @@ describe("ExampleItemBody read-only typeability (#40 PART 1)", () => {
     editor.destroy();
   });
 });
+
+// Task 1701 — the item float takes MAIN's doc-wide expex column widths (the
+// item twin of task 1666's block-float fix). The float editor omits
+// ExpexNumbering, so without the shared `useMainExpexWidths` read+apply its
+// number column sits at the 1.5em default and a wide `(1234a)` wraps.
+describe("ExampleItemBody takes main's expex column widths (task 1701)", () => {
+  it("the float DOM carries the same width vars as main", async () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    const doc = itemDoc();
+    (doc.content![0].attrs as Record<string, unknown>).number = 1234;
+    const editor = new Editor({
+      element: el,
+      extensions: buildEditorExtensions(mainCtx()),
+      content: doc,
+    }) as unknown as TiptapEditor;
+    editor.view.dom.setAttribute("data-editable", "true");
+    const { getExpexColumnWidths } = await import("@/lib/tiptap/expex");
+    const main = getExpexColumnWidths(editor.state);
+    // Non-vacuous: a 4-digit number widens main past the default.
+    expect(main.numWidth).toBeTruthy();
+
+    let container!: HTMLElement;
+    act(() => {
+      ({ container } = renderItemFloat(editor));
+    });
+    const floatEd = floatEditor(container);
+    expect(floatEd).toBeTruthy();
+    const style = (floatEd!.view.dom as HTMLElement).style;
+    expect(style.getPropertyValue("--expex-num-width")).toBe(main.numWidth);
+    expect(style.getPropertyValue("--expex-marker-width")).toBe(main.markerWidth ?? "");
+    editor.destroy();
+  });
+});
