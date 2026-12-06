@@ -44,8 +44,8 @@ describe("atom-block confirmDestructive copy convention (task 293)", () => {
   it("displayMath + texBlock buttons name the kind, not the generic 'block'", () => {
     expect(confirm("displayMath", "delete")?.confirmLabel).toBe("Delete math block");
     expect(confirm("displayMath", "archive")?.confirmLabel).toBe("Archive math block");
-    expect(confirm("texBlock", "delete")?.confirmLabel).toBe("Delete TeX block");
-    expect(confirm("texBlock", "archive")?.confirmLabel).toBe("Archive TeX block");
+    expect(confirm("texBlock", "delete")?.confirmLabel).toBe("Delete LaTeX block");
+    expect(confirm("texBlock", "archive")?.confirmLabel).toBe("Archive LaTeX block");
   });
 
   it("the atom-block title and its button agree on the kind name", () => {
@@ -53,8 +53,8 @@ describe("atom-block confirmDestructive copy convention (task 293)", () => {
     expect(d?.title).toBe("Delete this math block?");
     expect(d?.confirmLabel).toBe("Delete math block");
     const t = confirm("texBlock", "delete");
-    expect(t?.title).toBe("Delete this TeX block?");
-    expect(t?.confirmLabel).toBe("Delete TeX block");
+    expect(t?.title).toBe("Delete this LaTeX block?");
+    expect(t?.confirmLabel).toBe("Delete LaTeX block");
   });
 
   it("texBlock keeps its 'raw LaTeX block' message granularity", () => {

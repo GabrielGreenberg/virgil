@@ -57,8 +57,12 @@ import { walkFiles } from "../lib/__tests__/_source-scan";
 const SRC = join(process.cwd(), "src");
 
 /** The signal a gated surface reads — the hook over the main editor's
- *  declarative `data-editable` attribute. */
+ *  declarative `data-editable` attribute — or, for a FLOAT body, the ONE float
+ *  gate composed over it (`useFloatEditable` = static reasons ∧
+ *  `useMainEditable`, task 1546), which the source-pod float takes so a float-
+ *  side read-only reason reaches it too (task 1694). */
 const GATE = "useMainEditable";
+const GATES = [GATE, "useFloatEditable"] as const;
 /** The vendor CodeMirror React surface. */
 const CODEMIRROR = "@uiw/react-codemirror";
 /** Handing a mounted surface its editability from the caller's own value —
@@ -130,12 +134,12 @@ function embeddedSourceEditors(): Module[] {
 describe("embedded source editors gate on the main editor's editability", () => {
   it("every CodeMirror surface that writes a node attr reads the gate", () => {
     const ungated = embeddedSourceEditors()
-      .filter(({ text }) => !text.includes(GATE))
+      .filter(({ text }) => !GATES.some((g) => text.includes(g)))
       .map(({ file }) => file);
     expect(
       ungated,
       `these mount a CodeMirror surface over document bytes but never read ` +
-        `\`${GATE}\`, so on a read-only / partner-claimed doc they accept ` +
+        `\`${GATES.join("` / `")}\`, so on a read-only / partner-claimed doc they accept ` +
         `typing whose write-back \`readOnlyEnforcer\` silently drops`,
     ).toEqual([]);
   });

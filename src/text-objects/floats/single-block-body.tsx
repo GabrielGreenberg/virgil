@@ -70,7 +70,6 @@ import { buildEditorExtensions } from "@/lib/editor-extensions";
 import { useSpellcheckPortRef } from "@/lib/spell/spellcheck-context";
 import { findSourceNodeByUuid } from "@/lib/float-source-range";
 import {
-  type FloatSourceKind,
   useFloatEditable,
   useFloatMainSync,
   type SourceRange,
@@ -84,13 +83,13 @@ import { FloatBodyFrame, FLOAT_PROSE_EDITOR_CLASS } from "./float-body-frame";
 /**
  * Per-kind knobs that drive the otherwise-identical body. `schemaType` is
  * the node `type.name` to seed/find/write back; `floatIdPrefix` namespaces
- * the `FLOAT_WRITE_META` tag; `sourceKind` selects the SourceMissingBanner
- * label.
+ * the `FLOAT_WRITE_META` tag. `schemaType` IS the text-object kind, so it
+ * also names the source in the SourceMissingBanner (through the registry
+ * row's name, task 1694) — there is no second per-kind banner field.
  */
 interface SingleBlockKindConfig {
-  schemaType: string;
+  schemaType: TextObjectKind;
   floatIdPrefix: string;
-  sourceKind: FloatSourceKind;
   /** Editable kinds (blockquote/codeBlock/latexComment prose, titleField) seed →
    *  sync → write back on `onUpdate`. Read-only kinds
    *  (displayMath: "view & move only" — decision D; the equation is edited on
@@ -113,13 +112,11 @@ export const SINGLE_BLOCK_CONFIG: Partial<
   blockquote: {
     schemaType: "blockquote",
     floatIdPrefix: "bq",
-    sourceKind: "blockquote",
     editable: true,
   },
   codeBlock: {
     schemaType: "codeBlock",
     floatIdPrefix: "code",
-    sourceKind: "codeBlock",
     editable: true,
   },
   // L3h (bodyless kinds, Chip 2): displayMath is the first READ-ONLY / first
@@ -129,7 +126,6 @@ export const SINGLE_BLOCK_CONFIG: Partial<
   displayMath: {
     schemaType: "displayMath",
     floatIdPrefix: "math",
-    sourceKind: "displayMath",
     editable: false,
     emptyAttrs: { latex: "" },
   },
@@ -145,7 +141,6 @@ export const SINGLE_BLOCK_CONFIG: Partial<
   latexComment: {
     schemaType: "latexComment",
     floatIdPrefix: "cmt",
-    sourceKind: "latexComment",
     editable: true,
   },
   // L3j (bodyless kinds, Chip 4): titleField — the paper's title/author/date
@@ -162,7 +157,6 @@ export const SINGLE_BLOCK_CONFIG: Partial<
   titleField: {
     schemaType: "titleField",
     floatIdPrefix: "title",
-    sourceKind: "titleField",
     editable: true,
   },
 };
@@ -170,7 +164,6 @@ export const SINGLE_BLOCK_CONFIG: Partial<
 const DEFAULT_CONFIG: SingleBlockKindConfig = {
   schemaType: "blockquote",
   floatIdPrefix: "bq",
-  sourceKind: "blockquote",
   editable: true,
 };
 
@@ -386,7 +379,7 @@ export function SingleBlockBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind={config.sourceKind}
+      sourceKind={config.schemaType}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

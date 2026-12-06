@@ -15,6 +15,9 @@ import {
   useFieldEditSession,
 } from "@/lib/field-edit-session";
 import { useMainEditable } from "@/components/editor-layout/contexts/use-main-editable";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { TEXT_OBJECT_REGISTRY, kindNoun } from "@/text-objects/text-object-registry";
+import type { ConfirmDescriptor, TextObjectKind } from "@/text-objects/types";
 import { writeSourcePodAttrs } from "@/lib/tiptap/source-pod-write";
 import { useIsFloatPopped } from "@/hooks/usePoppedCards";
 import { isCommitEnter, isCancelEscape } from "@/lib/key-intent";
@@ -40,19 +43,57 @@ import {
  * (neutral), and only the HOST class names a node — see the "source-pod chrome"
  * block in globals.css, whose wrapper rules take `:is(.tex-block, .forest-block)`.
  */
+/** The kinds that wear the source pod. */
+export type SourcePodKind = Extract<TextObjectKind, "texBlock" | "forestBlock">;
+
+/** The pod's title-field placeholder — shared by the in-place pod and its
+ *  popped float, so the released popout does not re-spell it. */
+export const SOURCE_POD_TITLE_PLACEHOLDER = "Block title…";
+
+/**
+ * The delete confirm for a pod's own trash button — THE descriptor the grab
+ * handle shows for the same block (`resolveDestructiveConfirm` → the row's
+ * `confirmDestructive`). An atom block has no inline content, so its context
+ * is its own node range with no anchors or atoms inside.
+ */
+export function sourcePodDeleteConfirm(
+  kind: SourcePodKind,
+  at: { doc: PMNode; uuid: string; pos: number; nodeSize: number } | null,
+): ConfirmDescriptor {
+  const descriptor = at
+    ? TEXT_OBJECT_REGISTRY[kind].confirmDestructive?.(at.doc, at.uuid, "delete", {
+        outerRange: { from: at.pos, to: at.pos + at.nodeSize },
+        hasAnchorsOrAtoms: false,
+      })
+    : null;
+  // An atom block always warns (`descriptorForAtomBlock` never returns null);
+  // the fallback only keeps an editor-less stand-in mount from rendering a
+  // nameless dialog.
+  const noun = kindNoun(kind);
+  return descriptor ?? {
+    title: `Delete this ${noun}?`,
+    message: `Delete this ${noun}.`,
+    confirmLabel: `Delete ${noun}`,
+  };
+}
+
 export interface SourcePodConfig {
+  /**
+   * The text-object kind this pod wears. Its NAME is not a config field: the
+   * hints, the badge and the delete confirm read the registry row
+   * (`kindNoun(kind)`, `confirmDestructive`) — the same row the float header
+   * and the grab handle read — so one block has one name and one delete has
+   * one dialog, whichever control the user reached for (task 1694).
+   */
+  kind: SourcePodKind;
   /** Host class on the NodeViewWrapper — names the NODE, not the pod. */
   hostClass: string;
   /** Which attr holds the verbatim source this pod reads and writes. */
   sourceAttr: string;
   /** Corner chip inside the pod's top-right. */
   chipLabel: string;
-  /** Human name used in hints and the delete confirm ("LaTeX block"). */
-  kindLabel: string;
   /** Placeholder shown by the card-context preview for an empty source. */
   emptyLabel: string;
-  /** Confirm-dialog body for the pod's own delete button. */
-  confirmMessage: string;
   /**
    * Optional derived VIEW over the source (task 384). A kind that can render
    * its bytes contributes this; the pod then shows the derived preview by
@@ -190,7 +231,12 @@ export default function SourcePodNodeView({
     (node.attrs.uuid as string | null) || null,
   );
   const collapsed = node.attrs.collapsed === true;
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  // The open delete confirm — THE registry descriptor for this block (task
+  // 1694), resolved at click time against the live doc; null when closed.
+  const [deleteConfirm, setDeleteConfirm] = useState<ConfirmDescriptor | null>(null);
+  // The kind's in-sentence name, read from its registry row — never a
+  // per-config spelling that can drift from the float header and grab handle.
+  const kindLabel = kindNoun(config.kind);
   // The pod's mode. A kind with a derived preview opens SHOWING it; a kind
   // without one (texBlock) has nothing to show but source, and `sourceMode`
   // below folds that in so there is no second branch to keep in step.
@@ -426,7 +472,7 @@ export default function SourcePodNodeView({
               type="text"
               className={chromeOnly("par-title-input")}
               defaultValue={title ?? ""}
-              placeholder="Block title…"
+              placeholder={SOURCE_POD_TITLE_PLACEHOLDER}
               onKeyDown={(e) => {
                 e.stopPropagation();
                 if (isCommitEnter(e)) {
@@ -537,7 +583,7 @@ export default function SourcePodNodeView({
             e.stopPropagation();
             if (editingTitle) commitTitleFrom(inputRef.current);
           }}
-          {...foldChevronAttrs(collapsed, config.kindLabel)}
+          {...foldChevronAttrs(collapsed, kindLabel)}
           contentEditable={false}
         >
           <FoldChevronGlyph />
@@ -624,7 +670,7 @@ export default function SourcePodNodeView({
           />
           <PodCorner
             chipLabel={config.chipLabel}
-            kindLabel={config.kindLabel}
+            kindLabel={kindLabel}
             hasPreview={preview !== null}
             showingSource
             onToggle={() => setShowSource(false)}
@@ -642,7 +688,7 @@ export default function SourcePodNodeView({
             e.stopPropagation();
             setShowSource(true);
           }}
-          {...describedHint(`Click to edit ${config.kindLabel} source`)}
+          {...describedHint(`Click to edit ${kindLabel} source`)}
         >
           {/* The tree scrolls INSIDE this; the corner does not. An absolutely
               positioned child of a scroll container is positioned against its
@@ -652,7 +698,7 @@ export default function SourcePodNodeView({
           <div className="source-pod-derived-scroll">{preview}</div>
           <PodCorner
             chipLabel={config.chipLabel}
-            kindLabel={config.kindLabel}
+            kindLabel={kindLabel}
             hasPreview
             showingSource={false}
             onToggle={() => setShowSource(true)}
@@ -666,7 +712,16 @@ export default function SourcePodNodeView({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            setConfirmOpen(true);
+            const pos = typeof getPos === "function" ? getPos() : undefined;
+            const uuid = (node.attrs.uuid as string | null) || null;
+            setDeleteConfirm(
+              sourcePodDeleteConfirm(
+                config.kind,
+                editor && typeof pos === "number" && uuid
+                  ? { doc: editor.state.doc, uuid, pos, nodeSize: node.nodeSize }
+                  : null,
+              ),
+            );
           }}
           onMouseDown={(e) => e.stopPropagation()}
           draggable={false}
@@ -674,7 +729,7 @@ export default function SourcePodNodeView({
             e.stopPropagation();
             e.preventDefault();
           }}
-          {...iconHint({ label: `Delete ${config.kindLabel}` })}
+          {...iconHint({ label: `Delete ${kindLabel}` })}
           className={chromeOnly("source-pod-delete iconbtn-sm iconbtn-danger-hover absolute bottom-1.5 right-1.5 opacity-0 group-hover:opacity-60 hover:!opacity-100 focus:opacity-100")}
           contentEditable={false}
         >
@@ -689,19 +744,19 @@ export default function SourcePodNodeView({
       )}
       </div>
       <ConfirmDialog
-        open={confirmOpen}
-        title={`Delete ${config.kindLabel}?`}
-        message={config.confirmMessage}
-        confirmLabel="Delete"
+        open={deleteConfirm !== null}
+        title={deleteConfirm?.title ?? ""}
+        message={deleteConfirm?.message ?? ""}
+        confirmLabel={deleteConfirm?.confirmLabel ?? "Delete"}
         tone="danger"
         // A confirm about ONE block opens beside it (task 1609; STYLE_GUIDE:
         // a confirm about one object anchors to it).
         anchorRef={wrapperRef}
         onConfirm={() => {
-          setConfirmOpen(false);
+          setDeleteConfirm(null);
           deleteNode();
         }}
-        onCancel={() => setConfirmOpen(false)}
+        onCancel={() => setDeleteConfirm(null)}
       />
     </NodeViewWrapper>
   );

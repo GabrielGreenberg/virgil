@@ -63,7 +63,7 @@ describe("fold-chevron contract (task 830)", () => {
     expect(read("src/lib/section-folding.ts")).not.toMatch(/btn\.title\s*=/);
     const pod = read("src/components/SourcePodNodeView.tsx");
     expect(pod).toMatch(/source-pod-fold-chevron \$\{FOLD_CHEVRON_CLASS\}/);
-    expect(pod).toMatch(/foldChevronAttrs\(collapsed, config\.kindLabel\)/);
+    expect(pod).toMatch(/foldChevronAttrs\(collapsed, kindLabel\)/);
   });
 
   it("aria-expanded describes the controlled content (true when NOT folded)", () => {

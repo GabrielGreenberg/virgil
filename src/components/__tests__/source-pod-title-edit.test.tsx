@@ -52,12 +52,11 @@ import SourcePodNodeView, { type SourcePodConfig } from "@/components/SourcePodN
 afterEach(cleanup);
 
 const CONFIG: SourcePodConfig = {
+  kind: "texBlock",
   hostClass: "tex-block",
   sourceAttr: "source",
   chipLabel: "TeX",
-  kindLabel: "LaTeX block",
   emptyLabel: "(empty)",
-  confirmMessage: "Delete this block?",
 };
 
 /** Drive the REAL pod with a live `attrs` object, so `updateAttributes` behaves

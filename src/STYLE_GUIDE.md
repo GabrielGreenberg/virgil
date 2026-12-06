@@ -1774,6 +1774,13 @@ a PanelCard (the shape `BibEntryCard` carried until task 055, the last
 offender). A stacked bespoke header competes with the title for width and
 drifts from the standard chrome.
 
+**A block kind is NAMED once, too.** `TEXT_OBJECT_REGISTRY[kind].label` names
+a text-object kind on every surface — the float header, the grab-handle
+confirm, the source pod's hints and trash button, the float's "Source … deleted"
+strip — read in a sentence through `kindNoun(kind)` (sentence-case folded,
+cased names like "LaTeX" kept). No per-surface table restates it (task 1694
+retired the pod configs' `kindLabel` and float-sync's `KIND_LABEL`).
+
 **A card type is NAMED once, and structural twins share the name.**
 `CARD_REGISTRY[kind].label` is the SSOT for four user-visible surfaces at
 once — the card overline, the kind-chevron option, the panel's +Add entry,
@@ -4327,9 +4334,14 @@ Two wearers today — `texBlock` (raw LaTeX between `%!vtex:` sentinels) and
 - **One implementation, per surface.** In-place it is
   [SourcePodNodeView](src/components/SourcePodNodeView.tsx); popped out it is
   [source-pod-body](src/text-objects/floats/source-pod-body.tsx). A kind
-  contributes a CONFIG (host class, source attr, chip label, kind label), never
+  contributes a CONFIG (its `kind`, host class, source attr, chip label), never
   a copy of the chrome — the two surfaces must frame identically or the release
-  from a lift visibly jumps.
+  from a lift visibly jumps. The float wears the in-place pod's config OBJECT
+  (`TEX_POD_CONFIG` / `FOREST_POD_CONFIG`), not a restatement of it. The kind's
+  NAME is not a config field at all: hints, badge and the delete confirm read
+  the text-object registry row (`kindNoun(kind)`, `confirmDestructive`) — so the
+  pod's own trash button and the grab handle show ONE dialog for one delete
+  (task 1694).
 - **The pod classes are `.source-pod*` and name nothing.** Only the HOST class
   names a node (`.tex-block`, `.forest-block`), and the wrapper-level rules take
   `:is(.tex-block, .forest-block)`. A second wearer that borrowed the first

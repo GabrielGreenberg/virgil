@@ -33,38 +33,37 @@ import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import { SourcePodCodeMirror } from "@/components/source-pod-code-mirror";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorHandle } from "@/components/Editor";
-import { useMainEditable } from "@/components/editor-layout/contexts/use-main-editable";
 import {
   findSourceNodeByUuid,
   type SourceRange,
 } from "@/lib/float-source-range";
-import { useMainTransactionSync } from "@/lib/float-sync";
+import { useFloatEditable, useMainTransactionSync } from "@/lib/float-sync";
 import { writeSourcePodAttrs } from "@/lib/tiptap/source-pod-write";
 import { MAIN_REFUSED_WRITE_REASON } from "@/lib/float-write-back";
-import type { TextObjectFloatBodyProps, TextObjectKind } from "../types";
-import type { FloatSourceKind } from "@/lib/float-sync";
+import type { TextObjectFloatBodyProps } from "../types";
 import { FloatTitleField } from "./float-title-field";
-import type { SourcePodDerive } from "@/components/source-pod-derive";
+import {
+  SOURCE_POD_TITLE_PLACEHOLDER,
+  type SourcePodConfig,
+} from "@/components/SourcePodNodeView";
 import { FloatBodyFrame } from "./float-body-frame";
 
-/** What one source-pod kind contributes over the shared body. */
-export interface SourcePodFloatConfig {
-  /** The text-object kind — the `findSourceNodeByUuid` filter AND the float-id
-   *  half of the own-write meta, so both halves can never disagree. */
-  kind: TextObjectKind & FloatSourceKind;
-  /** Which string attr on that node holds the source. */
-  sourceAttr: string;
-  /** Corner chip inside the pod's top-right. */
-  chipLabel: string;
-  /**
-   * Optional derived VIEW over the source (task 384). The float is deliberately
-   * SOURCE-ONLY — a popout is where you go to edit the bytes — so only the
-   * derivation's `banner` is read here: a refusal badge must follow the block
-   * into its float, or lifting the block would silently lose the diagnosis the
-   * badge exists to give. MUST be module-scope stable (memo key).
-   */
-  derive?: SourcePodDerive;
-}
+/**
+ * What one source-pod kind contributes over the shared body — a SLICE of the
+ * in-place pod's `SourcePodConfig`, and the wearers pass that config object
+ * itself (`TEX_POD_CONFIG` / `FOREST_POD_CONFIG`), so the float cannot
+ * restate the kind, attr or chip the docked pod shows (task 1694).
+ *
+ * `kind` is the `findSourceNodeByUuid` filter AND the float-id half of the
+ * own-write meta, so both halves can never disagree. The float is deliberately
+ * SOURCE-ONLY — a popout is where you go to edit the bytes — so only the
+ * derivation's `banner` is read: a refusal badge must follow the block into
+ * its float. The config MUST be module-scope stable (memo key).
+ */
+export type SourcePodFloatConfig = Pick<
+  SourcePodConfig,
+  "kind" | "sourceAttr" | "chipLabel" | "derive"
+>;
 
 export function SourcePodFloatBody({
   cardKey,
@@ -80,7 +79,10 @@ export function SourcePodFloatBody({
   // `readOnlyEnforcer` drops on a read-only / partner-claimed doc — so the
   // popped-out pod must refuse the typing rather than show it and lose it.
   // `SourcePodNodeView` states the whole argument.
-  const mainEditable = useMainEditable(mainEditor);
+  // Through the ONE float gate (task 1546's `useFloatEditable`), like every
+  // TipTap float body — so a future static read-only reason reaches the pod
+  // float too (task 1694).
+  const mainEditable = useFloatEditable(mainEditor);
 
   const initial = useMemo(() => {
     let code = "";
@@ -235,7 +237,7 @@ export function SourcePodFloatBody({
           onCommit={commitTitle}
           onCancel={() => setEditingTitle(false)}
           onClear={() => commitTitle(null)}
-          placeholder="Block title…"
+          placeholder={SOURCE_POD_TITLE_PLACEHOLDER}
         />
         <div className="par-body-container">
           {/* Pod framing reused from the in-place SourcePodNodeView

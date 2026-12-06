@@ -32,7 +32,6 @@ import { useEditorChrome } from "@/components/editor-layout/chrome-context";
 import { viewToggleClasses } from "@/components/editor-layout/chrome-config";
 import { TEXT_FLOAT_BODY_PAD_CLASS } from "@/floats/float-policy";
 import {
-  type FloatSourceKind,
   SourceMissingBanner,
   WriteRefusedBanner,
 } from "@/lib/float-sync";
@@ -56,6 +55,7 @@ const FLOAT_BODY_CLASS = `par-float-body flex-1 overflow-auto ${TEXT_FLOAT_BODY_
 export function FloatBodyFrame({
   cardKey,
   sourceKind,
+  sourceNoun,
   sourceMissing,
   writeRefusal = null,
   notice = null,
@@ -63,8 +63,12 @@ export function FloatBodyFrame({
 }: {
   /** The popped-card key — the source-missing strip's Close closes it. */
   cardKey: string;
-  /** Names what went missing in the source-missing strip. */
-  sourceKind: FloatSourceKind;
+  /** The float's text-object kind — names what went missing in the
+   *  source-missing strip, through the kind's registry name (task 1694). */
+  sourceKind: TextObjectKind;
+  /** Override for a float whose body is wider than its kind (the heading
+   *  float edits a whole "section"). */
+  sourceNoun?: string;
   sourceMissing: boolean;
   /** The last write-back's refusal (task 1170), if any. */
   writeRefusal?: string | null;
@@ -81,6 +85,7 @@ export function FloatBodyFrame({
       {sourceMissing ? (
         <SourceMissingBanner
           kind={sourceKind}
+          noun={sourceNoun}
           onClose={() => popped?.close(cardKey)}
         />
       ) : (

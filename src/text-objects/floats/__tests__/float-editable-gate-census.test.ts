@@ -95,3 +95,28 @@ describe("float editability gate CENSUS (task 1546)", () => {
     expect(gateViolations(unsynced).join("\n")).toMatch(/useFloatMainSync is not handed/);
   });
 });
+
+// Task 1694 — the gate's NON-TipTap wearer. The source-pod float edits a
+// CodeMirror surface, so it is outside the population above (no `useEditor(`),
+// but its writes land in main exactly as a TipTap body's do: it must read its
+// editability through the same ONE gate, or a future static read-only reason
+// added to `useFloatEditable` would not reach it.
+const FLOATS = join(SRC, "text-objects", "floats");
+const podFloatModules = [...walkFiles(FLOATS, { skipDirs: ["__tests__"] })]
+  .filter((f) => /\.tsx?$/.test(f))
+  .filter((f) => /<SourcePodCodeMirror\b/.test(codeOnly(readFileSync(f, "utf8"))))
+  .map((f) => relative(SRC, f))
+  .sort();
+
+describe("float editability gate CENSUS — CodeMirror float bodies (task 1694)", () => {
+  it("derived a population holding the source-pod float", () => {
+    expect(podFloatModules.some((m) => m.endsWith("floats/source-pod-body.tsx"))).toBe(true);
+  });
+
+  it.each(podFloatModules)("%s reads its editability from useFloatEditable", (rel) => {
+    const code = codeOnly(readFileSync(join(SRC, rel), "utf8"));
+    expect(code).toMatch(/\buseFloatEditable\(/);
+    // The raw signal is the gate's INPUT, never a float body's answer.
+    expect(code).not.toMatch(/\buseMainEditable\(/);
+  });
+});
