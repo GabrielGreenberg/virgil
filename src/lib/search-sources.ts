@@ -26,6 +26,7 @@ import type {
   CitationRef,
   RevisionCard,
   CutterCard,
+  FamilyCard,
   ReportItem,
   OrphanedFootnote,
   TodoItem,
@@ -599,6 +600,41 @@ function scanSuggestion(
   return out;
 }
 
+/* ── Comment/suggestion family (shared by Cutter + Revisions) ────────── */
+
+/** Scan ONE family card (task 1687's `FamilyCard`: the Cutter and Revisions
+ *  panels share one record shape and one card component). The kind branch
+ *  lives here once, so the two panels cannot grow two body rules again
+ *  (task 1692 — Revisions read `text` only while Cutter fell back to the rich
+ *  `content`; the comment twin of task 958's `scanSuggestion`). The comment
+ *  body is `text`, falling back to the rich `content` when `text` is empty —
+ *  never both, so a populated card yields one hit per match. */
+function scanFamilyCard(
+  scope: SearchScope,
+  c: FamilyCard,
+  pos: ReturnType<typeof cardAnchor>,
+  re: RegExp,
+): SearchHit[] {
+  if (c.kind !== "comment") return scanSuggestion(scope, c, pos, re);
+  const body = c.text || richJsonToPlainText(c.content);
+  return scanText(body, re).map((m) =>
+    hitFromMatch(scope, c.id, pos, "body", m, c.archived),
+  );
+}
+
+function searchFamily(
+  scope: SearchScope,
+  cards: FamilyCard[],
+  resolve: CardAnchorResolver,
+  re: RegExp,
+): SearchHit[] {
+  const out: SearchHit[] = [];
+  for (const c of cards) {
+    out.push(...scanFamilyCard(scope, c, cardAnchor(resolve, c), re));
+  }
+  return out;
+}
+
 /* ── Cutter (comments + suggestions) ────────────────────────────────── */
 
 export function searchCutter(
@@ -606,19 +642,7 @@ export function searchCutter(
   resolve: CardAnchorResolver,
   re: RegExp,
 ): SearchHit[] {
-  const out: SearchHit[] = [];
-  for (const c of cards) {
-    const pos = cardAnchor(resolve, c);
-    if (c.kind === "comment") {
-      const body = c.text || richJsonToPlainText(c.content);
-      for (const m of scanText(body, re)) {
-        out.push(hitFromMatch("cuts", c.id, pos, "body", m, c.archived));
-      }
-    } else {
-      out.push(...scanSuggestion("cuts", c, pos, re));
-    }
-  }
-  return out;
+  return searchFamily("cuts", cards, resolve, re);
 }
 
 /* ── Reports (reports + report-requests) ─────────────────────────────── */
@@ -644,25 +668,14 @@ export function searchReports(
   return out;
 }
 
-/* ── Comments ────────────────────────────────────────────────────────── */
+/* ── Comments (Revisions: comments + suggestions) ────────────────────── */
 
 export function searchComments(
   cards: RevisionCard[],
   resolve: CardAnchorResolver,
   re: RegExp,
 ): SearchHit[] {
-  const out: SearchHit[] = [];
-  for (const c of cards) {
-    const pos = cardAnchor(resolve, c);
-    if (c.kind === "comment") {
-      for (const m of scanText(c.text, re)) {
-        out.push(hitFromMatch("revisions", c.id, pos, "body", m, c.archived));
-      }
-    } else {
-      out.push(...scanSuggestion("revisions", c, pos, re));
-    }
-  }
-  return out;
+  return searchFamily("revisions", cards, resolve, re);
 }
 
 /* ── Bibliography ────────────────────────────────────────────────────── */
