@@ -171,12 +171,11 @@ describe("the reconfigure counter", () => {
 // ── The docked pod (SourcePodNodeView) ─────────────────────────────────────
 
 const CONFIG: SourcePodConfig = {
+  kind: "texBlock",
   hostClass: "tex-block",
   sourceAttr: "code",
   chipLabel: ".tex",
-  kindLabel: "LaTeX block",
   emptyLabel: "(empty .tex)",
-  confirmMessage: "Delete this block?",
 };
 
 /** A stand-in for the pod's host editor carrying the ONE declarative signal

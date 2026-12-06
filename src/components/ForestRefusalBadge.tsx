@@ -30,7 +30,7 @@ export function ForestRefusalBadge({
   kindLabel,
 }: {
   refusal: ForestRefusal;
-  /** The pod's own `SourcePodConfig.kindLabel` — the badge names the kind the
+  /** The kind's registry name (`kindNoun`) — the badge names the kind the
    *  toggle and chevron name, never a private spelling of it. */
   kindLabel: string;
 }) {

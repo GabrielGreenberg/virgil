@@ -226,7 +226,8 @@ export function HeadingBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind="section"
+      sourceKind="heading"
+      sourceNoun="section"
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

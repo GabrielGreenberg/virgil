@@ -35,6 +35,7 @@ import { render, cleanup, fireEvent, act } from "@testing-library/react";
 import SourcePodNodeView, { type SourcePodConfig } from "@/components/SourcePodNodeView";
 import { FOREST_POD_CONFIG } from "@/lib/forest/pod-config";
 import { TEX_POD_CONFIG } from "@/lib/tiptap/tex-pod-config";
+import { kindNoun } from "@/text-objects/text-object-registry";
 
 afterEach(cleanup);
 
@@ -52,7 +53,7 @@ function renderPod(config: SourcePodConfig, attrs: Record<string, unknown>) {
 
 describe("the collapsed preview's empty label is the config's", () => {
   for (const config of [TEX_POD_CONFIG, FOREST_POD_CONFIG]) {
-    it(`${config.kindLabel}: "${config.emptyLabel}"`, () => {
+    it(`${kindNoun(config.kind)}: "${config.emptyLabel}"`, () => {
       const view = renderPod(config, { source: "", collapsed: true });
       const empty = view.container.querySelector(".source-pod-preview-empty");
       expect(empty?.textContent).toBe(config.emptyLabel);
@@ -66,7 +67,7 @@ describe("the mode toggle: one stable name, state on aria-pressed", () => {
     const toggle = () => view.container.querySelector(".source-pod-mode-toggle") as HTMLElement;
     expect(toggle()).toBeTruthy();
     const name = toggle().getAttribute("aria-label");
-    expect(name).toBe(`Edit ${FOREST_POD_CONFIG.kindLabel} source`);
+    expect(name).toBe(`Edit ${kindNoun(FOREST_POD_CONFIG.kind)} source`);
     expect(toggle().getAttribute("aria-pressed")).toBe("false");
     const hintBefore = toggle().getAttribute("data-hint");
 

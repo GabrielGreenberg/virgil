@@ -58,55 +58,29 @@ import { trackSourceRange, type SourceRange } from "@/lib/float-source-range";
 import { nextWriteRefusal, type FloatWriteOutcome } from "@/lib/float-write-back";
 import { InlineError } from "@/components/InlineError";
 import { useMainEditable } from "@/components/editor-layout/contexts/use-main-editable";
+import { kindNoun } from "@/text-objects/text-object-registry";
+import type { TextObjectKind } from "@/text-objects/types";
 
 export type { SourceRange };
 
 /**
- * Kinds the source-missing banner can describe. Roughly tracks
- * `TextObjectKind` but intentionally collapses the persistent-node
- * variants into a small label set — "Source paragraph deleted",
- * "Source list deleted", etc. — since the banner is for the user and
- * doesn't need to distinguish bulletList vs orderedList (both →
- * "Source list deleted"). Block kinds that read distinctly to the user
- * (blockquote, codeBlock) get their own label. Add a new entry here when
- * a new TextObject kind ships a float body that this banner could surface.
+ * What the source-missing banner names. NOT a vocabulary of its own: the
+ * float's text-object kind, whose in-sentence name the registry row owns
+ * (`kindNoun`) — the same row the float HEADER above the banner reads, so the
+ * strip and the header name one thing (task 1694; the banner used to keep a
+ * private `KIND_LABEL` table that said "Source quote deleted" under a header
+ * that said "Block quote"). `noun` overrides it only where the float's body is
+ * WIDER than its kind: the heading float edits the whole section.
  */
-export type FloatSourceKind =
-  | "paragraph"
-  | "section"
-  | "list"
-  | "example"
-  | "linkedRange"
-  | "texBlock"
-  | "forestBlock"
-  | "blockquote"
-  | "codeBlock"
-  | "displayMath"
-  | "latexComment"
-  | "titleField"
-  | "listItem"
-  | "exampleItem"
-  | "figureBlock"
-  | "graphicsBlock";
+export interface FloatSourceName {
+  kind: TextObjectKind;
+  noun?: string;
+}
 
-const KIND_LABEL: Record<FloatSourceKind, string> = {
-  paragraph: "Source paragraph deleted",
-  section: "Source section deleted",
-  list: "Source list deleted",
-  example: "Source example deleted",
-  linkedRange: "Linked range deleted",
-  texBlock: "Source TeX block deleted",
-  forestBlock: "Source tree deleted",
-  blockquote: "Source quote deleted",
-  codeBlock: "Source code block deleted",
-  displayMath: "Source equation deleted",
-  latexComment: "Source comment deleted",
-  titleField: "Source title field deleted",
-  listItem: "Source list item deleted",
-  exampleItem: "Source example item deleted",
-  figureBlock: "Source figure deleted",
-  graphicsBlock: "Source graphic deleted",
-};
+/** The banner's sentence for a float whose source is gone. */
+export function sourceMissingText({ kind, noun }: FloatSourceName): string {
+  return `Source ${noun ?? kindNoun(kind)} deleted — edits here no longer reach the paper.`;
+}
 
 /**
  * Strip rendered when the float's source no longer exists in the main
@@ -124,9 +98,9 @@ const KIND_LABEL: Record<FloatSourceKind, string> = {
  */
 export function SourceMissingBanner({
   kind,
+  noun,
   onClose,
-}: {
-  kind: FloatSourceKind;
+}: FloatSourceName & {
   onClose: () => void;
 }) {
   useReportFloatSourceMissing();
@@ -142,7 +116,7 @@ export function SourceMissingBanner({
         </button>
       }
     >
-      {KIND_LABEL[kind]} — float is disconnected.
+      {sourceMissingText({ kind, noun })}
     </FloatStatusStrip>
   );
 }

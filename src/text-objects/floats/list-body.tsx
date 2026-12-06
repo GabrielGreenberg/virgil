@@ -264,7 +264,7 @@ export function ListBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind="list"
+      sourceKind={initial.typeName}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

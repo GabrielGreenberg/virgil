@@ -271,7 +271,7 @@ export function ExampleBlockBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind="example"
+      sourceKind="exampleBlock"
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

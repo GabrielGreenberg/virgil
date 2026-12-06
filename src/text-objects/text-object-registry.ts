@@ -278,6 +278,27 @@ function descriptorForContainer(
   };
 }
 
+/**
+ * A kind's name as it reads INSIDE a sentence ("Delete this tree?", "Edit
+ * LaTeX block source", "Source block quote deleted") — derived from the
+ * registry row's `label`, never re-typed (task 1694). The label is
+ * sentence-cased ("Tree", "Block quote"), so its first word is lower-cased —
+ * unless that word is itself a cased name ("LaTeX", "TeX"), which keeps its
+ * spelling.
+ */
+export function nounFromLabel(label: string): string {
+  const firstWord = /^\S+/.exec(label)?.[0] ?? "";
+  return /^[A-Z][a-z]*$/.test(firstWord)
+    ? label.charAt(0).toLowerCase() + label.slice(1)
+    : label;
+}
+
+/** {@link nounFromLabel} of `kind`'s registry label — THE in-sentence name of
+ *  a kind. Read lazily (call time), so a row's confirm may use it. */
+export function kindNoun(kind: TextObjectKind): string {
+  return nounFromLabel(TEXT_OBJECT_REGISTRY[kind].label);
+}
+
 /** Build a descriptor for an "atom block" kind (displayMath, texBlock,
  *  graphicsBlock, figureBlock). Atom blocks ALWAYS warn — there's no
  *  meaningful empty state to preview, so unlike `descriptorForSimpleBlock`
@@ -686,7 +707,10 @@ export const TEXT_OBJECT_REGISTRY: Record<TextObjectKind, TextObjectMeta> = {
     confirmDestructive: () => null,
   },
   texBlock: {
-    label: "TeX block",
+    // "LaTeX block" — what the user writes, and the ONE name every surface
+    // shows (task 1694: the pod, its float banner and the grab handle used to
+    // spell it three ways).
+    label: "LaTeX block",
     isSubObject: false,
     // Atom in the schema, but `selectable: false` — selection mechanics
     // route around it. Still classified as atom-block for grab-handle
@@ -710,7 +734,7 @@ export const TEXT_OBJECT_REGISTRY: Record<TextObjectKind, TextObjectMeta> = {
     // `="false"`), making the ghost a faithful static snapshot. No
     // `computeLabel`: `tex-block-body.tsx` never calls `setHeaderLabel`,
     // so the overlay's popout-mode header reads the static `meta.label`
-    // ("TeX block") — matching the real popout at handoff. Spawns at the
+    // ("LaTeX block") — matching the real popout at handoff. Spawns at the
     // source pod size; like every textobject float it skips FloatCard's
     // auto-fit grow burst (FloatingCards gates that on a non-textobject key).
     actions: ATOM_BLOCK_ACTIONS,
@@ -721,7 +745,7 @@ export const TEXT_OBJECT_REGISTRY: Record<TextObjectKind, TextObjectMeta> = {
     // by the parser/serializer for texBlock.
     dropAdapter: topLevelDropAdapter,
     confirmDestructive: (_doc, _uuid, action) =>
-      descriptorForAtomBlock("TeX block", action, {
+      descriptorForAtomBlock(kindNoun("texBlock"), action, {
         message: `${actionVerb(action).verb} this raw LaTeX block.`,
       }),
   },
@@ -749,7 +773,7 @@ export const TEXT_OBJECT_REGISTRY: Record<TextObjectKind, TextObjectMeta> = {
     // (src/lib/latex-markers.ts) just as `texBlock` does not.
     dropAdapter: topLevelDropAdapter,
     confirmDestructive: (_doc, _uuid, action) =>
-      descriptorForAtomBlock("tree", action, {
+      descriptorForAtomBlock(kindNoun("forestBlock"), action, {
         message: `${actionVerb(action).verb} this forest tree.`,
       }),
   },

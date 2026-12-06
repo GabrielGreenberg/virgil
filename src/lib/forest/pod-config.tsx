@@ -21,6 +21,7 @@ import { ForestTreeView } from "@/components/ForestTreeView";
 import { parseForestSource } from "./grammar";
 import type { SourcePodDerived } from "@/components/source-pod-derive";
 import type { SourcePodConfig } from "@/components/SourcePodNodeView";
+import { kindNoun } from "@/text-objects/text-object-registry";
 
 /**
  * Derive the pod's body and chrome from a forest env's source.
@@ -37,7 +38,7 @@ export function deriveForestPod(source: string): SourcePodDerived {
   }
   return {
     preview: null,
-    banner: <ForestRefusalBadge refusal={parse.refusal} kindLabel={FOREST_POD_CONFIG.kindLabel} />,
+    banner: <ForestRefusalBadge refusal={parse.refusal} kindLabel={kindNoun(FOREST_POD_CONFIG.kind)} />,
   };
 }
 
@@ -52,12 +53,11 @@ export function deriveForestPod(source: string): SourcePodDerived {
  * drives, at which point the suite stops speaking for what ships.
  */
 export const FOREST_POD_CONFIG: SourcePodConfig = {
+  // The kind's NAME and its delete confirm are the registry row's (task 1694).
+  kind: "forestBlock",
   hostClass: "forest-block",
   sourceAttr: "source",
   chipLabel: "forest",
-  kindLabel: "forest tree",
   emptyLabel: "(empty tree)",
-  confirmMessage:
-    "This will remove the forest tree and its source. You can undo with Cmd+Z.",
   derive: deriveForestPod,
 };

@@ -11,13 +11,16 @@
  */
 
 import { SourcePodFloatBody } from "./source-pod-body";
+import { TEX_POD_CONFIG } from "@/lib/tiptap/tex-pod-config";
 import type { TextObjectFloatBodyProps } from "../types";
 
 export function TexBlockBody(props: TextObjectFloatBodyProps) {
   return (
     <SourcePodFloatBody
       {...props}
-      config={{ kind: "texBlock", sourceAttr: "code", chipLabel: ".tex" }}
+      // The in-place pod's OWN config — never a float-side restatement of its
+      // kind, attr and chip (task 1694).
+      config={TEX_POD_CONFIG}
     />
   );
 }

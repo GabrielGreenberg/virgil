@@ -13,21 +13,17 @@
  */
 
 import { SourcePodFloatBody } from "./source-pod-body";
-import { deriveForestPod } from "@/lib/forest/pod-config";
+import { FOREST_POD_CONFIG } from "@/lib/forest/pod-config";
 import type { TextObjectFloatBodyProps } from "../types";
 
 export function ForestBlockBody(props: TextObjectFloatBodyProps) {
   return (
     <SourcePodFloatBody
       {...props}
-      config={{
-        kind: "forestBlock",
-        sourceAttr: "source",
-        chipLabel: "forest",
-        // The float is source-only; the derivation's BANNER half still travels,
-        // so lifting a refused tree does not lose the diagnosis.
-        derive: deriveForestPod,
-      }}
+      // The in-place pod's OWN config (task 1694). The float is source-only;
+      // the derivation's BANNER half still travels, so lifting a refused tree
+      // does not lose the diagnosis.
+      config={FOREST_POD_CONFIG}
     />
   );
 }
