@@ -88,6 +88,11 @@ export interface MenuCellState {
  * bold-is-on read as hovered). It LOSES to the roving fill by rule, so the
  * arrow cursor stays unambiguous even on an applied format; disabled wins over
  * both for the ink.
+ *
+ * At REST the background is left UNSET (task 1693), never `transparent`: an
+ * inline background beats the shell's `.hover-on-light:hover` class, so the
+ * old `"transparent"` silently killed every grid cell's hover fill — the same
+ * trap `menuRowRovingStyle` already avoids for the list rows.
  */
 export function menuCellToneStyle({
   roving,
@@ -100,7 +105,7 @@ export function menuCellToneStyle({
       ? "var(--menu-roving-bg)"
       : applied
         ? "var(--control-selected-tint)"
-        : "transparent",
+        : undefined,
     color: disabled ? "var(--ink-faint)" : applied ? "var(--control-selected-ink)" : ink,
     cursor: disabled ? "not-allowed" : "pointer",
   };
