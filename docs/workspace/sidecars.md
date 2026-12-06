@@ -1,4 +1,4 @@
-<!-- last-verified: 67de7f2b 2026-12-05 -->
+<!-- last-verified: ad181160 2026-12-06 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#public-type-registry -->
 <!-- covers-code: src/lib/types.ts, src/lib/storage-fsa.ts, src/hooks/useOrphanedFootnotes.ts -->
 <!-- type-externals: JSONContent (TipTap's editor-document type — the one name below that no registry covers-code source exports) -->
@@ -188,7 +188,8 @@ CutterSuggestionCard { kind: "suggestion"; id; createdAt; author: "human"|"ai";
                        status: "pending"|"applied"|"stale"|"accepted"|"rejected";
                        appliedChange?: { originalText; appliedAt };  // set on `applied`
                        selectedText?; links: Link[] }
-CutterGoal           { target: number; initialWords: number; setAt }
+CutterGoal           { target: number; initialCounts?: Partial<Record<Category, number>>;
+                       initialWords?: number /* legacy, read-only fallback */; setAt }
 ```
 
 The **suggestion** shape (the six text fields + `author` + `status`) is shared
