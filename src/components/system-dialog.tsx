@@ -25,7 +25,7 @@
  *   - Backdrop scrim + click-to-close (unless dismissable=false)
  *   - Esc to close — answered by ONE open dialog: the topmost modal, else the
  *     scrimless window containing focus, else the topmost (see `dialog-stack.ts`)
- *   - Every dismiss path — Esc, the backdrop, the scrimless outside-mousedown —
+ *   - Every dismiss path — Esc, the backdrop, the scrimless outside press —
  *     enters ONE door, `requestDismiss`, which ASKS `dismissGuard` before it
  *     closes. The shell has always owned every TRIGGER; until task 530 nothing
  *     owned what a dismissal COSTS, so a dialog holding real typed work
@@ -90,7 +90,8 @@
  * variant, one production caller" rule is now a CENSUS
  * (`system-dialog-variants-census.test.ts`), so this cannot recur silently.
  *
- * The scrimless variant closes on outside mousedown (skip via
+ * The scrimless variant closes on an outside press, read through the ONE
+ * outside-press door (`@/lib/outside-press`, task 1705; skip via
  * `ignoreOutsideSelector` for the trigger button).
  */
 
@@ -123,6 +124,7 @@ import {
   type DialogToken,
 } from "./dialog-stack";
 import { useDialogFocusRestore } from "./dialog-contract";
+import { subscribeOutsidePress } from "@/lib/outside-press";
 import { isPlainEnter, resolveDialogEnter } from "./dialog-enter-policy";
 import { isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
 import { useBackdropPress } from "@/lib/backdrop-press";
@@ -849,28 +851,28 @@ export default function SystemDialog({
   // selector, and any press another open dialog owns (`pointerOwnedElsewhere`).
   useEffect(() => {
     if (!open || !mounted || !scrimless || !onClose) return;
-    let armed = false;
-    const raf = requestAnimationFrame(() => {
-      armed = true;
-    });
-    const handler = (e: MouseEvent) => {
-      if (!armed || isDraggingRef.current) return;
-      const target = e.target as Element | null;
-      if (panelRef.current && target && panelRef.current.contains(target)) return;
+    // The press is read through the ONE outside-press door (task 1705):
+    // window-capture pointerdown, so a pane-divider press (which suppresses
+    // the compat mousedown) and a press on a control that stops mousedown
+    // propagation both still dismiss. The filters below are this dialog's
+    // own "inside" predicate.
+    const pressedInside = (node: Node | null): boolean => {
+      if (isDraggingRef.current) return true;
+      const target = node as Element | null;
+      if (panelRef.current && target && panelRef.current.contains(target))
+        return true;
       if (ignoreOutsideSelector && target?.closest?.(ignoreOutsideSelector))
-        return;
+        return true;
       // The press belongs to another dialog (a modal raised above this window,
       // or a sibling window's own frame) — that dialog answers it, not us
       // (task 1064; the pointer twin of the key path's `isKeyOwner`).
       if (tokenRef.current && pointerOwnedElsewhere(tokenRef.current, target))
-        return;
-      requestDismiss();
+        return true;
+      return false;
     };
-    document.addEventListener("mousedown", handler);
-    return () => {
-      cancelAnimationFrame(raf);
-      document.removeEventListener("mousedown", handler);
-    };
+    return subscribeOutsidePress(pressedInside, () => requestDismiss(), {
+      arm: "frame",
+    });
   }, [
     open,
     mounted,

@@ -63,6 +63,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
+import { subscribeOutsidePress } from "@/lib/outside-press";
 
 export interface UseMenuDismissOptions {
   /** The menu container — clicks inside it never dismiss. */
@@ -132,39 +133,14 @@ export function useMenuDismiss(opts: UseMenuDismissOptions): void {
 
   useEffect(() => {
     if (!open) return;
-    if (typeof window === "undefined") return;
-
-    // A press seen on `pointerdown` marks its own compat `mousedown` (dispatched
-    // in the same task) as already handled; the mark clears on the next task.
-    let pressHandled = false;
-    let clearMark: number | undefined;
-    const onPress = (e: Event) => {
-      if (isInside(e.target as Node | null, containerRef, getExcludes)) return;
-      onCloseRef.current();
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      pressHandled = true;
-      window.clearTimeout(clearMark);
-      clearMark = window.setTimeout(() => {
-        pressHandled = false;
-      }, 0);
-      onPress(e);
-    };
-    const onMouseDown = (e: MouseEvent) => {
-      if (pressHandled) return;
-      onPress(e);
-    };
-    // Defer so the opening click doesn't self-close.
-    const t = window.setTimeout(() => {
-      window.addEventListener("pointerdown", onPointerDown, true);
-      window.addEventListener("mousedown", onMouseDown, true);
-    }, 0);
-    return () => {
-      window.clearTimeout(t);
-      window.clearTimeout(clearMark);
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("mousedown", onMouseDown, true);
-    };
+    // The ONE outside-press door (task 1705): window-capture pointerdown with
+    // the compat-mousedown skip, armed a task later so the opening click
+    // doesn't self-close.
+    return subscribeOutsidePress(
+      (target) => isInside(target, containerRef, getExcludes),
+      () => onCloseRef.current(),
+      { arm: "task" },
+    );
     // getExcludes is a stable getter the caller controls; onClose rides a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, containerRef]);

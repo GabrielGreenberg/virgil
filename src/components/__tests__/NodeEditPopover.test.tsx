@@ -182,3 +182,62 @@ describe("NodeEditPopover — figure fork", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+// Task 1705 — the outside press is read through the ONE door (window-capture
+// pointerdown). Two presses the old bubble-phase document `mousedown` missed:
+// a pane-divider press (its pointerdown is preventDefault'ed, so no compat
+// mousedown ever fires) and a press on a control that stops mousedown
+// propagation (fold buttons, label/title annotations). Both must COMMIT.
+describe("NodeEditPopover — every outside press commits (task 1705)", () => {
+  it("a divider-style press (pointerdown, no mousedown) commits the edit", async () => {
+    const { onSave, onClose, textarea } = setupMath("x^2");
+    fireEvent.change(textarea, { target: { value: "y^3" } });
+    await flushRaf();
+    const divider = document.createElement("div");
+    divider.addEventListener("pointerdown", (e) => e.preventDefault());
+    document.body.appendChild(divider);
+    try {
+      fireEvent.pointerDown(divider);
+    } finally {
+      divider.remove();
+    }
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith("y^3");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("a press on a control that stops mousedown propagation still commits", async () => {
+    const { onSave, onClose, textarea } = setupFigure("\\includegraphics{a}");
+    fireEvent.change(textarea, { target: { value: "\\includegraphics{b}" } });
+    await flushRaf();
+    const fold = document.createElement("button");
+    fold.addEventListener("mousedown", (e) => e.stopPropagation());
+    document.body.appendChild(fold);
+    try {
+      fireEvent.mouseDown(fold);
+    } finally {
+      fold.remove();
+    }
+    expect(onSave).toHaveBeenCalledWith("\\includegraphics{b}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("pointerdown + its compat mousedown is ONE press (commits once)", async () => {
+    const { onSave, onClose, textarea } = setupMath("x^2");
+    fireEvent.change(textarea, { target: { value: "q" } });
+    await flushRaf();
+    fireEvent.pointerDown(document.body);
+    fireEvent.mouseDown(document.body);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("a press inside the popover does not commit", async () => {
+    const { onSave, onClose, textarea } = setupMath("x^2");
+    await flushRaf();
+    fireEvent.pointerDown(textarea);
+    fireEvent.mouseDown(textarea);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

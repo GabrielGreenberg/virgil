@@ -132,8 +132,13 @@ const LEDGER: Record<string, Row> = {
   },
   "components/menu/useMenuDismiss.ts": {
     scope: "open-state",
-    events: ["window.pointerdown", "window.mousedown", "window.keydown"],
-    why: "click-away (pointerdown; mousedown fallback, task 746) / Escape for an open menu",
+    events: ["window.keydown"],
+    why: "Escape for an open menu (its click-away rides the outside-press door, lib/outside-press.ts, task 1705)",
+  },
+  "lib/outside-press.ts": {
+    scope: "open-state",
+    events: ["window.pointerdown", "window.mousedown"],
+    why: "the ONE outside-press door (task 1705): armed only while a menu / popover / scrimless dialog is open; its disposer removes both",
   },
   "components/menu/useMenuKeyboard.ts": {
     scope: "open-state",
@@ -157,8 +162,8 @@ const LEDGER: Record<string, Row> = {
   },
   "components/system-dialog.tsx": {
     scope: "open-state",
-    events: ["document.keydown", "window.keydown", "document.mousedown"],
-    why: "key trap and outside-click for an open dialog",
+    events: ["document.keydown", "window.keydown"],
+    why: "key trap for an open dialog (its outside-click rides the outside-press door, task 1705)",
   },
   "hooks/useCollab.ts": {
     scope: "by-design",

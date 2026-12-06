@@ -3290,6 +3290,16 @@ Every variant shares the portal, the `SYSTEM_DIALOG_TOKENS` chrome, Esc/focus/
 placement, and z-tier. This is the positioning taxonomy — reach for the variant
 that matches the surface, don't reinvent the shell:
 
+**The outside press has ONE door** (task 1705): any floating surface that
+dismisses or commits on "the user pressed somewhere else" reads it through
+`subscribeOutsidePress` (`src/lib/outside-press.ts`) — window-capture
+`pointerdown`, compat-`mousedown` skip, deferred arm. `useMenuDismiss`,
+`NodeEditPopover` and the scrimless `SystemDialog` are its consumers. Never a
+hand-rolled `document.addEventListener("mousedown", …)`: it misses every pane
+divider press (their pointerdown is preventDefault'ed, so no mousedown fires)
+and, in bubble phase, every control that stops mousedown propagation.
+`outside-press-door-census.test.ts` pins it.
+
 | surface | `variant` | scrim | z-tier |
 | --- | --- | --- | --- |
 | modal / global-centered (confirm, alert, standalone modal) | `"modal"` (default) | yes | `MODAL_SCRIM_Z` |

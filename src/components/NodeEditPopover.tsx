@@ -45,6 +45,7 @@ import { isCommitEnter, isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/k
 import { chordPress, FIELD_COMMIT_SHORTCUT } from "@/lib/portable-chord";
 import { pressProps } from "@/lib/press-props";
 import { claimGestureKey } from "@/lib/pane-resize/pointer-invariants";
+import { subscribeOutsidePress } from "@/lib/outside-press";
 
 export type NodeEditFamily = "math" | "figure";
 
@@ -158,22 +159,18 @@ export default function NodeEditPopover({
   };
 
   // Click outside → commit (both families; reads the latest value via the ref).
+  // Read through the ONE outside-press door (task 1705): window-capture
+  // pointerdown, so a pane-divider press (which suppresses the compat
+  // mousedown) and an annotation/fold button that stops mousedown propagation
+  // both still commit — the edit is never left hanging.
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        commit();
-      }
-    };
-    const id = requestAnimationFrame(() => {
-      document.addEventListener("mousedown", handler);
-    });
-    return () => {
-      cancelAnimationFrame(id);
-      document.removeEventListener("mousedown", handler);
-    };
+    return subscribeOutsidePress(
+      (target) =>
+        !containerRef.current ||
+        (target !== null && containerRef.current.contains(target)),
+      () => commit(),
+      { arm: "frame" },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
