@@ -11,13 +11,14 @@
 //   4. no hand-typed margin-length fallback survives in the source.
 
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { renderHook } from "@testing-library/react";
 
 import defaults from "@/hooks/useViewPrefs.defaults.json";
 import { DEFAULT_EDITOR_MARGINS } from "@/lib/editor-margin-defaults";
 import { useMarginEdit } from "@/hooks/useMarginEdit";
+import { trackedFiles } from "./_source-scan";
 
 const SRC = path.resolve(__dirname, "../..");
 
@@ -50,21 +51,16 @@ describe("DEFAULT_EDITOR_MARGINS (task 1691)", () => {
   it("CENSUS: no `--editor-p*` read carries a hand-typed length fallback", () => {
     // A fallback is either absent (in-column consumers: the column always sets
     // the var) or the `--editor-p{l,r}-default` token pinned above.
-    const offenders: string[] = [];
-    const walk = (dir: string) => {
-      for (const name of readdirSync(dir)) {
-        const full = path.join(dir, name);
-        if (statSync(full).isDirectory()) {
-          if (name === "__tests__" || name === "node_modules") continue;
-          walk(full);
-        } else if (/\.(tsx?|css)$/.test(name)) {
-          const text = readFileSync(full, "utf-8");
-          const re = /var\(--editor-p[lrtb],\s*\d/g;
-          if (re.test(text)) offenders.push(path.relative(SRC, full));
-        }
-      }
-    };
-    walk(SRC);
+    const re = /var\(--editor-p[lrtb],\s*\d/;
+    const files = trackedFiles("src", /\.(tsx?|css)$/).filter(
+      (f) => !f.includes(`${path.sep}__tests__${path.sep}`),
+    );
+    // Non-vacuous: the walk must actually see the consumers it polices.
+    expect(files.some((f) => f.endsWith(`components${path.sep}Editor.tsx`))).toBe(true);
+    expect(files.some((f) => f.endsWith(`app${path.sep}globals.css`))).toBe(true);
+    const offenders = files
+      .filter((f) => re.test(readFileSync(f, "utf-8")))
+      .map((f) => path.relative(SRC, f));
     expect(offenders).toEqual([]);
   });
 });
