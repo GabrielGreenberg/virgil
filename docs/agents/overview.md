@@ -4,7 +4,7 @@
 
 # Virgil Overview
 
-**Current version:** 0.1.169 (mirrors `package.json`; bumped by `/cleanup-virgil`)
+**Current version:** 0.1.170 (mirrors `package.json`; bumped by `/cleanup-virgil`)
 
 
 ## What it is
