@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+//
+// Task 1691 — the shipped editor margins have ONE owner: the view-prefs
+// defaults JSON, read through DEFAULT_EDITOR_MARGINS. Five hand-typed copies of
+// an older set (88/72/40/40) had drifted from what ships (155/155/8/24), so
+// first render (prefs not yet hydrated) and every unset `--editor-p*` read
+// painted the wrong inset. This file pins:
+//   1. the constant IS the JSON;
+//   2. useMarginEdit's null-prefs margins ARE the constant;
+//   3. the CSS twin (`--editor-pl/pr-default` on :root) equals the constant;
+//   4. no hand-typed margin-length fallback survives in the source.
+
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { renderHook } from "@testing-library/react";
+
+import defaults from "@/hooks/useViewPrefs.defaults.json";
+import { DEFAULT_EDITOR_MARGINS } from "@/lib/editor-margin-defaults";
+import { useMarginEdit } from "@/hooks/useMarginEdit";
+
+const SRC = path.resolve(__dirname, "../..");
+
+describe("DEFAULT_EDITOR_MARGINS (task 1691)", () => {
+  it("is read from useViewPrefs.defaults.json, not re-typed", () => {
+    expect(DEFAULT_EDITOR_MARGINS).toEqual({
+      left: defaults.editorLeftMargin,
+      right: defaults.editorRightMargin,
+      top: defaults.editorTopMargin,
+      bottom: defaults.editorBottomMargin,
+    });
+  });
+
+  it("is what useMarginEdit paints before prefs hydrate (viewPrefs null)", () => {
+    const { result } = renderHook(() => useMarginEdit({ viewPrefs: null }));
+    expect(result.current.effective).toEqual(DEFAULT_EDITOR_MARGINS);
+  });
+
+  it("the CSS fallback twin on :root equals the constant", () => {
+    const css = readFileSync(path.join(SRC, "app/globals.css"), "utf-8");
+    const read = (name: string) => {
+      const m = css.match(new RegExp(`${name}:\\s*(\\d+)px;`, "g")) ?? [];
+      expect(m, `${name} must be declared exactly once`).toHaveLength(1);
+      return Number(/(\d+)px/.exec(m[0]!)![1]);
+    };
+    expect(read("--editor-pl-default")).toBe(DEFAULT_EDITOR_MARGINS.left);
+    expect(read("--editor-pr-default")).toBe(DEFAULT_EDITOR_MARGINS.right);
+  });
+
+  it("CENSUS: no `--editor-p*` read carries a hand-typed length fallback", () => {
+    // A fallback is either absent (in-column consumers: the column always sets
+    // the var) or the `--editor-p{l,r}-default` token pinned above.
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const full = path.join(dir, name);
+        if (statSync(full).isDirectory()) {
+          if (name === "__tests__" || name === "node_modules") continue;
+          walk(full);
+        } else if (/\.(tsx?|css)$/.test(name)) {
+          const text = readFileSync(full, "utf-8");
+          const re = /var\(--editor-p[lrtb],\s*\d/g;
+          if (re.test(text)) offenders.push(path.relative(SRC, full));
+        }
+      }
+    };
+    walk(SRC);
+    expect(offenders).toEqual([]);
+  });
+});

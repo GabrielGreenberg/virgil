@@ -5,6 +5,7 @@ import { useUnmountEnding } from "@/lib/pane-resize/use-unmount-ending";
 import type React from "react";
 
 import type { ViewPrefs } from "./useViewPrefs";
+import { DEFAULT_EDITOR_MARGINS } from "@/lib/editor-margin-defaults";
 import {
   MARGINALIA_CHEVRON_INSET,
   MARGINALIA_MIN_MARGIN_LEFT,
@@ -44,8 +45,9 @@ import {
  * The four scalar prefs (`editor{Left,Right,Top,Bottom}Margin`) stay
  * on disk for zero-migration safety. The axes model is reconstructed
  * on read (`symmetric` iff l === r / t === b) and re-flattened to
- * four scalars on save. Reader's hardcoded 88/72/40/40 fallbacks are
- * unaffected.
+ * four scalars on save. Before prefs hydrate, the margins are the
+ * shipped defaults (`DEFAULT_EDITOR_MARGINS`, read from the defaults JSON —
+ * task 1691); nothing re-types them.
  *
  * ── Keystroke sanctity ──────────────────────────────────────────────
  * This hook adds zero per-keystroke work. The Escape listener is
@@ -293,10 +295,12 @@ export function useMarginEdit({
 
   const persisted: Margins = useMemo(
     () => ({
-      left: viewPrefs?.prefs.editorLeftMargin ?? 88,
-      right: viewPrefs?.prefs.editorRightMargin ?? 72,
-      top: viewPrefs?.prefs.editorTopMargin ?? 40,
-      bottom: viewPrefs?.prefs.editorBottomMargin ?? 40,
+      // Before prefs hydrate (viewPrefs null) the shipped defaults paint —
+      // read from the defaults JSON, never re-typed (task 1691).
+      left: viewPrefs?.prefs.editorLeftMargin ?? DEFAULT_EDITOR_MARGINS.left,
+      right: viewPrefs?.prefs.editorRightMargin ?? DEFAULT_EDITOR_MARGINS.right,
+      top: viewPrefs?.prefs.editorTopMargin ?? DEFAULT_EDITOR_MARGINS.top,
+      bottom: viewPrefs?.prefs.editorBottomMargin ?? DEFAULT_EDITOR_MARGINS.bottom,
     }),
     [
       viewPrefs?.prefs.editorLeftMargin,

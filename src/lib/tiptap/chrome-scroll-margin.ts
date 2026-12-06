@@ -31,6 +31,8 @@
  * the getter each read.
  */
 
+import { DEFAULT_EDITOR_MARGINS } from "@/lib/editor-margin-defaults";
+
 /** Read a px-valued CSS custom property off `el` (resolving the cascade). Returns
  *  `fallback` when the var is unset or does not reduce to a parseable number. */
 function readPxVar(el: Element, name: string, fallback: number): number {
@@ -51,12 +53,18 @@ function readPxVar(el: Element, name: string, fallback: number): number {
  *
  * `--chrome-top` is emitted as plain px (= --pod-top + --pod-header-h), so it
  * parses directly; the fallback (38 = 8px gap + 30px header) only applies if the
- * var is unset. `--editor-pt` defaults to 40. Read LIVE (the margin-edit guide
+ * var is unset. `--editor-pt` falls back to the shipped top margin
+ * (`DEFAULT_EDITOR_MARGINS`, task 1691). Read LIVE (the margin-edit guide
  * mutates `--editor-pt` with no render), never cached.
  */
+const CHROME_TOP_FALLBACK = 38;
+
 export function chromeTopInset(dom: Element | null | undefined): number {
-  if (!dom) return 78;
-  return readPxVar(dom, "--chrome-top", 38) + readPxVar(dom, "--editor-pt", 40);
+  if (!dom) return CHROME_TOP_FALLBACK + DEFAULT_EDITOR_MARGINS.top;
+  return (
+    readPxVar(dom, "--chrome-top", CHROME_TOP_FALLBACK) +
+    readPxVar(dom, "--editor-pt", DEFAULT_EDITOR_MARGINS.top)
+  );
 }
 
 /** A per-side `scrollMargin` object. left/right stay 0; top = content-area top
@@ -68,8 +76,8 @@ export function chromeAwareScrollMargin(getEditorDom: () => HTMLElement | null) 
   const topInset = (): number => chromeTopInset(getEditorDom());
   const bottomInset = (): number => {
     const dom = getEditorDom();
-    if (!dom) return 40;
-    return readPxVar(dom, "--editor-pb", 40);
+    if (!dom) return DEFAULT_EDITOR_MARGINS.bottom;
+    return readPxVar(dom, "--editor-pb", DEFAULT_EDITOR_MARGINS.bottom);
   };
   return {
     left: 0,
