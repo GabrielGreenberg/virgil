@@ -412,14 +412,20 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
         return;
       }
 
-      // Defense-in-depth (task 145): the grab-bar's SELECTION ref reaches this
-      // legacy dispatcher DIRECTLY, bypassing `runAction`'s applies() gate. The
-      // menu decoration greys a container-invalid action (a selection inside a
-      // titleField/codeBlock/latexComment can't click Citation/footnote/
-      // suggest-edit/highlight), but re-check here too via the SSOT
-      // `blockRangeAllowsAction` so no inline atom/mark can land in a block
-      // whose schema rejects it — even by a programmatic dispatch — the
-      // enforcement point is not the menu alone.
+      // Defense-in-depth (task 145). A MENU click is already gated: every
+      // grab/⚡ card row commits through `decorateCardRow`
+      // (MenuItemsFromRegistry.tsx), which asks `actionGate(row, ctx)` — pen ∧
+      // host ∧ the row's own applies() — against the click-time ctx before it
+      // dispatches (task 228 stage 6), so a container-invalid action (a
+      // selection inside a titleField/codeBlock/latexComment clicking
+      // Citation/footnote/suggest-edit/highlight) is refused there. This
+      // dispatcher re-checks anyway, via the SSOT `blockRangeAllowsAction`,
+      // because (a) it is reachable by paths that never pass through a
+      // decorated row — a programmatic dispatch, any future caller — and (b)
+      // the range it splices is the RESOLVED range, which need not be the ref
+      // the menu probed (the task-148 reason below). The enforcement point is
+      // therefore not the menu alone: no inline atom/mark can land in a block
+      // whose schema rejects it.
       //
       // task 148 dropped the `ref.kind === "selection"` restriction, and the
       // reason is the same reason the menu had to stop reading a container's
@@ -1641,11 +1647,13 @@ const LIFECYCLE_ACTIONS: ReadonlySet<DragHandleAction> =
 // The card actions whose result is an INLINE ATOM (footnote/citation) or an
 // inline MARK (highlight/suggest-edit) embedded in the block's text — so the
 // containing block's schema decides whether they're valid. Task 145 re-checks
-// the container for these on dispatch as defense-in-depth: the menu decoration
-// greys them (so a user can't click through), but the grab bar reaches this
-// dispatcher directly, bypassing `runAction`, so the dispatch itself also
-// guards — no `\title{\cite{}}` corruption / dead codeBlock click can land even
-// by a programmatic dispatch. Lifecycle actions are NOT here: a selection
+// the container for these on dispatch as defense-in-depth. The menu click is
+// gated first — `decorateCardRow`'s commit asks `actionGate` (applies()
+// included) at click time — but the dispatcher is also reachable without a
+// decorated row (a programmatic dispatch, any future caller), and it splices
+// the RESOLVED range rather than the probed ref, so the dispatch itself also
+// guards — no `\title{\cite{}}` corruption / dead codeBlock click can land by
+// any path. Lifecycle actions are NOT here: a selection
 // delete/archive acts on the selected TEXT (always safe), not on the singleton
 // title block the curated set protects — gating those would over-grey.
 //
