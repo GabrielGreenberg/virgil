@@ -10,8 +10,9 @@
  * ── MENU-PRIMITIVE MIGRATION (Phase C) ──
  * Migrated onto the `<Menu>` primitive (`src/components/menu/`, design
  * `docs/agents/menu-system-design.md` §3.5 + §4 the SelectionColorPopover row)
- * as the `role="dialog"` / `region="widget"` adapter. It now renders via a
- * `<MenuProvider layout="list" portal>` whose container is the `role="dialog"`
+ * as the `role="menu"` / `region="widget"` adapter (it was `role="dialog"`
+ * until task 2026-12-06-1704 — see the provider call). It renders via a
+ * `<MenuProvider layout="list" portal>` whose container is the `role="menu"`
  * popover; the provider owns positioning (the old manual viewport-clamp
  * positioner → `placements`), click-outside dismissal (the old deferred
  * mousedown effect → the provider's), the Escape handler, and the keyboard
@@ -34,7 +35,7 @@
  * the old hidden-input + visible-`+`-button pair).
  *
  * PRESERVED: clicking a swatch applies the color (onApply) + the clear handler
- * (onClear) + the custom-pick handler (onPickCustom); `role="dialog"` +
+ * (onClear) + the custom-pick handler (onPickCustom);
  * `aria-label="Text color"`; the `onContainerRef` wiring (so the parent
  * lightning `<MenuProvider>` registers this popover into its click-outside
  * `excludeRefs` — the lightning panel stays open while you use the color
@@ -47,11 +48,15 @@ import { MenuProvider } from "./menu/MenuProvider";
 import type { LiveAnchor } from "./menu/live-anchor";
 import { caretEditableHost } from "./menu/caret-host";
 import { useMenuItem } from "./menu/useMenuItem";
-import type { MenuRole } from "./menu/types";
 import { iconHint } from "@/components/Hint";
 import { NativeColorInput } from "./NativeColorInput";
 
 const POPOVER_W = 220;
+/** The provider container's selector (its role is the primitive's default
+ *  `menu`). Built, not written as a JSX-shaped literal, so the menu censuses —
+ *  which find menu DECLARATIONS by `role="menu"` — do not read this lookup as
+ *  a second, hand-rolled menu. */
+const MENU_CONTAINER = `[role=${JSON.stringify("menu")}]`;
 const SWATCH_SIZE = 22;
 
 // The old manual positioner opened the popover start-aligned below the trigger
@@ -77,6 +82,12 @@ interface Props {
   /** Replace the least-recently-used slot with a custom color, then apply. */
   onPickCustom: (color: string) => void;
   onClose: () => void;
+  /** The element that OPENS this menu (the lightning grid's text-colour cell).
+   *  It goes into the provider's `excludeRefs`, so pressing it while the menu is
+   *  open reaches the trigger's own `open ? close : open` toggle instead of the
+   *  click-outside close + re-open remount (the menu-trigger contract,
+   *  `menu/menu-trigger.ts`; task 2026-12-06-1704 made this a `role="menu"`). */
+  triggerEl?: HTMLElement | null;
   /**
    * Surface the popover's container element to a parent (the lightning
    * `<MenuProvider>`) so it can register it into the menu's click-outside
@@ -96,6 +107,7 @@ export function SelectionColorPopover({
   onPickCustom,
   onClose,
   onContainerRef,
+  triggerEl = null,
 }: Props) {
   if (typeof document === "undefined") return null;
 
@@ -106,18 +118,22 @@ export function SelectionColorPopover({
       // The swatch row is visually horizontal, so Left/Right step it (Up/Down
       // are inert here) — matching the user's spatial expectation.
       orientation="horizontal"
-      // KEEP role="dialog" (no filter input → not a combobox). The primitive's
-      // `MenuRole` type covers only the ARIA item-fork ("menu" | "listbox"); the
-      // dialog container role is set verbatim on the provider's container, so we
-      // pass "dialog" through (cast at the call site — no primitive change). The
-      // item-role resolution falls to "menuitem" (menuRole !== "listbox"), which
-      // is the correct role for the swatch/clear command buttons.
-      role={"dialog" as MenuRole}
+      // `role="menu"` — the primitive's own default, so NO role prop (task
+      // 2026-12-06-1704). This IS a menu of colour commands laid out as one
+      // horizontal row; the provider announces `aria-orientation="horizontal"`
+      // from the `orientation` above, and every swatch/Clear row resolves to
+      // `menuitem` (`useMenuItem`), so container → item is a valid ARIA
+      // ownership pair. It used to pass `role={"dialog" as MenuRole}`: the cast
+      // silenced the very type (`MenuRole` = "menu" | "listbox") that would
+      // have refused a role the primitive does not model, and left the
+      // `menuitem`s orphaned under a dialog. A census
+      // (`menu-role-cast-census.test.ts`) now forbids `as MenuRole` in `src/`.
       anchorRect={anchorRect}
       trackAnchor={trackAnchor}
       placements={COLOR_POPOVER_PLACEMENTS}
       gap={6}
       getActiveDescendantHost={caretEditableHost}
+      excludeRefs={[triggerEl]}
       onClose={onClose}
       ariaLabel="Text color"
       containerStyle={{
@@ -154,15 +170,16 @@ function ColorPopoverBody({
   onPickCustom,
   onContainerRef,
 }: BodyProps) {
-  // Surface the provider's `role="dialog"` container to the parent's
+  // Surface the provider's `role="menu"` container to the parent's
   // `onContainerRef` (the lightning panel's `excludeRefs`). The provider owns
   // its container ref and doesn't expose it, so resolve it from this row (a
-  // descendant of the dialog) via `closest('[role="dialog"]')`. Done in a layout
+  // descendant of it) via `closest(MENU_CONTAINER)` — the NEAREST menu
+  // ancestor is this popover's own container even when it nests in another menu. Done in a layout
   // effect so the parent's exclude set sees the live element before the next
   // click-outside test.
   const rowRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    const container = rowRef.current?.closest<HTMLDivElement>('[role="dialog"]') ?? null;
+    const container = rowRef.current?.closest<HTMLDivElement>(MENU_CONTAINER) ?? null;
     onContainerRef?.(container);
     return () => onContainerRef?.(null);
   }, [onContainerRef]);

@@ -3,19 +3,22 @@
 // SelectionColorPopover on the <Menu> primitive (Phase C): behavior PARITY +
 // the new arrow nav over the swatches. Drives the REAL component through the
 // full primitive stack (MenuProvider + useMenuItem + useMenuKeyboard) as the
-// `role="dialog"` / `region="widget"` adapter:
+// `role="menu"` / `region="widget"` adapter (task 2026-12-06-1704 — it was a
+// `role="dialog"` cast that orphaned its `menuitem`s):
 //
 //   - clicking a swatch applies that color (onApply); clicking clear strips it
 //     (onClear); the native color input fires onPickCustom on change;
-//   - the container is role="dialog" + aria-label="Text color" (the selector the
-//     lightning panel's exclusion test pins);
+//   - the container is role="menu" + aria-orientation="horizontal" +
+//     aria-label="Text color" (the selector the lightning panel's exclusion
+//     test pins), and every roving row is a `menuitem` — a valid ARIA
+//     ownership pair;
 //   - Up/Down arrow nav moves a visible data-active highlight over the swatches
 //     + clear; Enter applies the active swatch;
 //   - the native <input type="color"> registers as a region="widget"
 //     focus-island — skipped by roving (never data-active) but Tab-reachable
 //     (no tabIndex=-1);
 //   - Escape closes (onClose); click-outside dismisses;
-//   - onContainerRef reports the dialog container (the parent-exclusion wiring),
+//   - onContainerRef reports the menu container (the parent-exclusion wiring),
 //     and a mousedown inside it is treated as "inside";
 //   - the active swatch's domId mirrors onto a focused contentEditable's
 //     aria-activedescendant (NO focus move to the swatch).
@@ -48,7 +51,7 @@ function key(k: string, opts: KeyboardEventInit = {}) {
 }
 
 function popover(): HTMLElement {
-  return document.querySelector('div[role="dialog"][aria-label="Text color"]') as HTMLElement;
+  return document.querySelector('div[role="menu"][aria-label="Text color"]') as HTMLElement;
 }
 
 function swatchButtons(): HTMLButtonElement[] {
@@ -83,9 +86,28 @@ function renderPopover(
 }
 
 describe("SelectionColorPopover — click parity", () => {
-  it("renders role=dialog + aria-label='Text color'", () => {
+  it("renders role=menu + aria-label='Text color'", () => {
     renderPopover();
     expect(popover()).toBeTruthy();
+  });
+
+  it("container and rows form a valid ARIA ownership pair (task 2026-12-06-1704)", () => {
+    renderPopover();
+    const menu = popover();
+    // A role the primitive MODELS (`MenuRole`), not a cast past it.
+    expect(menu.getAttribute("role")).toBe("menu");
+    // The swatch row is horizontal and says so (menu defaults to vertical).
+    expect(menu.getAttribute("aria-orientation")).toBe("horizontal");
+    // Every roving row (swatches + Clear) is a `menuitem`, whose required
+    // context role is `menu` — and its nearest owning role IS this container.
+    const rows = Array.from(menu.querySelectorAll("button"));
+    expect(rows.length).toBe(PALETTE.length + 1);
+    for (const row of rows) {
+      expect(row.getAttribute("role")).toBe("menuitem");
+      expect(row.parentElement!.closest("[role]")).toBe(menu);
+    }
+    // No dialog wraps the menu items.
+    expect(menu.closest('[role="dialog"]')).toBeNull();
   });
 
   it("clicking a swatch fires onApply with that color", () => {
@@ -241,14 +263,14 @@ describe("SelectionColorPopover — Escape + click-outside", () => {
 });
 
 describe("SelectionColorPopover — parent-exclusion (onContainerRef)", () => {
-  it("reports the role=dialog container on mount and null on unmount", () => {
+  it("reports the role=menu container on mount and null on unmount", () => {
     const onContainerRef = vi.fn();
     const { unmount } = renderPopover({ onContainerRef });
-    // The first non-null call is the live dialog container.
+    // The first non-null call is the live menu container.
     const reported = onContainerRef.mock.calls.map((c) => c[0]).find((el) => el !== null);
     expect(reported).toBeTruthy();
     expect(reported).toBe(popover());
-    expect((reported as HTMLElement).getAttribute("role")).toBe("dialog");
+    expect((reported as HTMLElement).getAttribute("role")).toBe("menu");
 
     onContainerRef.mockClear();
     unmount();

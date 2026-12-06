@@ -70,7 +70,7 @@ import { MenuProvider } from "./menu/MenuProvider";
 import type { MenuFamilyTest } from "./menu/menu-family";
 import { elementAnchor, type LiveAnchor } from "./menu/live-anchor";
 import { caretEditableHost } from "./menu/caret-host";
-import { useCloseOnDisabledEdge } from "./menu/menu-trigger";
+import { menuTriggerAria, useCloseOnDisabledEdge, useMenuTrigger } from "./menu/menu-trigger";
 import { MenuGrid, MenuList } from "./menu/regions";
 import {
   MenuItemsFromRegistry,
@@ -318,6 +318,16 @@ export function ActionsMenuPanel({
   // replaces the brittle `querySelector('div[aria-label="Text color"]')` the
   // pre-migration click-outside effect used (design §3.2 / R8).
   const [colorPopoverEl, setColorPopoverEl] = useState<HTMLElement | null>(null);
+  // The colour cell is the TRIGGER of the colour popover, which is a
+  // `role="menu"` (task 2026-12-06-1704) — so it owes the menu-trigger contract
+  // (`menu/menu-trigger.ts`): it announces the popup (`aria-haspopup="menu"` +
+  // `aria-expanded`), sits in the popover's `excludeRefs`, and its activation
+  // reads `open ? close : open`.
+  const {
+    triggerEl: colorTriggerEl,
+    triggerRef: colorTriggerRef,
+    triggerProps: colorTriggerProps,
+  } = useMenuTrigger<HTMLButtonElement>({ open: colorPopoverAnchor !== null });
   // Stash the selection range so the color popover can re-apply it after
   // the native color picker steals focus. TRACKED (task 1314): the range
   // follows edits landing while the popover is open, so the pick colours the
@@ -472,6 +482,11 @@ export function ActionsMenuPanel({
     const landed = tracked && !stashed ? false : applyTextColor(gridCellCtx(stashed), color);
     if (landed && color !== null) bumpColorToFront(color);
     setColorPopoverAnchor(null);
+    releaseStash();
+  };
+  const closeColorPopover = () => {
+    setColorPopoverAnchor(null);
+    setColorPopoverEl(null);
     releaseStash();
   };
   const applyColor = (color: string) => commitColor(color);
@@ -678,6 +693,10 @@ export function ActionsMenuPanel({
                   disabled={gridCellDisabled("text-color")}
                   lastAppliedColor={lastAppliedColor}
                   cellRef={colorCellRef}
+                  open={colorPopoverAnchor !== null}
+                  triggerRef={colorTriggerRef}
+                  triggerProps={colorTriggerProps}
+                  onCloseMenu={closeColorPopover}
                   run={(rect) => runGridAction("text-color", { anchorRect: rect })}
                 />
               );
@@ -739,11 +758,8 @@ export function ActionsMenuPanel({
             onClear={clearColor}
             onPickCustom={applyColor}
             onContainerRef={setColorPopoverEl}
-            onClose={() => {
-              setColorPopoverAnchor(null);
-              setColorPopoverEl(null);
-              releaseStash();
-            }}
+            triggerEl={colorTriggerEl}
+            onClose={closeColorPopover}
           />
         )}
       </MenuProvider>
@@ -867,6 +883,10 @@ function ColorGridCell({
   disabled,
   lastAppliedColor,
   cellRef,
+  open,
+  triggerRef,
+  triggerProps,
+  onCloseMenu,
   run,
 }: {
   row: number;
@@ -875,6 +895,14 @@ function ColorGridCell({
   lastAppliedColor: string;
   /** Mirrors the cell element out for the popover's live anchor (task 747). */
   cellRef?: { current: HTMLButtonElement | null };
+  /** Whether the colour popover this cell opens is open. */
+  open: boolean;
+  /** The menu-trigger contract's pieces (`useMenuTrigger` in the panel): the
+   *  element setter feeding the popover's `excludeRefs`, and the popup ARIA. */
+  triggerRef: (el: HTMLButtonElement | null) => void;
+  triggerProps: ReturnType<typeof menuTriggerAria>;
+  /** The toggle's CLOSE half — activating the cell while its popover is open. */
+  onCloseMenu: () => void;
   run: (rect: DOMRect) => void;
 }) {
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -886,7 +914,9 @@ function ColorGridCell({
     coords: { row, col },
     disabled,
     // Keyboard activation (Enter/Space) has no mouse rect → anchor on the cell.
+    // A real toggle: activating it while the popover is open closes it.
     run: () => {
+      if (open) return onCloseMenu();
       const rect = btnRef.current?.getBoundingClientRect();
       if (rect) run(rect);
     },
@@ -898,15 +928,19 @@ function ColorGridCell({
       ref={(el) => {
         btnRef.current = el;
         if (cellRef) cellRef.current = el;
+        triggerRef(el);
         itemProps.ref(el);
       }}
       type="button"
+      {...triggerProps}
       {...actionHint(VIRGIL_ACTION_REGISTRY["text-color"], why)}
       disabled={disabled}
       onClick={
         disabled
           ? itemProps.onClick
-          : (e) => run(e.currentTarget.getBoundingClientRect())
+          : open
+            ? onCloseMenu
+            : (e) => run(e.currentTarget.getBoundingClientRect())
       }
       className={gridCellClassName(disabled, "flex-col")}
       style={{

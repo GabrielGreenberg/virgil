@@ -101,18 +101,13 @@ export default function PanelThemePicker({ panelKey }: { panelKey: PanelThemeKey
       ariaLabel={label}
       // Grid above list — the swatch grid, then the reset row.
       layout="composite"
-      // `role="menu"` (the shell default), deliberately NOT the
-      // `role={"dialog" as MenuRole}` cast its `SelectionColorPopover` twin
-      // ships. That cast is only coherent WITH the rest of the dialog pattern:
-      // the popover pairs it with `getActiveDescendantHost`, so a focused
-      // element carries `aria-activedescendant` and the roving cursor is
-      // announced. `AnchoredMenu` has no such host — focus stays on the trigger
-      // and every item is `tabIndex: -1` — so a dialog role here would leave a
-      // screen-reader user with a "dialog popup" they cannot enter, containing
-      // `menuitem`s with no owning menu (the item role forks only on
-      // "listbox"). These are commands; a menu that happens to lay its items out
-      // as a grid is the honest description, and it keeps trigger → container →
-      // item a valid chain.
+      // `role="menu"` (the shell default). These are commands; a menu that
+      // happens to lay its items out as a grid is the honest description, and
+      // it keeps trigger → container → item a valid chain. (Its
+      // `SelectionColorPopover` twin once cast `role={"dialog" as MenuRole}`,
+      // which orphaned its `menuitem`s under a dialog — the item role forks only
+      // on "listbox" — and is now a plain menu too; `menu-role-cast-census`
+      // forbids the cast, task 2026-12-06-1704.)
       // The old popover was `right-0` — the picker sits at the LEFT of a
       // panel-header kebab whose own menu is only `min-w-[100px]` wide, so a
       // 168px grid start-aligned to the swatch would overhang the kebab's right

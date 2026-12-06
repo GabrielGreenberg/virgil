@@ -43,6 +43,9 @@ const TRIGGERLESS: Record<string, string> = {
 const TRIGGER_SITES: Record<string, string[]> = {
   // The ⚡ bolt renders the lightning panel.
   "src/components/ActionsMenuPanel.tsx": ["src/components/SelectionActionsMenu.tsx"],
+  // The lightning grid's text-colour cell opens the colour popover (a
+  // `role="menu"` since task 2026-12-06-1704).
+  "src/components/SelectionColorPopover.tsx": ["src/components/ActionsMenuPanel.tsx"],
   // The type chip is painted at NodeView construction and re-painted on
   // open/close by the pane that owns the menu state.
   "src/components/HeadingTypeMenu.tsx": [
