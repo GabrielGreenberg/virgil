@@ -35,7 +35,7 @@ import { useMainEditable } from "@/components/editor-layout/contexts/use-main-ed
 import { useDocWriteHandleOrNull } from "@/components/editor-layout/DocPipeline";
 import { buildEditorExtensions } from "@/lib/editor-extensions";
 import { useSpellcheckPortRef } from "@/lib/spell/spellcheck-context";
-import { applyExpexWidthVars, getExpexColumnWidths } from "@/lib/tiptap/expex";
+import { useMainExpexWidths } from "@/hooks/useMainExpexWidths";
 import {
   landFloatWrite,
   nextWriteRefusal,
@@ -388,18 +388,11 @@ function ExampleCardEditor({
   // example aligned), so the card reads the MAIN editor's plugin state through
   // `getExpexColumnWidths` — not its own one-block doc, which would give (3) a
   // 1.5em column in a paper whose main text uses 4ch — and applies them with
-  // the shared `applyExpexWidthVars`, the SAME apply the plugin uses. A width
+  // the shared `applyExpexWidthVars`, the SAME apply the plugin uses — via the
+  // one `useMainExpexWidths` hook (task 1701). A width
   // change only follows a renumber / item change, which bumps `rev.examples`
   // (or this block's `contentRev`), so this never runs per keystroke.
-  useEffect(() => {
-    if (!editor) return;
-    applyExpexWidthVars(
-      editor.view.dom as HTMLElement,
-      mainEditor
-        ? getExpexColumnWidths(mainEditor.state)
-        : { numWidth: null, markerWidth: null },
-    );
-  }, [editor, mainEditor, rev.examples, contentRev]);
+  useMainExpexWidths(editor, mainEditor, `${rev.examples}:${contentRev}`);
 
   const content = <EditorContent editor={editor} />;
   if (clampLines) {

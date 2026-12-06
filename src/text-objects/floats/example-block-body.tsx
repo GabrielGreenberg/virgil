@@ -30,14 +30,14 @@
 
 import { scrollWithinOwnBox } from "@/lib/tiptap/contained-scroll";
 import { useMainLabelRenameConfirm } from "@/hooks/useMainLabelRenameConfirm";
-import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
+import { type RefObject, useCallback, useMemo, useRef } from "react";
 import { useEditor, EditorContent, type JSONContent } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorHandle } from "@/components/Editor";
 import { buildEditorExtensions } from "@/lib/editor-extensions";
 import { useSpellcheckPortRef } from "@/lib/spell/spellcheck-context";
 import { findSourceNodeByUuid } from "@/lib/float-source-range";
-import { applyExpexWidthVars, getExpexColumnWidths } from "@/lib/tiptap/expex";
+import { useMainExpexWidths } from "@/hooks/useMainExpexWidths";
 import { useStructuralRevisions } from "@/hooks/useStructuralRevisions";
 import { useDocWriteHandleOrNull } from "@/components/editor-layout/DocPipeline";
 import {
@@ -243,26 +243,12 @@ export function ExampleBlockBody({
   });
 
 
-  // Doc-adaptive column widths (backlog #25, task 1666). The float omits
-  // ExpexNumbering and is portaled outside the main editor's DOM, so it can't
-  // inherit the main container's vars. The widths are DOC-WIDE, so read the
-  // MAIN editor's plugin state (`getExpexColumnWidths`) — never this block's
-  // own number, which misaligns with main text — and apply them with the ONE
-  // `applyExpexWidthVars` door on the float editor's DOM. Re-applied on
-  // `rev.examples`: a renumber `(9)`→`(10)` or a sub-item add (a long roman)
-  // is a structural example change, so a popped `(10)` re-widens instead of
-  // wrapping. Never per keystroke (an O(1) plugin-state read on a structural
-  // signal).
+  // Doc-adaptive column widths (backlog #25, task 1666): the float omits
+  // ExpexNumbering and is portaled outside main's DOM, so it takes MAIN's
+  // doc-wide widths through the one shared read+apply (task 1701), re-applied
+  // on `rev.examples` (a renumber `(9)`→`(10)` re-widens), never per keystroke.
   const rev = useStructuralRevisions(mainEditor);
-  useEffect(() => {
-    if (!floatEditor) return;
-    applyExpexWidthVars(
-      floatEditor.view.dom as HTMLElement,
-      mainEditor
-        ? getExpexColumnWidths(mainEditor.state)
-        : { numWidth: null, markerWidth: null },
-    );
-  }, [floatEditor, mainEditor, rev.examples]);
+  useMainExpexWidths(floatEditor, mainEditor, rev.examples);
 
   return (
     <FloatBodyFrame
