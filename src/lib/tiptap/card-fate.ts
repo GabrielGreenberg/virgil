@@ -37,9 +37,10 @@
 //     transaction (ProseMirror redraws any DOM the browser already mutated —
 //     its DOM-change reader re-renders a dirty view whose state did not move),
 //     the host's handler asks, and on an answer the SAME transaction is
-//     re-dispatched carrying `CARD_FATE_META`, with the card side settled first
-//     and bound to the delete's history event (`withHistoryCompanion`), so the
-//     delete and its cards are ONE undoable step. A cancelled question drops
+//     re-dispatched carrying `CARD_FATE_META`, with the card side PLANNED first
+//     (`settle` writes nothing) and APPLIED only once the delete landed (task
+//     1699), bound to the delete's history event (`withHistoryCompanion`), so
+//     the delete and its cards are ONE undoable step. A cancelled question drops
 //     the transaction: nothing happened. If the document moved while the
 //     dialog was open, the stale transaction is dropped rather than applied.
 //
@@ -110,6 +111,16 @@ export interface CardFateRequest {
 export interface CardFateSettlement {
   companion?: HistoryCompanion | null;
   meta?: Readonly<Record<string, unknown>>;
+  /**
+   * The card side's WRITES (carry the stranded cards into the holding the
+   * metas name / re-home them onto the surviving paragraph) — task 1699.
+   * `settle` only PLANS; every door runs `apply` exactly once, and only after
+   * the delete's transaction LANDED (the doc advanced). A filtered or refused
+   * delete therefore leaves every card exactly as it was — no holding, no
+   * re-home that nothing in history could take back. Run inside the door's
+   * `withHistoryCompanion`, so its writes share the delete's event.
+   */
+  apply?: () => void;
 }
 
 /**
@@ -122,9 +133,11 @@ export interface CardFateHandler {
   /** Ask the user. Resolves the chosen fate, or null to CANCEL the delete. */
   ask(req: CardFateRequest): Promise<CardFate | null>;
   /**
-   * Settle the card side for the chosen fate, synchronously, immediately
-   * before the delete lands (delete the cards / leave them for the orphan
-   * guards to park / retarget them to the previous paragraph). Returns the
+   * PLAN the card side for the chosen fate, synchronously, immediately
+   * before the delete is dispatched (delete the cards / leave them for the
+   * orphan guards to park / retarget them to the previous paragraph). It must
+   * WRITE NOTHING: the writes go in the settlement's `apply`, which the door
+   * runs only once the delete has landed (task 1699). Returns the
    * settlement: the companion that undoes and redoes that card side — bound
    * to the delete's history event, so Undo brings the text AND its cards back
    * together — and any metas the delete must carry; or null when the card side
@@ -379,12 +392,17 @@ export const CardFateGate = Extension.create<{
           if (settlement === false) return;
           tr.setMeta(CARD_FATE_META, fate);
           for (const [k, v] of Object.entries(settlement?.meta ?? {})) tr.setMeta(k, v);
-          const companion = settlement?.companion ?? null;
-          if (companion) {
-            withHistoryCompanion({ state: view.state, view }, companion, () => view.dispatch(tr));
-          } else {
+          // The card side's writes follow the delete only if it LANDED (task
+          // 1699): a filtered dispatch returns the same doc, and then no card
+          // is carried or re-homed.
+          const commit = () => {
+            const before = view.state.doc;
             view.dispatch(tr);
-          }
+            if (view.state.doc !== before) settlement?.apply?.();
+          };
+          const companion = settlement?.companion ?? null;
+          if (companion) withHistoryCompanion({ state: view.state, view }, companion, commit);
+          else commit();
         })
         .catch((err) => {
           asking = false;

@@ -1172,17 +1172,15 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
           // wholly inside an applied span they reverted — task 897): the
           // revert stands, and there is nothing left to delete.
           if (settlement.to <= settlement.from) break;
-          // The CARD FATE the user chose (task 1558), settled against the
+          // The CARD FATE the user chose (task 1558), PLANNED against the
           // range as it stands NOW (the prompts above were unbounded user
-          // time). Editability is re-asked first, so a settle never runs for a
-          // delete the seam would then refuse. An attach with nowhere to go
-          // refuses the whole gesture, loudly.
+          // time). The plan writes nothing: its card writes ride
+          // `commitRangeDelete`'s card half, so they run only if the delete
+          // lands — a seam refusal or a filtered transaction leaves every card
+          // as it was (task 1699). An attach with nowhere to go refuses the
+          // whole gesture, loudly.
           let fated: RangeDeleteFate | undefined;
           if (fate) {
-            if (!surfaceEditableNow(ed)) {
-              notifyRefused("Delete", notify);
-              break;
-            }
             const handler = cardFate?.handler() ?? null;
             const req =
               handler && cardFate

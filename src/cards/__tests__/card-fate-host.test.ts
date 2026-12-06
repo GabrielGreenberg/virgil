@@ -15,7 +15,8 @@ import { Editor } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
 import { undo, redo } from "@tiptap/pm/history";
 import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-extensions";
-import type { CardFateHandler } from "@/lib/tiptap/card-fate";
+import { CARD_FATE_META, type CardFateHandler } from "@/lib/tiptap/card-fate";
+import { Plugin } from "@tiptap/pm/state";
 import { DELETE_GESTURE_META } from "@/lib/tiptap/archive-holdings";
 import {
   buildCardFateHandler,
@@ -276,5 +277,73 @@ describe("1558 unit 2 — the host settles each fate", () => {
     await tick();
     expect(chosen).toEqual([]);
     expect(texts(ed)).toEqual(["Almma three."]);
+  });
+});
+
+// TASK 2026-12-06-1699 — `settle` PLANS; the carry / re-home it plans runs only
+// once the Backspace's re-dispatched delete LANDED. A guard that filters the
+// fated delete (any `filterTransaction` veto) must leave every card untouched.
+describe("1699 — the host's card writes follow only a LANDED delete", () => {
+  beforeEach(() => {
+    ANCHORED.clear();
+    fateRef.current = null;
+  });
+
+  const veto = (ed: Editor) =>
+    ed.registerPlugin(new Plugin({ filterTransaction: (tr) => !tr.getMeta(CARD_FATE_META) }));
+
+  it("attach-previous: a vetoed delete re-homes nothing", async () => {
+    ANCHORED.add("bbbb");
+    const n = card("n1", "bbbb");
+    const { bundle, log } = notesBundle([n]);
+    let ed!: Editor;
+    const { h, chosen } = deps(() => ed, { note: bundle } as never, "confirm");
+    fateRef.current = h;
+    ed = mount(DOC());
+    veto(ed);
+    selectAcross(ed);
+    backspace(ed);
+    await tick();
+    expect(chosen).toEqual(["Delete text with a card?"]);
+    expect(texts(ed)).toEqual(["Alpha one.", "Beta two.", "Gamma three."]);
+    expect(log).toEqual([]);
+    expect(n.links!.map(pidsOfLink)).toEqual([["bbbb"]]);
+  });
+
+  it("delete: a vetoed delete carries nothing into a holding", async () => {
+    ANCHORED.add("bbbb");
+    const { bundle } = notesBundle([card("n1", "bbbb")]);
+    const carried: string[] = [];
+    const lifecycle: CardLifecycleApi = {
+      get: () =>
+        ({ clone: () => null, delete: () => {}, carry: (id: string) => carried.push(id) }) as never,
+    };
+    let ed!: Editor;
+    fateRef.current = deps(() => ed, { note: bundle } as never, "tertiary", lifecycle).h;
+    ed = mount(DOC());
+    veto(ed);
+    selectAcross(ed);
+    backspace(ed);
+    await tick();
+    expect(texts(ed)).toEqual(["Alpha one.", "Beta two.", "Gamma three."]);
+    expect(carried).toEqual([]);
+  });
+
+  it("the plan itself writes nothing: settle() alone leaves every card as it was", () => {
+    ANCHORED.add("bbbb");
+    const n = card("n1", "bbbb");
+    const { bundle, log } = notesBundle([n]);
+    const ed = mount(DOC());
+    const { h } = deps(() => ed, { note: bundle } as never, "confirm");
+    const req = {
+      state: ed.state,
+      loss: { blocks: [{ uuid: "bbbb" }], anchors: [] },
+      range: { from: 3, to: ed.state.doc.content.size - 4 },
+    } as never;
+    const plan = h.settle("attach-previous", req);
+    expect(plan && typeof plan === "object" && typeof plan.apply).toBe("function");
+    expect(log).toEqual([]);
+    (plan as { apply: () => void }).apply();
+    expect(log).toEqual(["unanchor n1 bbbb", "reanchor n1 aaaa"]);
   });
 });

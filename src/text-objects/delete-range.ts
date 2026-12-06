@@ -252,7 +252,9 @@ export function mapRangeThroughSettlement(
  *
  * `fated` (task 1558): the user already answered the CARD FATE question for
  * this delete (`CardFateHandler.ask`/`settle` — the same one Backspace puts).
- * The settlement's metas ride the transaction (a Delete fate's
+ * The settlement is a PLAN: its `apply` (the stranded cards' carry / re-home)
+ * runs in the card half below, so a refused delete writes no card at all (task
+ * 1699). Its metas ride the transaction (a Delete fate's
  * `DELETE_GESTURE_META` holding becomes THIS delete's holding, so the stranded
  * cards and the contained ones park in one place), its companion is bound to
  * the delete's history event, and the `spare` anchors — the span cards the
@@ -300,6 +302,10 @@ export function commitRangeDelete(
   else tr.setMeta(DELETE_GESTURE_META, deleteHolding);
   const commit = () =>
     commitDocThenCards(editor, tr, () => {
+      // The fate's own card writes (task 1699) — the stranded cards' carry or
+      // re-home — share the document's fate like every other card half here:
+      // they run only on a LANDED delete, first, inside the companion.
+      fated?.settlement?.apply?.();
       const disposition = beforeCards?.();
       cleanupLinksInRange(
         before,

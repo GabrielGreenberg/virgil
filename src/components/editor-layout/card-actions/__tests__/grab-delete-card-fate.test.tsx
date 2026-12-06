@@ -18,7 +18,7 @@ vi.mock("@/lib/storage", async () =>
 
 import { Editor } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
-import type { Transaction } from "@tiptap/pm/state";
+import { Plugin, type Transaction } from "@tiptap/pm/state";
 import { renderHook } from "@testing-library/react";
 import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-extensions";
 import {
@@ -247,4 +247,57 @@ describe("task 1558 unit 3 — the grab-handle Delete asks the card-fate questio
     // The legacy leg: the contained span card goes with the text (task 1672's holding).
     expect(h.lifecycleCalls.some((c) => c.startsWith("carry note:n1 -> deleted:"))).toBe(true);
   });
+});
+
+// TASK 2026-12-06-1699 — the fate's card writes follow the delete only if it
+// LANDED. `settle` PLANS (writes nothing); its `apply` rides
+// `commitRangeDelete`'s card half, so a vetoed dispatch parks / re-homes no card.
+describe("task 1699 — the card-fate settlement applies only after the delete landed", () => {
+  /** A test veto: refuse every fated delete, the shape of `filterTransaction`
+   *  guards in `Editor.tsx` / `links.ts` / `use-main-editable.ts`. */
+  const vetoFatedDeletes = (editor: Editor) =>
+    editor.registerPlugin(new Plugin({ filterTransaction: (tr) => !tr.getMeta(CARD_FATE_META) }));
+
+  for (const fate of ["delete", "attach-previous"] as const) {
+    it(`${fate}: a VETOED delete leaves the doc AND every card untouched — apply never runs`, async () => {
+      const editor = mountDoc(doc());
+      vetoFatedDeletes(editor);
+      const before = JSON.stringify(editor.state.doc.toJSON());
+      const applied: string[] = [];
+      const h = harness(editor, {
+        fate,
+        settle: () => ({
+          ...(fate === "delete" ? { meta: { [DELETE_GESTURE_META]: "deleted:fated-veto" } } : {}),
+          companion: { undo: () => applied.push("undo"), redo: () => applied.push("redo") },
+          apply: () => applied.push("apply"),
+        }),
+      });
+      await h.dispatch("delete", TARGET);
+      expect(h.calls.settles).toHaveLength(1);
+      expect(JSON.stringify(editor.state.doc.toJSON())).toBe(before);
+      // No holding, no re-home, no contained-card carry: no card write at all.
+      expect(applied).toEqual([]);
+      expect(h.lifecycleCalls).toEqual([]);
+      // The user is told — the gesture did not silently half-happen.
+      expect(h.notify).toHaveBeenCalledTimes(1);
+      // And nothing in history can replay a card write that never happened.
+      editor.commands.undo();
+      expect(applied).toEqual([]);
+    });
+
+    it(`${fate}: a LANDED delete runs apply once, AFTER the text is gone`, async () => {
+      const editor = mountDoc(doc());
+      const seen: boolean[] = [];
+      const h = harness(editor, {
+        fate,
+        settle: () => ({
+          ...(fate === "delete" ? { meta: { [DELETE_GESTURE_META]: "deleted:fated-ok" } } : {}),
+          apply: () => seen.push(hasTarget(editor)),
+        }),
+      });
+      await h.dispatch("delete", TARGET);
+      expect(hasTarget(editor)).toBe(false);
+      expect(seen).toEqual([false]);
+    });
+  }
 });
