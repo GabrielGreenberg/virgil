@@ -56,12 +56,11 @@
  */
 
 import { scrollWithinOwnBox } from "@/lib/tiptap/contained-scroll";
-import type { LabelRenameConfirm } from "@/lib/tiptap/label-rename";
+import { useMainLabelRenameConfirm } from "@/hooks/useMainLabelRenameConfirm";
 import {
   type RefObject,
   useCallback,
   useMemo,
-  useRef,
 } from "react";
 import { useEditor, EditorContent, type JSONContent } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -248,13 +247,9 @@ export function SingleBlockBody({
   // floats. A blockquote holds paragraphs whose inline `+T` title NodeView
   // proxies title writes to main via `host` below; the heading NodeView never
   // instantiates here, so these stay inert (and wholly inert for codeBlock).
-  // Threaded for parity with the factory contract. `.current` is reassigned
-  // each render so the closures see the live main handle.
-
-  const onConfirmLabelRenameRef = useRef<LabelRenameConfirm | undefined>(undefined);
-  onConfirmLabelRenameRef.current = (oldLabel, newLabel, refCount) =>
-    ref.current?.onConfirmLabelRename(oldLabel, newLabel, refCount) ??
-    Promise.resolve("confirm");
+  // Threaded for parity with the factory contract. The proxy is the shared
+  // `useMainLabelRenameConfirm` (task 1695).
+  const onConfirmLabelRenameRef = useMainLabelRenameConfirm(ref);
 
 
   // THE float editability gate (task 1546): main's live read-only state ∧ this body's own static reason.

@@ -109,6 +109,13 @@ export type LabelRenameConfirm = (
   refCount: number,
 ) => Promise<LabelRenameChoice>;
 
+/** The answer when no host dialog exists to ask (no main handle mounted, or
+ *  a host that never wired one): CARRY the refs — the door's own
+ *  fail-toward-not-orphaning default, never a silent "leave". Read by
+ *  `Editor.tsx`'s handle and by `useMainLabelRenameConfirm` (task 1695), so
+ *  the two cannot drift. */
+export const UNASKED_LABEL_RENAME_CHOICE: LabelRenameChoice = "confirm";
+
 export type LabelRenameOutcome =
   /** The declaration (and, when carried, its refs) moved in one transaction. */
   | "renamed"

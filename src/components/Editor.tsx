@@ -2,7 +2,7 @@
 
 import { useEditor, EditorContent, JSONContent, Editor } from "@tiptap/react";
 import { pickProbeEditor } from "@/lib/active-editor-probe";
-import type { LabelRenameChoice } from "@/lib/tiptap/label-rename";
+import { UNASKED_LABEL_RENAME_CHOICE, type LabelRenameChoice } from "@/lib/tiptap/label-rename";
 import {
   computeActiveParagraphId,
   geomHoverEnabled,
@@ -994,7 +994,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       const fn = onConfirmLabelRenameRef.current;
       // No host dialog ⇒ carry the refs — the door's own fail-toward-not-
       // orphaning default (`label-rename.ts`), never a silent "leave".
-      return fn ? fn(oldLabel, newLabel, refCount) : Promise.resolve("confirm");
+      return fn ? fn(oldLabel, newLabel, refCount) : Promise.resolve(UNASKED_LABEL_RENAME_CHOICE);
     },
     getSelectedText(): string {
       if (!editor) return "";

@@ -48,7 +48,7 @@
  */
 
 import { scrollWithinOwnBox } from "@/lib/tiptap/contained-scroll";
-import type { LabelRenameConfirm } from "@/lib/tiptap/label-rename";
+import { useMainLabelRenameConfirm } from "@/hooks/useMainLabelRenameConfirm";
 import { type RefObject, useCallback, useMemo, useRef } from "react";
 import { useEditor, EditorContent, type JSONContent } from "@tiptap/react";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
@@ -310,13 +310,9 @@ export function ExampleItemBody({
   // item's doc holds only a one-item example, so the heading NodeView never
   // instantiates (these stay inert); a graphicsBlock as the item's first child
   // renders as a compact card preview (docIdRef threaded below so its image
-  // resolves). `.current` is reassigned each render so the closures see the
-  // live handle.
-
-  const onConfirmLabelRenameRef = useRef<LabelRenameConfirm | undefined>(undefined);
-  onConfirmLabelRenameRef.current = (oldLabel, newLabel, refCount) =>
-    ref.current?.onConfirmLabelRename(oldLabel, newLabel, refCount) ??
-    Promise.resolve("confirm");
+  // resolves). The proxy is the shared
+  // `useMainLabelRenameConfirm` (task 1695).
+  const onConfirmLabelRenameRef = useMainLabelRenameConfirm(ref);
 
 
   // Issue-4: thread the real docId so a figure/graphics atom in the item

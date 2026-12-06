@@ -29,7 +29,7 @@
  */
 
 import { scrollWithinOwnBox } from "@/lib/tiptap/contained-scroll";
-import type { LabelRenameConfirm } from "@/lib/tiptap/label-rename";
+import { useMainLabelRenameConfirm } from "@/hooks/useMainLabelRenameConfirm";
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 import { useEditor, EditorContent, type JSONContent } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -113,13 +113,9 @@ export function ExampleBlockBody({
   // heading NodeView never instantiates and these stay inert; a nested figure
   // inside an example item renders as a compact card preview that doesn't use
   // them either. Threaded for parity with the factory contract and to stay
-  // structurally identical to the other prose bodies. `.current` is
-  // reassigned each render so the closures see the live main handle.
-
-  const onConfirmLabelRenameRef = useRef<LabelRenameConfirm | undefined>(undefined);
-  onConfirmLabelRenameRef.current = (oldLabel, newLabel, refCount) =>
-    ref.current?.onConfirmLabelRename(oldLabel, newLabel, refCount) ??
-    Promise.resolve("confirm");
+  // structurally identical to the other prose bodies. The proxy is the shared
+  // `useMainLabelRenameConfirm` (task 1695).
+  const onConfirmLabelRenameRef = useMainLabelRenameConfirm(ref);
 
 
   const docId = useDocWriteHandleOrNull()?.docId ?? null;
