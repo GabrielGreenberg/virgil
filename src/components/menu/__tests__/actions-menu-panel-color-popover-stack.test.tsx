@@ -143,7 +143,7 @@ const menuEl = () =>
   document.querySelector('[aria-label="Selection actions"]') as HTMLElement | null;
 const popoverEl = () =>
   document.querySelector(
-    'div[role="dialog"][aria-label="Text color"]',
+    'div[role="menu"][aria-label="Text color"]',
   ) as HTMLElement | null;
 
 /** data-active hint WITHIN a container (the popover is a separate portal, so a
@@ -235,6 +235,41 @@ describe("Task 151 — color popover joins the lightning menu's stack", () => {
     expect(onClose).not.toHaveBeenCalled();
     // applyColor closed the popover; the lightning panel stays open.
     expect(popoverEl()).toBeNull();
+    expect(menuEl()).toBeTruthy();
+  });
+});
+
+describe("Task 2026-12-06-1704 — the colour cell is a real menu TRIGGER", () => {
+  const colorCell = () =>
+    menuEl()!.querySelector('button[data-hint="Text color"]') as HTMLButtonElement;
+
+  it("announces the popup it opens (aria-haspopup=menu + aria-expanded tracking open)", () => {
+    renderPanel();
+    expect(colorCell().getAttribute("aria-haspopup")).toBe("menu");
+    expect(colorCell().getAttribute("aria-expanded")).toBe("false");
+    openColorPopover();
+    expect(popoverEl()).toBeTruthy();
+    expect(colorCell().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("is a toggle: pressing the cell while the popover is open closes it (no close + re-open)", () => {
+    renderPanel();
+    openColorPopover();
+    const first = popoverEl();
+    expect(first).toBeTruthy();
+    // The trigger is in the popover's excludeRefs, so its pointerdown is not a
+    // click-outside dismissal…
+    act(() => {
+      colorCell().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    });
+    expect(popoverEl()).toBe(first);
+    // …and its click is the toggle's CLOSE half.
+    act(() => {
+      colorCell().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(popoverEl()).toBeNull();
+    expect(colorCell().getAttribute("aria-expanded")).toBe("false");
+    // The lightning panel itself stays open.
     expect(menuEl()).toBeTruthy();
   });
 });

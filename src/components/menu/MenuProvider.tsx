@@ -541,6 +541,12 @@ export function MenuProvider(props: MenuProviderProps): ReactNode {
     <div
       ref={setContainerRef}
       role={role}
+      // A horizontal LIST says so to assistive tech: `menu` / `listbox` both
+      // default to vertical, and `orientation` is only consulted for `list`
+      // (task 2026-12-06-1704 — the colour popover's swatch row).
+      aria-orientation={
+        layout === "list" && orientation === "horizontal" ? "horizontal" : undefined
+      }
       // The listbox container carries the id the combobox input's
       // `aria-controls` points at (§3.5). Command menus leave it unset.
       id={listboxId}

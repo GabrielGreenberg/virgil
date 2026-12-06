@@ -473,9 +473,9 @@ describe("ActionsMenuPanel — click-outside + color-popover exclusion", () => {
     act(() => {
       colorCell.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    // The popover (role=dialog, aria-label="Text color") is now mounted to body.
+    // The popover (role=menu, aria-label="Text color") is now mounted to body.
     const popover = document.querySelector(
-      'div[role="dialog"][aria-label="Text color"]',
+      'div[role="menu"][aria-label="Text color"]',
     ) as HTMLElement;
     expect(popover).toBeTruthy();
     // The exclude-set registration happens on a setTimeout(…,0) in the provider;

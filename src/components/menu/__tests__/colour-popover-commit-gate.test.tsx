@@ -114,7 +114,7 @@ function panel(editor: StubEditor) {
 const menuEl = () =>
   document.querySelector('[aria-label="Selection actions"]') as HTMLElement | null;
 const popoverEl = () =>
-  document.querySelector('div[role="dialog"][aria-label="Text color"]') as HTMLElement | null;
+  document.querySelector('div[role="menu"][aria-label="Text color"]') as HTMLElement | null;
 
 function openColorPopover() {
   const cell = menuEl()!.querySelector('button[data-hint="Text color"]') as HTMLButtonElement;
