@@ -113,6 +113,20 @@ describe("SelectionColorPopover — click parity", () => {
     expect(onPickCustom).toHaveBeenCalledWith("#abcdef");
   });
 
+  it("the picker's live `input` stream does NOT commit — only its dismissal (`change`) does (task 2026-12-06-1703)", () => {
+    const onPickCustom = vi.fn();
+    renderPopover({ onPickCustom });
+    const input = colorInput();
+    // A hue click, then a drag through the shade field: each fires `input`.
+    fireEvent.input(input, { target: { value: "#ff0000" } });
+    fireEvent.input(input, { target: { value: "#aa2233" } });
+    expect(onPickCustom).not.toHaveBeenCalled();
+    // The picker closes on the colour the user ended on.
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onPickCustom).toHaveBeenCalledTimes(1);
+    expect(onPickCustom).toHaveBeenCalledWith("#aa2233");
+  });
+
   it("renders every palette swatch + a clear button", () => {
     renderPopover();
     const hints = swatchButtons().map((b) => b.getAttribute("data-hint"));

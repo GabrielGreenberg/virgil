@@ -172,8 +172,10 @@ describe("field-chrome census — the walk works", () => {
     // 20 → 18 at task 1593, which moved the math + figure popover textareas onto it;
     // 30 → 26 at task 1653, which folded four hand-rolled sliders into one RangeField;
     // 26 → 25 at task 1667, which moved the tool gutter's native to-do boxes onto
-    // the shared TodoDoneToggle — a button, not a field.)
-    expect(SITES.length).toBeGreaterThanOrEqual(25);
+    // the shared TodoDoneToggle — a button, not a field;
+    // 25 → 24 at task 2026-12-06-1703, which folded the two native colour
+    // inputs into the one NativeColorInput door.)
+    expect(SITES.length).toBeGreaterThanOrEqual(24);
     expect(TEXT_SITES.length).toBeGreaterThanOrEqual(18);
     expect(new Set(SITES.map((s) => s.rel.split("/")[0]))).toEqual(
       new Set(["src", "library"]),

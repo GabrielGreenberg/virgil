@@ -188,7 +188,7 @@ describe("CENSUS — the swatch+hex control has ONE speller (task 532)", () => {
   it("no production file outside HexColorField renders the pair", () => {
     const hits = production()
       .filter(({ rel }) => rel !== HEX_FIELD)
-      .filter(({ src }) => /type="color"/.test(src) && /\[0-9a-fA-F?\]\{6\}|\[0-9a-f\]\{6\}|\[0-9A-F\]\{6\}/.test(src))
+      .filter(({ src }) => /type="color"|<NativeColorInput\b/.test(src) && /\[0-9a-fA-F?\]\{6\}|\[0-9a-f\]\{6\}|\[0-9A-F\]\{6\}/.test(src))
       .map(({ rel }) => rel);
     expect(hits.filter((h) => !(h in PERMITTED_HEX_CONTROLS))).toEqual([]);
   });
@@ -199,7 +199,9 @@ describe("CENSUS — the swatch+hex control has ONE speller (task 532)", () => {
 
   it("…and HexColorField itself IS the pair — so the needle is live", () => {
     const src = readFileSync(path.join(REPO_ROOT, HEX_FIELD), "utf8");
-    expect(/type="color"/.test(src)).toBe(true);
+    // The swatch half renders through the colour-input door (task
+    // 2026-12-06-1703), so the needle names either spelling.
+    expect(/type="color"|<NativeColorInput\b/.test(src)).toBe(true);
     expect(/\[0-9a-f\]\{6\}/.test(src)).toBe(true);
   });
 
