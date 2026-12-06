@@ -119,4 +119,34 @@ describe("float editability gate CENSUS — CodeMirror float bodies (task 1694)"
     // The raw signal is the gate's INPUT, never a float body's answer.
     expect(code).not.toMatch(/\buseMainEditable\(/);
   });
+
+  // Task 1700 — a shut gate is a REFUSAL, never a silent return. A pod
+  // float's fields set local state before they write, so `if (!gate) return`
+  // inside the write path left the float showing a value main never received,
+  // with no banner. The gate's answer must reach `writeRefusal`.
+  it.each(podFloatModules)("%s never returns silently on a shut gate", (rel) => {
+    const code = codeOnly(readFileSync(join(SRC, rel), "utf8"));
+    expect(silentGateReturns(code)).toEqual([]);
+  });
+
+  it("goes RED when the bare `if (!gate) return` comes back", () => {
+    const rel = podFloatModules.find((m) => m.endsWith("floats/source-pod-body.tsx"))!;
+    const code = codeOnly(readFileSync(join(SRC, rel), "utf8"));
+    const regressed = code.replace(
+      /(const writeBackToMain = useCallback\(\s*\([^)]*\)\s*=>\s*\{)/,
+      "$1\n      if (!mainEditable) return;",
+    );
+    expect(regressed).not.toBe(code);
+    expect(silentGateReturns(regressed)).toEqual(["if (!mainEditable) return"]);
+  });
 });
+
+/** Every `if (!<gate>) return` (bare — no value, no block) on the module's
+ *  `useFloatEditable` binding. */
+function silentGateReturns(code: string): string[] {
+  const gate = /const\s+(\w+)\s*=\s*useFloatEditable\(/.exec(code)?.[1];
+  if (!gate) return ["no `const … = useFloatEditable(…)` binding"];
+  return [...code.matchAll(new RegExp(`if\\s*\\(\\s*!\\s*${gate}\\s*\\)\\s*return\\b(?!\\s*[^;\\s])`, "g"))].map(
+    (m) => m[0].replace(/\s+/g, " "),
+  );
+}

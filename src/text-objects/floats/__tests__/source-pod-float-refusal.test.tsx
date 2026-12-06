@@ -182,11 +182,13 @@ describe("source-pod float — a write main cannot take is a refusal (task 1700)
     expect(view.container.textContent).not.toContain("Never saved");
   });
 
-  it("the banner clears when main and the float agree again", async () => {
+  it("the banner clears when main and the float agree again", () => {
     const { ed, editableRef, view } = renderFloat();
-    const raced = lastCm().onChange!;
-    await shutMain(ed, editableRef);
-    act(() => raced("dropped"));
+    // The enforcer drops the write (the door measures it as refused) — the
+    // path the pre-1700 body already bannered, so this leg isolates the
+    // CONVERGENCE half.
+    editableRef.current = false;
+    act(() => lastCm().onChange!("dropped"));
     expect(bannerShown(view.container)).toBe(true);
     // The pen comes back and a partner's edit lands: main → float re-read.
     editableRef.current = true;
