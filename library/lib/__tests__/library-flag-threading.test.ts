@@ -19,7 +19,8 @@
 //
 // The threading form is load-bearing and is asserted separately below.
 
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
@@ -28,37 +29,49 @@ import { describe, it, expect } from "vitest";
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const read = (rel: string) => readFileSync(join(repoRoot, rel), "utf8");
 
-// Skills that advertise the `--library` override and must honor it.
-// A skill joins this list by putting `--library` in its frontmatter;
-// the first test below proves the list is complete, so adding the claim
-// to a new skill without threading the flag fails CI rather than
-// shipping a silent wrong-library write.
-const LIBRARY_FLAG_SKILLS = [
-  "library/skills/authenticate-bib.md",
-  "library/skills/apply-bib-edit.md",
-  "library/skills/index-paper.md",
-  "library/skills/triage-pdf.md",
-  "editor/skills/sync-bib-to-library.md",
-];
+// The ONE editor-side skill that resolves a library root from a paper
+// session. It is not a library skill, so it carries no weight declaration.
+const EDITOR_LIBRARY_SKILLS = ["editor/skills/sync-bib-to-library.md"];
 
-// Every skill that resolves a library root, so the completeness check
-// can spot a NEW skill that starts advertising the flag.
+// Skills that must honor the `--library` override — DERIVED, not
+// hand-listed (task 2026-12-06-1696). A library skill that declares itself
+// `Light — safe to invoke from a paper session` IS one a paper session may
+// run, and a paper session can only name a library through `--library`; so
+// "Light" and "threads --library" are ONE fact. The weight is read by
+// running `editor/scripts/skill_catalog.py` — the same reader the front
+// door and the weight census (front-door-doctrine.test.ts) ask — so
+// declaring a skill Light without threading the flag fails CI here by
+// construction. (Task 1244 added the Light sentence to four skills that
+// resolved the root bare; a hand list could not notice.)
+interface CatalogRow {
+  name: string;
+  light: boolean;
+  developerOnly: boolean;
+}
+const catalog: CatalogRow[] = execFileSync(
+  "python3",
+  [join(repoRoot, "editor/scripts/skill_catalog.py"), "--root", repoRoot],
+  { encoding: "utf8" },
+)
+  .split("\n")
+  .filter(Boolean)
+  .map((l) => JSON.parse(l) as CatalogRow);
+
+const LIGHT_LIBRARY_SKILLS = catalog
+  .filter((r) => r.name.startsWith("library:") && r.light && !r.developerOnly)
+  .map((r) => `library/skills/${r.name.slice("library:".length)}.md`);
+
+const LIBRARY_FLAG_SKILLS = [...LIGHT_LIBRARY_SKILLS, ...EDITOR_LIBRARY_SKILLS].sort();
+
+// Every skill that resolves a library root — derived from the directory
+// (any library skill that calls library_path.py), so the completeness check
+// sees a NEW skill without anyone listing it.
 const ALL_RESOLVER_SKILLS = [
-  ...LIBRARY_FLAG_SKILLS,
-  "library/skills/ai-requests.md",
-  "library/skills/clean-bibliography.md",
-  "library/skills/deep-index.md",
-  "library/skills/di-clean-prose.md",
-  "library/skills/di-examples.md",
-  "library/skills/di-preflight.md",
-  "library/skills/di-validate.md",
-  "library/skills/fuse-alternate.md",
-  "library/skills/import-bib.md",
-  "library/skills/index-pending.md",
-  "library/skills/merge-bibs.md",
-  "library/skills/recover-footnotes.md",
-  "library/skills/setup.md",
-  "library/skills/triage-pending.md",
+  ...readdirSync(join(repoRoot, "library/skills"))
+    .filter((f) => f.endsWith(".md") && !f.startsWith("_"))
+    .map((f) => `library/skills/${f}`)
+    .filter((rel) => read(rel).includes("library_path")),
+  ...EDITOR_LIBRARY_SKILLS,
 ];
 
 const frontmatterOf = (src: string): string => {
@@ -71,8 +84,18 @@ describe("--library override contract", () => {
     const advertising = ALL_RESOLVER_SKILLS.filter((rel) =>
       frontmatterOf(read(rel)).includes("--library"),
     );
-    // Set-equal, so a new claim can't be added without threading it.
-    expect(advertising.sort()).toEqual([...LIBRARY_FLAG_SKILLS].sort());
+    // Set-equal: a skill may not advertise the flag without being on the
+    // (derived) threading set, and a Light skill must advertise it.
+    expect(advertising.sort()).toEqual(LIBRARY_FLAG_SKILLS);
+  });
+
+  it("the threading set is derived from the Light weight declaration", () => {
+    // Pin the derivation against silently going empty (a catalog regression
+    // would otherwise make every it.each below vacuous).
+    expect(LIGHT_LIBRARY_SKILLS.length).toBeGreaterThanOrEqual(4);
+    for (const k of ["index-paper", "triage-pdf", "authenticate-bib", "apply-bib-edit"]) {
+      expect(LIBRARY_FLAG_SKILLS).toContain(`library/skills/${k}.md`);
+    }
   });
 
   it.each(LIBRARY_FLAG_SKILLS)("%s documents --library in an ## Args block", (rel) => {
