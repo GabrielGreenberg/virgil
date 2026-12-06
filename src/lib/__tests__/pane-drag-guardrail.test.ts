@@ -215,7 +215,10 @@ const PERMITTED_ZERO_MOVE_GUARDS: Record<string, string> = {};
 // non-interactive divider (the structural ARIA role) — never a resize handle;
 // a resize handle earns a role by becoming focusable and arrow-operable with
 // `aria-valuenow/min/max` wired from its clamp, which is the deferred half.
-const PERMITTED_ANNOUNCED_SEPARATORS: Record<string, string> = {};
+const PERMITTED_ANNOUNCED_SEPARATORS: Record<string, string> = {
+  "src/components/menu/MenuProvider.tsx":
+    "NOT a divider: the menu primitive's container states `aria-orientation=\"horizontal\"` for a horizontal `list` menu (the colour popover's swatch row, task 2026-12-06-1704). `menu` is one of the widget roles ARIA defines it on, and this one IS operable — Left/Right rove it — so the announcement is honest. It is emitted only when `layout === \"list\" && orientation === \"horizontal\"`.",
+};
 
 // ── The pointer-gesture census (task 333) ────────────────────────────────────
 // The BLIND SPOT the chrome census above cannot see, and the reason it is a
@@ -459,7 +462,7 @@ const ALLOWLISTS: Record<
   PERMITTED_ANNOUNCED_SEPARATORS: {
     list: PERMITTED_ANNOUNCED_SEPARATORS,
     cost: false,
-    why: "answers an a11y SEMANTICS question (why this divider may announce itself); empty, and a future entry would be a static non-interactive divider with no per-event cost at all",
+    why: "answers an a11y SEMANTICS question (why this file may announce an orientation/separator); its one entry is the menu primitive's operable horizontal-list orientation, a static attribute with no per-event cost at all",
   },
   PERMITTED_INVARIANT_FREE_GESTURES: {
     list: PERMITTED_INVARIANT_FREE_GESTURES,

@@ -14,11 +14,11 @@
 // Negative census over the whole of `src/` (comments stripped, so prose that
 // NAMES the old cast is not a hit). The allowlist is EMPTY and may only stay so.
 import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { SRC, stripComments, walkSource } from "./_menu-census";
 
-const ROOT = join(__dirname, "../../../..");
-const SRC = join(ROOT, "src");
+const ROOT = join(SRC, "..");
 
 /** `as MenuRole`, `as unknown as MenuRole`, `<MenuRole>x` — a type argument
  *  (`useState<MenuRole>(…)`) and `satisfies MenuRole` are not casts. */
@@ -26,22 +26,8 @@ const CAST = /\bas\s+(?:unknown\s+as\s+)?MenuRole\b|<MenuRole>\s*[\w"'{[]/;
 
 const PERMITTED_CASTS: Record<string, string> = {};
 
-function walk(dir: string, out: string[]): string[] {
-  for (const name of readdirSync(dir)) {
-    if (name === "node_modules" || name === "__tests__") continue;
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) walk(p, out);
-    else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(p);
-  }
-  return out;
-}
-
-function stripComments(src: string): string {
-  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
-}
-
 describe("menu role-cast CENSUS (task 2026-12-06-1704)", () => {
-  const files = walk(SRC, []);
+  const files = walkSource(SRC);
 
   it("walks a real population", () => {
     expect(files.length).toBeGreaterThan(100);
