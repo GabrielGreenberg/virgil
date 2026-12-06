@@ -2511,7 +2511,9 @@ textarea {
   position: absolute;
   inset: -1px;
 }
-.marginalia-marker:hover,
+/* In a menu (`MarkerMenuRow`, task 1690) the ROW owns hover/active, so the
+   chip does not deepen under the pointer — one "active" cue per row. */
+.marginalia-marker:not([data-in-menu]):hover,
 .marginalia-marker[data-card-hovered="true"],
 .marginalia-marker[data-card-selected="true"] {
   background: color-mix(in oklab, var(--marker-tint) 25%, transparent);
