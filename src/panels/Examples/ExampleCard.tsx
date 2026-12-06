@@ -1,7 +1,7 @@
 "use client";
 
 import { scrollWithinOwnBox } from "@/lib/tiptap/contained-scroll";
-import type { LabelRenameConfirm } from "@/lib/tiptap/label-rename";
+import { useMainLabelRenameConfirm } from "@/hooks/useMainLabelRenameConfirm";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useEditor,
@@ -158,13 +158,9 @@ function ExampleCardEditor({
   // Heading/label callbacks proxied to the MAIN handle, exactly as the
   // example float does — an example doc holds only an exampleBlock so the
   // heading NodeView never instantiates and these stay inert, but they're
-  // threaded for parity with the factory contract. `.current` is reassigned
-  // each render so the closures see the live main handle.
-
-  const onConfirmLabelRenameRef = useRef<LabelRenameConfirm | undefined>(undefined);
-  onConfirmLabelRenameRef.current = (oldLabel, newLabel, refCount) =>
-    editorRef.current?.onConfirmLabelRename(oldLabel, newLabel, refCount) ??
-    Promise.resolve("confirm");
+  // threaded for parity with the factory contract. The proxy is the shared
+  // `useMainLabelRenameConfirm` (task 1695).
+  const onConfirmLabelRenameRef = useMainLabelRenameConfirm(editorRef);
 
 
   // Seed once at mount from the live block (recomputed only when the editor

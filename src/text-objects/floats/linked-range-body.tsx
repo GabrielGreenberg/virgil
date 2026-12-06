@@ -42,7 +42,7 @@
  */
 
 import { scrollWithinOwnBox } from "@/lib/tiptap/contained-scroll";
-import type { LabelRenameConfirm } from "@/lib/tiptap/label-rename";
+import { useMainLabelRenameConfirm } from "@/hooks/useMainLabelRenameConfirm";
 import {
   type RefObject,
   useCallback,
@@ -131,13 +131,9 @@ export function LinkedRangeBody({
   // into the factory's `callbacks` exactly as the paragraph/list floats. Unlike
   // the paragraph float (whose doc holds only a paragraph), a text range can
   // hold a heading, list, or figure, so these are not purely inert — they let
-  // an embedded heading's label-rename confirm resolve against MAIN. `.current` is reassigned each render so the closures see the live
-  // main handle.
-
-  const onConfirmLabelRenameRef = useRef<LabelRenameConfirm | undefined>(undefined);
-  onConfirmLabelRenameRef.current = (oldLabel, newLabel, refCount) =>
-    ref.current?.onConfirmLabelRename(oldLabel, newLabel, refCount) ??
-    Promise.resolve("confirm");
+  // an embedded heading's label-rename confirm resolve against MAIN. The proxy is the shared
+  // `useMainLabelRenameConfirm` (task 1695).
+  const onConfirmLabelRenameRef = useMainLabelRenameConfirm(ref);
 
 
   // Thread the real docId so figure/graphics atoms inside the range resolve and

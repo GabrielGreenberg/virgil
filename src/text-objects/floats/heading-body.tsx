@@ -31,7 +31,7 @@
  */
 
 import { scrollWithinOwnBox } from "@/lib/tiptap/contained-scroll";
-import type { LabelRenameConfirm } from "@/lib/tiptap/label-rename";
+import { useMainLabelRenameConfirm } from "@/hooks/useMainLabelRenameConfirm";
 import {
   type RefObject,
   useCallback,
@@ -106,14 +106,9 @@ export function HeadingBody({
   // runs the same `createHeadingWithLabel` NodeView as main; these refs let
   // it consult main's own rename confirmation (read off
   // `editorRef.current`) and thread them into the factory's `callbacks`.
-  // `.current` is reassigned each render (the standard ref-mirror pattern)
-  // so the closures always see the live main handle. Defaults match what
-  // the NodeView assumes when main's handle is briefly null.
-
-  const onConfirmLabelRenameRef = useRef<LabelRenameConfirm | undefined>(undefined);
-  onConfirmLabelRenameRef.current = (oldLabel, newLabel, refCount) =>
-    ref.current?.onConfirmLabelRename(oldLabel, newLabel, refCount) ??
-    Promise.resolve("confirm");
+  // The proxy is the shared
+  // `useMainLabelRenameConfirm` (task 1695).
+  const onConfirmLabelRenameRef = useMainLabelRenameConfirm(ref);
 
 
   const docId = useDocWriteHandleOrNull()?.docId ?? null;
