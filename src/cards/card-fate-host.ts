@@ -230,10 +230,11 @@ export function buildCardFateHandler(deps: CardFateHostDeps): CardFateHandler {
             });
           }
         };
-        carryAll();
+        // A PLAN (task 1699): the holding id is a pure mint, so it rides the
+        // delete's meta up front; the carries run only once the delete landed.
         // Undo: the reviver wakes the held links by liveness. Redo: the
         // delete's DELETE_GESTURE_META arms the re-park (task 1672).
-        return { meta: { [DELETE_GESTURE_META]: holding } };
+        return { meta: { [DELETE_GESTURE_META]: holding }, apply: carryAll };
       }
 
       // attach-previous
@@ -247,8 +248,14 @@ export function buildCardFateHandler(deps: CardFateHostDeps): CardFateHandler {
       if (!placement || removed.has(placement.target.uuid)) return false;
       const target = placement.target;
       const snapshot = snapshotIn(req.state.doc, target.uuid);
-      const records = attach(stranded, removed, target, snapshot, handlers, pidsOf, deps.retarget);
+      // A PLAN (task 1699): the target is resolved now (a refusal is still
+      // answered before anything moves), the re-homes run in `apply` — after
+      // the delete landed. The companion replays from what `apply` recorded.
+      let records: DisplacedAnchorRecord[] = [];
       return {
+        apply: () => {
+          records = attach(stranded, removed, target, snapshot, handlers, pidsOf, deps.retarget);
+        },
         companion: {
           undo() {
             const state = deps.liveState();
