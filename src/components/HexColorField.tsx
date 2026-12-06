@@ -18,7 +18,8 @@
  * — the same spelling `panel-typography.ts` stores), the validation, and the
  * 800 ms `invalid` flash that ends by reverting the box to the stored value.
  *
- * **The commit edge is blur + Enter, not per keystroke.** A color is a
+ * **The commit edge is blur + Enter, not per keystroke** — and for the swatch,
+ * the native picker's DISMISSAL, not its live drag stream (`NativeColorInput`). A color is a
  * preference: committing per character writes the store (and fires a
  * cross-window sync) for every intermediate string on the way to a hex.
  *
@@ -32,7 +33,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Input } from "./field-primitives";
-import { withFocusIndicator } from "./focus-indicator";
+import { NativeColorInput } from "./NativeColorInput";
 import { useFieldDraft } from "./field-draft";
 import { NEVER_SPELLCHECK_PROPS } from "@/lib/spellcheck-policy";
 import { isCommitEnter } from "@/lib/key-intent";
@@ -124,18 +125,20 @@ export function HexColorField({
     <div className={className}>
       {/* The two inputs name their PART; the row's group names the colour
           (task 903) — "Text colour, group › Hex value, edit text". */}
-      <input
-        type="color"
+      <NativeColorInput
         aria-label="Colour swatch"
         value={value}
-        onChange={(e) => draft.commit(normalizeHex(e.target.value), onChange)}
-        // The swatch is a hand-rolled control — `TextInputType` deliberately
-        // excludes `color`, so it takes no field chrome — and its whole class
-        // is the prop, whose DEFAULT PARAMETER is the same REPLACE shape as a
-        // `??` one spelling over: a caller that sizes the swatch used to lose
-        // everything the default carried, and neither branch carried an
-        // indicator (task 554).
-        className={withFocusIndicator(swatchClassName)}
+        // The store is written once, on the picker's dismissal (`change`) — a
+        // per-drag-frame commit was a store write + cross-window sync per
+        // frame (task 2026-12-06-1703). No `onPreview` into the hex box: a
+        // previewed draft is DIRTY, and a picker cancelled after a preview
+        // would strand it, holding off the source's reconcile.
+        onCommit={(hex) => draft.commit(normalizeHex(hex), onChange)}
+        // The swatch takes no field chrome — `TextInputType` deliberately
+        // excludes `color` — so its whole class is the prop; the focus
+        // indicator is appended by the colour-input door itself (task 554's
+        // ring, now stated once for every native picker).
+        className={swatchClassName}
       />
       <Input
         aria-label="Hex value"

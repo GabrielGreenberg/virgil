@@ -21,17 +21,16 @@
  * `aria-activedescendant` (NO focus theft — the PM view's contentEditable holds
  * the caret).
  *
- * Horizontal layout note: the swatches are laid out horizontally, but the
- * shared `list` layout binds Up/Down (Left/Right are inert in a flat list —
- * `nav-core.ts` listMove). Per the migration brief we navigate the swatches
- * with Up/Down (every swatch + clear is one flat list) rather than touching the
- * primitive; Left/Right over a horizontal list is left as a follow-up the
- * primitive owns.
+ * Horizontal layout note: the swatches are laid out horizontally, and the
+ * provider is mounted with `orientation="horizontal"`, so Left/Right step the
+ * flat swatch + clear list and Up/Down are inert (`nav-core.ts` — the off-axis
+ * keys are inert).
  *
  * The native `<input type="color">` registers as `region: "widget"` — a
  * focus-island skipped by roving (the registry/nav-core skip `region==="widget"`
  * nodes) but reachable by Tab and clickable, keeping its native click-to-open
- * picker behavior. It styles itself as the rainbow "custom" swatch (replacing
+ * picker behavior. It renders through `NativeColorInput`, which commits on the
+ * picker's native `change` (dismissal) — never on its live `input` stream. It styles itself as the rainbow "custom" swatch (replacing
  * the old hidden-input + visible-`+`-button pair).
  *
  * PRESERVED: clicking a swatch applies the color (onApply) + the clear handler
@@ -50,6 +49,7 @@ import { caretEditableHost } from "./menu/caret-host";
 import { useMenuItem } from "./menu/useMenuItem";
 import type { MenuRole } from "./menu/types";
 import { iconHint } from "@/components/Hint";
+import { NativeColorInput } from "./NativeColorInput";
 
 const POPOVER_W = 220;
 const SWATCH_SIZE = 22;
@@ -235,15 +235,15 @@ function CustomColorInput({ onPickCustom }: CustomColorInputProps) {
   // (the native input owns its own interaction).
   const { ref, id } = getItemProps();
   return (
-    <input
+    <NativeColorInput
       ref={ref}
       id={id}
-      type="color"
       {...iconHint({ label: "Pick a custom color" })}
-      onChange={(e) => {
-        const c = e.target.value;
-        if (c) onPickCustom(c);
-      }}
+      // COMMIT on the picker's dismissal, never on its live `input` stream:
+      // `onPickCustom` applies the mark, evicts an MRU slot and CLOSES this
+      // popover, so a per-`input` commit unmounted the picker on the first
+      // pixel the user touched (task 2026-12-06-1703).
+      onCommit={onPickCustom}
       style={{
         width: SWATCH_SIZE,
         height: SWATCH_SIZE,

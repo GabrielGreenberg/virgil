@@ -2744,6 +2744,14 @@ compile error). The **numeric steppers** (`SizeStepper`,
 `PanelTextSizeRow`) are NOT exceptions: they are ordinary fields with
 `tabular-nums`, and they dropped their rings to match this spec.
 
+**A colour swatch is `NativeColorInput`** (`src/components/NativeColorInput.tsx`,
+task 2026-12-06-1703). A native picker has two channels — live `input` while
+it is open, `change` when it is dismissed — and React's `onChange` is the live
+one, so a raw `<input type="color" onChange={commit}>` commits on the first
+pixel the user touches. The door binds `onCommit` to `change` and an optional
+`onPreview` to `input`, stays uncontrolled during a pick, and appends the focus
+indicator. CI: `native-color-input-census.test.ts` (allowlist empty).
+
 **A slider is `RangeField`** (`src/components/RangeField.tsx`, task 1653):
 the range input plus its `tabular-nums` readout (muted, width derived from
 the widest printable value; `after` the track, or `corner` on a stacked

@@ -1806,7 +1806,10 @@ describe("a SHELL that owns a focusable element supplies its indicator", () => {
       "PanelCard(className)",
       "AnchoredMenu(triggerClassName)",
       "OpenEntryLink(className)",
-      "HexColorField(swatchClassName)",
+      // HexColorField's swatch now hands its class to the colour-input door,
+      // which appends the indicator for every native picker (task
+      // 2026-12-06-1703).
+      "NativeColorInput(className)",
       "Input(className)",
       "Textarea(className)",
       "Select(className)",
