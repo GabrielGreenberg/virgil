@@ -61,7 +61,7 @@ import {
 import { iconHint } from "@/components/Hint";
 import { AnchoredMenu } from "@/components/menu/AnchoredMenu";
 import { compoundCellProps, useMenuItem } from "@/components/menu/useMenuItem";
-import { menuRowRovingStyle } from "@/components/menu/row-tone";
+import { menuRowRovingStyle, menuRowToneClass } from "@/components/menu/row-tone";
 
 interface MarginaliaProps {
   editor: Editor | null;
@@ -346,6 +346,7 @@ export function MarkerButton({
   cell,
   dragEnabled,
   onActivated,
+  inMenu = false,
 }: {
   m: MarginaliaMarker;
   /** Grid cell for absolute placement; omit for in-flow (popover) layout. */
@@ -353,6 +354,12 @@ export function MarkerButton({
   dragEnabled: RepinGate;
   /** Called after the marker's own onClick ran (popover closes itself). */
   onActivated?: () => void;
+  /** Hosted inside a `MarkerMenuRow` (task 1690). The ROW owns the menu's one
+   *  "active" cue (`--menu-roving-bg`) and its roving keyboard, so the button
+   *  drops its own hover lift (halo + deeper wash) and is not a tab stop —
+   *  STYLE_GUIDE "Focus": roving rows are `tabIndex={-1}` + `data-active`.
+   *  Selection still shows: that is a state, not a hover cue. */
+  inMenu?: boolean;
 }) {
   const ref: AnchoredCardRef | null = m.entityKind
     ? { kind: m.entityKind, id: m.entityId }
@@ -401,7 +408,7 @@ export function MarkerButton({
   // The ring is the ONE selection halo (`selectionHaloRing`, task 1179) — the
   // selected panel card wears the identical ring, from the same accent.
   const interactionShadow =
-    selected || hovered ? selectionHaloRing(accent) : undefined;
+    selected || (hovered && !inMenu) ? selectionHaloRing(accent) : undefined;
 
   // Re-anchor by grab is folded onto the unified drop-mode controller (chip H).
   // A pin can re-anchor when the editor is editable AND the marker is a real
@@ -433,12 +440,16 @@ export function MarkerButton({
       draggable={false}
       data-marginalia-marker={`${m.type}:${m.id}`}
       data-card-selected={selected ? "true" : undefined}
-      data-card-hovered={hovered ? "true" : undefined}
+      data-card-hovered={hovered && !inMenu ? "true" : undefined}
+      data-in-menu={inMenu ? "true" : undefined}
+      tabIndex={inMenu ? -1 : undefined}
       data-iconbtn-exempt="margin marker: a kind-palette chip sized to the marginalia grid cell (MARGINALIA_ICON_SIZE)"
       // `focus-outline`, not `focus-ring`: the marker's selection/hover lift is
       // the INLINE `boxShadow` below, which beats any stylesheet ring — so the
       // indicator takes the free `outline` (STYLE_GUIDE "Focus", task 1411).
-      className={`marginalia-marker pointer-events-auto flex items-center justify-center rounded focus-outline${cell ? " absolute" : ""}`}
+      // Shape + fill are `.marginalia-marker`'s (globals.css, unlayered — it
+      // beats any `rounded*`/`bg-*` utility; unlayered-owner census, task 1690).
+      className={`marginalia-marker pointer-events-auto flex items-center justify-center focus-outline${cell ? " absolute" : ""}`}
       style={{
         ...(cell ? { left: cell.x, top: cell.y } : {}),
         width: MARGINALIA_ICON_SIZE,
@@ -549,15 +560,17 @@ function OverflowPill({
         ariaLabel={label}
         align={group.side === "left" ? "start" : "end"}
         wrapperClassName="contents"
-        triggerClassName="marginalia-marker pointer-events-auto absolute flex items-center justify-center rounded bg-surface text-ink-muted hover:text-ink-body"
+        // Shape + the grey wash are `.marginalia-marker`'s (task 1690: the
+        // `rounded` / `bg-surface` it carried were dead under that unlayered
+        // rule). Type is the `text-2xs` rung; `font-semibold` keeps the count's
+        // shipped 600 weight — a bare digit at 11px needs it to read.
+        triggerClassName="marginalia-marker pointer-events-auto absolute flex items-center justify-center text-2xs font-semibold text-ink-muted hover:text-ink-body"
         triggerStyle={{
           left: group.cell.x,
           top: group.cell.y,
           width: MARGINALIA_ICON_SIZE,
           height: MARGINALIA_ICON_SIZE,
           ["--marker-tint" as string]: "var(--ink-muted)",
-          fontSize: 11,
-          fontWeight: 600,
           lineHeight: 1,
           padding: 0,
         }}
@@ -635,11 +648,14 @@ export function MarkerMenuRow({
         wrapRef.current = el;
         cell.ref(el);
       }}
-      className="flex items-center gap-2 rounded px-1"
+      // The shared menu-row metric + tone (STYLE_GUIDE "Menus": `px-3 py-1.5
+      // text-xs`, task 1690) — so this row reads as one list with any
+      // `MenuActionRow`, and its hover is the menu's, not the chip's.
+      className={`flex items-center gap-2 rounded px-3 py-1.5 text-xs ${menuRowToneClass("default", false)}`}
       style={menuRowRovingStyle(active, false)}
     >
-      <MarkerButton m={m} dragEnabled={dragEnabled} onActivated={onActivated} />
-      <span className="min-w-0 flex-1 truncate text-2xs text-ink-muted">
+      <MarkerButton m={m} dragEnabled={dragEnabled} onActivated={onActivated} inMenu />
+      <span className="min-w-0 flex-1 truncate">
         {m.title || MARKER_META[m.type].label}
       </span>
     </div>

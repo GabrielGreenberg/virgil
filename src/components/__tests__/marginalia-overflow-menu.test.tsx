@@ -81,6 +81,22 @@ describe('"+K" overflow pill (task 997)', () => {
     // Each row still hosts the marker's own button (its click/drag surface).
     for (const el of items) expect(el.querySelector("button")).not.toBeNull();
   });
+
+  it("rows sit on the shared menu-row metric; the hosted chip is no tab stop and wears no hover cue (task 1690)", async () => {
+    const { getByText } = renderPill(2);
+    fireEvent.click(getByText("+2").closest("button")!);
+    await settle();
+    const items = [...document.body.querySelectorAll('[role="menuitem"]')];
+    for (const row of items) {
+      for (const c of ["px-3", "py-1.5", "text-xs"]) expect(row.classList.contains(c)).toBe(true);
+      const btn = row.querySelector("button")!;
+      expect(btn.getAttribute("tabindex")).toBe("-1");
+      expect(btn.getAttribute("data-in-menu")).toBe("true");
+      fireEvent.mouseEnter(btn);
+      expect(btn.getAttribute("data-card-hovered")).toBeNull();
+      expect(btn.style.boxShadow).toBe("");
+    }
+  });
 });
 
 // Task 1529 — the menu controller consumes Delete/Backspace and acts only

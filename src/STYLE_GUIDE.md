@@ -1256,7 +1256,7 @@ corner-run path — so a re-spelling cannot slip past), every stroked svg has a 
 `strokeWidth`, and the off-rung literals that predate it are a per-file ratchet
 that only goes down (task 1612).
 
-Marginalia margin icons are 16px, rendered via the components in
+Marginalia margin icons are 14px (`MARGIN_ICON_SIZE`), rendered via the components in
 `src/components/editor-layout/panel-icons.tsx`.
 
 ## Interaction
