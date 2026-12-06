@@ -149,4 +149,73 @@ describe("SystemDialog — draggable variant", () => {
     fireEvent.mouseDown(screen.getByTestId("trigger"));
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  // Task 1705 — read through the ONE outside-press door (window-capture
+  // pointerdown): a divider press (pointerdown preventDefault'ed → no compat
+  // mousedown) and a press on a control that stops mousedown propagation both
+  // dismiss; inside / ignored presses still do not.
+  it("dismisses on a divider-style press (pointerdown, no mousedown)", async () => {
+    const onClose = vi.fn();
+    render(
+      <div>
+        <div
+          data-testid="divider"
+          onPointerDown={(e) => e.preventDefault()}
+        />
+        <SystemDialog open variant="draggable" onClose={onClose}>
+          <div data-testid="content">hi</div>
+        </SystemDialog>
+      </div>,
+    );
+    await armOutsideClick();
+    fireEvent.pointerDown(screen.getByTestId("content"));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerDown(screen.getByTestId("divider"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("dismisses on a press whose target stops mousedown propagation", async () => {
+    const onClose = vi.fn();
+    render(
+      <div>
+        <button
+          data-testid="fold"
+          onMouseDown={(e) => e.stopPropagation()}
+        />
+        <SystemDialog open variant="draggable" onClose={onClose}>
+          <div>hi</div>
+        </SystemDialog>
+      </div>,
+    );
+    await armOutsideClick();
+    const fold = screen.getByTestId("fold");
+    fold.addEventListener("mousedown", (e) => e.stopPropagation());
+    fireEvent.mouseDown(fold);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("pointerdown + its compat mousedown is ONE dismissal; ignored selector still exempt", async () => {
+    const onClose = vi.fn();
+    render(
+      <div>
+        <button data-testid="trigger" data-hint="Preferences" />
+        <button data-testid="outside" />
+        <SystemDialog
+          open
+          variant="draggable"
+          onClose={onClose}
+          ignoreOutsideSelector='[data-hint="Preferences"]'
+        >
+          <div>hi</div>
+        </SystemDialog>
+      </div>,
+    );
+    await armOutsideClick();
+    fireEvent.pointerDown(screen.getByTestId("trigger"));
+    fireEvent.mouseDown(screen.getByTestId("trigger"));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerDown(screen.getByTestId("outside"));
+    fireEvent.mouseDown(screen.getByTestId("outside"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
