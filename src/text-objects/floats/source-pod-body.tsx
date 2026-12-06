@@ -39,7 +39,11 @@ import {
 } from "@/lib/float-source-range";
 import { useFloatEditable, useMainTransactionSync } from "@/lib/float-sync";
 import { writeSourcePodAttrs } from "@/lib/tiptap/source-pod-write";
-import { MAIN_REFUSED_WRITE_REASON } from "@/lib/float-write-back";
+import {
+  MAIN_REFUSED_WRITE_REASON,
+  nextWriteRefusal,
+  type FloatWriteOutcome,
+} from "@/lib/float-write-back";
 import type { TextObjectFloatBodyProps } from "../types";
 import { FloatTitleField } from "./float-title-field";
 import {
@@ -116,16 +120,62 @@ export function SourcePodFloatBody({
   const banner = useMemo(() => (derive ? derive(code).banner : null), [derive, code]);
 
   // The float's last REFUSED write, rendered through `FloatBodyFrame`'s
-  // `WriteRefusedBanner` like every other float (task 1546).
+  // `WriteRefusedBanner` like every other float (task 1546), and folded by the
+  // SAME rule the TipTap bodies use (`nextWriteRefusal`, task 1700).
   const [writeRefusal, setWriteRefusal] = useState<string | null>(null);
+  // Bumped on a refused CODE write, as the CodeMirror mount's key. The
+  // refusal re-reads main's code into `code` in the same batch as the typed
+  // value was set, so `value` never changes between renders and CodeMirror's
+  // own value effect never runs — its view would keep the refused bytes. A
+  // refusal is rare (it needs the gate to shut mid-keystroke), so a remount
+  // is the honest way to put main's bytes back on screen.
+  const [podEpoch, setPodEpoch] = useState(0);
+
+  // main → float: re-read the node's attrs into local state. Same-value
+  // setState calls bail out of re-rendering, so this is a no-op when the
+  // doc change didn't touch our block.
+  //
+  // A found source CONVERGES the float: its code and title now equal what
+  // main holds, so a banner describing a refused edit no longer describes
+  // anything (task 1700 — the twin of `useFloatMainSync`'s `onConverged`; a
+  // partner edit or an Undo that brings main and the float back into
+  // agreement used to leave "edit wasn't saved" up until the next keystroke).
+  const syncFromMain = useCallback(() => {
+    const ed = ref.current?.getEditor();
+    if (!ed) return;
+    const src = findSourceNodeByUuid(
+      ed.state.doc,
+      uuid,
+      kind,
+      sourceRangeRef.current,
+    );
+    // A null range re-opens the gate, so a disconnected float keeps looking
+    // for its source and notices an undo that restores it.
+    sourceRangeRef.current = src ? { from: src.start, to: src.end } : null;
+    if (!src) {
+      setSourceMissing(true);
+      return;
+    }
+    setSourceMissing(false);
+    const node: PMNode = src.node;
+    setTitle((node.attrs?.parTitle as string | null) ?? null);
+    setCode((node.attrs?.[sourceAttr] as string) ?? "");
+    setWriteRefusal((prev) => (prev === null ? prev : null));
+  }, [ref, uuid, kind, sourceAttr]);
 
   // The ONE write path for both of this float's fields (code and title), so
   // they report the same outcomes the same way (task 1546 — the title used to
   // return without a word on a missing source while the code raised the
   // banner, and neither noticed main refusing the write).
+  //
+  // Every ending is an OUTCOME (task 1700): a main that is not editable is a
+  // REFUSAL, never a silent return — the field has already shown the typed
+  // value (the title's blur-on-removal commit fires exactly as the pen passes
+  // to a partner), so returning without a word left the float displaying a
+  // value main never received. A refusal raises the banner AND re-reads main,
+  // so the float never shows what main does not hold.
   const writeBackToMain = useCallback(
     (attrs: Record<string, unknown>) => {
-      if (!mainEditable) return;
       const ed = ref.current?.getEditor();
       if (!ed) return;
       const src = findSourceNodeByUuid(
@@ -140,16 +190,27 @@ export function SourcePodFloatBody({
       }
       // The ONE source-pod door (task 1533): unrecorded whole-node replace,
       // which also ENDS main's history for this pod, so a main undo cannot
-      // replay an older snapshot over what is typed here.
-      const result = writeSourcePodAttrs(ed.view, src.start, src.node, attrs, {
-        kind: "float",
-        floatId: `${kind}:${uuid}`,
-      });
-      // A refusal raises the banner; a landed or no-op write means the float
-      // equals what main holds, so it clears (`nextWriteRefusal`'s rule).
-      setWriteRefusal(result === "refused" ? MAIN_REFUSED_WRITE_REASON : null);
+      // replay an older snapshot over what is typed here. Not dispatched at
+      // all on a gate that is shut — the gate's answer is the refusal.
+      const result = mainEditable
+        ? writeSourcePodAttrs(ed.view, src.start, src.node, attrs, {
+            kind: "float",
+            floatId: `${kind}:${uuid}`,
+          })
+        : "refused";
+      const outcome: FloatWriteOutcome =
+        result === "refused"
+          ? { status: "refused", reason: MAIN_REFUSED_WRITE_REASON }
+          : result === "landed"
+            ? { status: "landed", from: src.start, to: src.end }
+            : { status: "unchanged" };
+      if (outcome.status === "refused") {
+        syncFromMain();
+        if (sourceAttr in attrs) setPodEpoch((n) => n + 1);
+      }
+      setWriteRefusal((prev) => nextWriteRefusal(prev, outcome));
     },
-    [ref, uuid, kind, mainEditable],
+    [ref, uuid, kind, sourceAttr, mainEditable, syncFromMain],
   );
 
   const handleChange = useCallback(
@@ -172,31 +233,6 @@ export function SourcePodFloatBody({
     },
     [writeBackToMain],
   );
-
-  // main → float: re-read the node's attrs into local state. Same-value
-  // setState calls bail out of re-rendering, so this is a no-op when the
-  // doc change didn't touch our block.
-  const syncFromMain = useCallback(() => {
-    const ed = ref.current?.getEditor();
-    if (!ed) return;
-    const src = findSourceNodeByUuid(
-      ed.state.doc,
-      uuid,
-      kind,
-      sourceRangeRef.current,
-    );
-    // A null range re-opens the gate, so a disconnected float keeps looking
-    // for its source and notices an undo that restores it.
-    sourceRangeRef.current = src ? { from: src.start, to: src.end } : null;
-    if (!src) {
-      setSourceMissing(true);
-      return;
-    }
-    setSourceMissing(false);
-    const node: PMNode = src.node;
-    setTitle((node.attrs?.parTitle as string | null) ?? null);
-    setCode((node.attrs?.[sourceAttr] as string) ?? "");
-  }, [ref, uuid, kind, sourceAttr]);
 
   useMainTransactionSync({
     mainEditor,
@@ -261,6 +297,7 @@ export function SourcePodFloatBody({
                   inherits the identity-stable configuration that keeps a
                   keystroke from reconfiguring CodeMirror (task 729). */}
               <SourcePodCodeMirror
+                key={podEpoch}
                 value={code}
                 onChange={handleChange}
                 editable={mainEditable}
