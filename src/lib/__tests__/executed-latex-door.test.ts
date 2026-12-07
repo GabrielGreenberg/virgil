@@ -18,6 +18,9 @@ import {
   rewriteDocumentClass,
 } from "@/lib/document-class";
 import { projectExecutedLatex } from "@/lib/latex-lexer";
+import { rewriteBiblatexBackend } from "@/lib/compile/compile-service";
+import { parseGraphicsPath } from "@/lib/figures/graphics-path";
+import { mapLiveLabels } from "@/lib/labels";
 import { commentsStripped, REPO_ROOT, walkFiles } from "./_source-scan";
 
 describe("declaredBibFiles — a parked declaration declares nothing", () => {
@@ -131,6 +134,91 @@ describe("task 1559 — executed-bytes door CENSUS", () => {
   it("the stated exception still exists (else drop it from ALLOWED)", () => {
     for (const rel of ALLOWED) {
       expect(MATCHER.test(fs.readFileSync(path.join(REPO_ROOT, rel), "utf8"))).toBe(true);
+    }
+  });
+});
+
+describe("task 1715 — the remaining declaration readers ask the executed door", () => {
+  it("compile rewrite: a verbatim-shown biblatex load keeps its bytes", () => {
+    const src =
+      "\\usepackage{biblatex}\n\\begin{document}\n\\begin{verbatim}\n\\usepackage{biblatex}\n\\end{verbatim}\n\\end{document}";
+    const out = rewriteBiblatexBackend(src);
+    expect(out.startsWith("\\usepackage[backend=bibtex]{biblatex}\n")).toBe(true);
+    expect(out).toContain("\\begin{verbatim}\n\\usepackage{biblatex}\n\\end{verbatim}");
+  });
+  it("compile rewrite: commented and \\iffalse'd loads are untouched", () => {
+    const src = "% \\usepackage{biblatex}\n\\iffalse\\usepackage{biblatex}\\fi\n";
+    expect(rewriteBiblatexBackend(src)).toBe(src);
+  });
+  it("compile rewrite: a comment inside the live load's options does not break the splice", () => {
+    const src = "\\usepackage[style=apa,% note\n]{biblatex}\nX";
+    const out = rewriteBiblatexBackend(src);
+    expect(out).toMatch(/^\\usepackage\[style=apa,\s*,?backend=bibtex\]\{biblatex\}\nX$/);
+  });
+  it("graphicspath: an \\iffalse'd later declaration does not win", () => {
+    expect(parseGraphicsPath("\\graphicspath{{img/}}\n\\iffalse\\graphicspath{{old/}}\\fi")).toEqual([
+      "img/",
+    ]);
+  });
+  it("graphicspath: a commented / verbatim-shown later declaration does not win", () => {
+    expect(parseGraphicsPath("\\graphicspath{{img/}}\n%\\graphicspath{{old/}}")).toEqual(["img/"]);
+    expect(parseGraphicsPath("\\graphicspath{{img/}}\n\\verb|\\graphicspath{{old/}}|")).toEqual([
+      "img/",
+    ]);
+  });
+  it("labels: an \\iffalse'd label is not live", () => {
+    const src = "\\iffalse\\label{x}\\fi \\label{y}";
+    expect(mapLiveLabels(src, (k) => k + "2")).toBe("\\iffalse\\label{x}\\fi \\label{y2}");
+  });
+  it("labels: an unterminated verbatim in a fragment stays transparent (fragment rule kept)", () => {
+    expect(mapLiveLabels("\\begin{verbatim} \\label{y}", (k) => k + "2")).toBe(
+      "\\begin{verbatim} \\label{y2}",
+    );
+  });
+});
+
+describe("task 1715 — every package-load reader names its projection door (CENSUS)", () => {
+  // `listPackageLoads` / `preambleListLoadsPackage` take ALREADY-live bytes —
+  // projection is the caller's job. 1559's census only saw raw
+  // `projectLiveLatex`, so a caller that projected NOTHING was invisible (the
+  // compile's biblatex gate + rewrite). Positive allowlist: each caller file,
+  // and the door it reads through.
+  const READER = /\b(?:listPackageLoads|preambleListLoadsPackage)\s*\(/;
+  const DOORS: Record<string, RegExp> = {
+    "src/lib/latex-lexer.ts": /\blivePreamble\s*\(/,
+    "src/lib/compile/compile-service.ts": /\bprojectExecutedLatex\s*\(/,
+    "src/lib/compile/reference-resolution.ts": /\bprojectExecutedLatex\s*\(/,
+    "src/lib/document-class.ts": /\bprojectExecutedLatex\s*\(/,
+    "src/lib/local-packages.ts": /\bprojectDetectableLatex\s*\(/,
+    "src/lib/bib-family.ts": /\bprojectDetectableLatex\s*\(/,
+    "src/lib/latex-requirements.ts": /\bprojectDetectableLatex\s*\(/,
+  };
+  const files = walkFiles(path.join(REPO_ROOT, "src"), { skipDirs: ["__tests__"] }).filter(
+    (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f),
+  );
+
+  it("every caller is on the allowlist", () => {
+    const strays: string[] = [];
+    for (const abs of files) {
+      const rel = path.relative(REPO_ROOT, abs).split(path.sep).join("/");
+      if (DOORS[rel]) continue;
+      if (READER.test(commentsStripped(fs.readFileSync(abs, "utf8")))) strays.push(rel);
+    }
+    expect(strays, "add the file to DOORS with the projection door it reads through").toEqual([]);
+  });
+
+  it("every allowlisted file still calls a reader AND its named door", () => {
+    for (const [rel, door] of Object.entries(DOORS)) {
+      const src = commentsStripped(fs.readFileSync(path.join(REPO_ROOT, rel), "utf8"));
+      expect(READER.test(src), `${rel} no longer reads loads — drop it`).toBe(true);
+      expect(door.test(src), `${rel} must project through ${door}`).toBe(true);
+    }
+  });
+
+  it("parseGraphicsPath and forEachLiveLabel read through the executed door", () => {
+    for (const rel of ["src/lib/figures/graphics-path.ts", "src/lib/labels.ts"]) {
+      const src = commentsStripped(fs.readFileSync(path.join(REPO_ROOT, rel), "utf8"));
+      expect(/\bprojectExecutedLatex\s*\(/.test(src), rel).toBe(true);
     }
   });
 });

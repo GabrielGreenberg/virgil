@@ -52,6 +52,7 @@ import {
   listPackageLoads,
   packageLoadIncludes,
   preambleListLoadsPackage,
+  projectExecutedLatex,
   type PackageLoad,
 } from "@/lib/latex-lexer";
 import { captureNewAssets } from "@/lib/tex-assets";
@@ -173,10 +174,16 @@ function extOf(path: string): string {
 // said yes and a private regex matching only `\usepackage[..]{biblatex}` said
 // nothing to rewrite, so the backend stayed biber and the PDF had no
 // bibliography.
+//
+// Only EXECUTED loads are rewritten (task 1715): the loads are read off the
+// offset-preserving executed projection, so a `\usepackage{biblatex}` shown
+// in a `verbatim`/`lstlisting` example, `%`-commented or `\iffalse`'d keeps
+// its bytes in the compiled PDF — the spans index the raw text directly.
 export function rewriteBiblatexBackend(text: string): string {
+  const live = projectExecutedLatex(text, { preserveOffsets: true });
   let out = "";
   let at = 0;
-  for (const load of listPackageLoads(text)) {
+  for (const load of listPackageLoads(live)) {
     if (!packageLoadIncludes(load, "biblatex")) continue;
     const replacement = rewriteBiblatexLoad(load, text.slice(load.start, load.end));
     out += text.slice(at, load.start) + replacement;
@@ -679,11 +686,13 @@ class CompileService {
     }
 
     // The lexer's ONE load reader (task 781) — spaced spellings, comma lists,
-    // `\RequirePackage` and wrappers all count.
+    // `\RequirePackage` and wrappers all count — asked of the EXECUTED bytes
+    // (task 1715), whose projection is the caller's job: a `% \usepackage{biblatex}`
+    // in a natbib paper is no biblatex load.
     const hasBiblatex = [...decoded].some(
       ([path, t]) =>
         LOAD_CARRYING_EXTS.has(extOf(path)) &&
-        preambleListLoadsPackage(t, "biblatex"),
+        preambleListLoadsPackage(projectExecutedLatex(t), "biblatex"),
     );
     // The folder's own `.sty`/`.cls` loads (task 1090), so the main file's
     // requirement pass sees a style file's biblatex as in force.
