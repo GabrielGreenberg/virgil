@@ -65,10 +65,10 @@ from _common import (  # noqa: E402
     sidecar,
 )
 from cite_commands import (  # noqa: E402
-    BIBLATEX_ONLY,
-    NATBIB_ONLY,
+    BIBLATEX_ONLY_SPELLINGS,
+    NATBIB_ONLY_SPELLINGS,
     bucket_pattern,
-    normalize_cite_name,
+    cite_spelling_of,
 )
 
 #: The family assumed when NOTHING pins one — Virgil's baseline, and the family
@@ -113,8 +113,8 @@ def preamble_list_loads_package(live_preamble_text: str, name: str) -> bool:
     return False
 
 
-_NATBIB_ONLY_CMD_RE = bucket_pattern(NATBIB_ONLY)
-_BIBLATEX_ONLY_CMD_RE = bucket_pattern(BIBLATEX_ONLY)
+_NATBIB_ONLY_CMD_RE = bucket_pattern(NATBIB_ONLY_SPELLINGS)
+_BIBLATEX_ONLY_CMD_RE = bucket_pattern(BIBLATEX_ONLY_SPELLINGS)
 # biblatex's bibliography-PRINTING commands pin biblatex too (port of
 # bib-family.ts `BIBLATEX_BODY_RE`, task 1371).
 _BIBLATEX_BODY_RE = re.compile(r"\\print(?:bibliography|bibheading)(?![a-zA-Z])")
@@ -130,13 +130,14 @@ def as_bib_family(value) -> str | None:
 def classify_cite_family(command: str) -> str | None:
     r"""Which family does this single cite command PIN, if any? `None` for a
     shared or kernel-neutral cite (`\cite`, `\citeauthor`), which pins neither.
-    Accepts a bare name or a full command string."""
-    name = normalize_cite_name(command)
+    Accepts a bare name or a full command string. Keyed by exact spelling
+    (task 1717): `\Cite` pins biblatex although `\cite` pins neither."""
+    name = cite_spelling_of(command)
     if not name:
         return None
-    if name in NATBIB_ONLY:
+    if name in NATBIB_ONLY_SPELLINGS:
         return "natbib"
-    if name in BIBLATEX_ONLY:
+    if name in BIBLATEX_ONLY_SPELLINGS:
         return "biblatex"
     return None
 

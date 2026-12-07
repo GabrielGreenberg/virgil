@@ -16,7 +16,7 @@
  * ids come from the installed package rather than from Virgil source.
  */
 
-import { KNOWN_CITE_COMMANDS, MULTI_CITE_NAMES } from "./cite-commands";
+import { CITE_SPELLINGS, MULTI_CITE_NAMES, citeBaseName } from "./cite-commands";
 
 /** Fixed rule ids, spelled once. Producers import these — never a literal. */
 export const LATEX_RULE = {
@@ -137,14 +137,14 @@ export const REF_CMDS: ReadonlySet<string> = new Set([
  *    would mis-read or skip their keys. Recognizing them correctly needs the
  *    extractor to walk repeated `{key}` groups — a scoped follow-up.
  *
- * Both the lowercase and capitalized-first-letter forms are recognized (natbib
- * + biblatex support `\Citet` / `\Autocite` etc. for sentence starts), mirroring
- * the registry's own caps convention (see `ALL_NAMES` in cite-commands.ts).
+ * The vocabulary is the registry's `CITE_SPELLINGS`: every lowercase name plus
+ * only the capitalized forms a family DEFINES (`\Citet`, `\Autocite` — not
+ * `\Citenum`; task 1717).
  */
 const citeCmds = new Set<string>();
-for (const base of KNOWN_CITE_COMMANDS) {
+for (const spelling of CITE_SPELLINGS) {
+  const base = citeBaseName(spelling);
   if (base === "nocite" || MULTI_CITE_NAMES.has(base)) continue;
-  citeCmds.add(base);
-  citeCmds.add(base[0].toUpperCase() + base.slice(1));
+  citeCmds.add(spelling);
 }
 export const CITE_CMDS: ReadonlySet<string> = citeCmds;

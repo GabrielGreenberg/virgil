@@ -23,10 +23,9 @@
  */
 
 import {
-  BIBLATEX_ONLY_CITE_COMMANDS,
-  KERNEL_NEUTRAL_CITE_COMMANDS,
-  NATBIB_ONLY_CITE_COMMANDS,
-  SHARED_CITE_COMMANDS,
+  BIBLATEX_ONLY_CITE_SPELLINGS,
+  NATBIB_ONLY_CITE_SPELLINGS,
+  SHARED_NON_KERNEL_CITE_SPELLINGS,
 } from "@/lib/cite-commands";
 import {
   preambleListLoadsPackage,
@@ -72,16 +71,18 @@ export function asBibFamily(value: unknown): BibFamily | null {
  * a capitalized sentence-start form, an optional trailing `*`, and any
  * arguments are all tolerated.
  *
- * Buckets (from cite-commands.ts):
- *  - NATBIB_ONLY  → "natbib"
- *  - BIBLATEX_ONLY→ "biblatex"
- *  - SHARED / KERNEL_NEUTRAL → null (pins neither on its own)
+ * Buckets are keyed by exact SPELLING (cite-commands.ts, task 1717): a
+ * capitalized form pins the family that DEFINES it, which is not always its
+ * lowercase base's — `\Cite` is biblatex's (the kernel has only `\cite`).
+ *  - NATBIB_ONLY_CITE_SPELLINGS   → "natbib"
+ *  - BIBLATEX_ONLY_CITE_SPELLINGS → "biblatex"
+ *  - shared / kernel-neutral / unknown → null (pins neither on its own)
  */
 export function classifyCiteFamily(command: string): BibFamily | null {
-  const name = normalizeCiteName(command);
+  const name = citeSpellingOf(command);
   if (!name) return null;
-  if (NATBIB_ONLY_CITE_COMMANDS.has(name)) return "natbib";
-  if (BIBLATEX_ONLY_CITE_COMMANDS.has(name)) return "biblatex";
+  if (NATBIB_ONLY_CITE_SPELLINGS.has(name)) return "natbib";
+  if (BIBLATEX_ONLY_CITE_SPELLINGS.has(name)) return "biblatex";
   // SHARED (incl. KERNEL_NEUTRAL) pin neither family on their own.
   return null;
 }
@@ -91,25 +92,18 @@ export function classifyCiteFamily(command: string): BibFamily | null {
  *  bib package but does not choose between them. Bare `\cite`/`\nocite` are
  *  kernel-neutral and return false. */
 export function isSharedNonKernelCite(command: string): boolean {
-  const name = normalizeCiteName(command);
+  const name = citeSpellingOf(command);
   if (!name) return false;
-  return SHARED_CITE_COMMANDS.has(name) && !KERNEL_NEUTRAL_CITE_COMMANDS.has(name);
+  return SHARED_NON_KERNEL_CITE_SPELLINGS.has(name);
 }
 
-/** Strip `\`, arguments, a trailing `*`, and lowercase a leading capital so a
- *  full command string reduces to its canonical lowercase base name. Returns
+/** Strip `\`, arguments and a trailing `*` so a full command string reduces to
+ *  its command SPELLING — case kept, because case is part of the vocabulary
+ *  (task 1717: lowercasing `\Cite` read it as the kernel's `\cite`). Returns
  *  `null` when the input has no leading command token. */
-function normalizeCiteName(command: string): string | null {
+function citeSpellingOf(command: string): string | null {
   const m = command.match(/\\?([A-Za-z]+)/);
-  if (!m) return null;
-  let name = m[1];
-  // Sentence-start capitalized forms (`\Citep`, `\Autocite`) map to the
-  // lowercase base only when the lowercased form is a known command — a real
-  // command that happens to start with a capital letter would not exist in the
-  // buckets, so lowercasing is safe.
-  const lower = name[0].toLowerCase() + name.slice(1);
-  name = lower;
-  return name;
+  return m ? m[1] : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -143,22 +137,19 @@ export function preambleLoadsForeignCitePackage(preamble: string): boolean {
   return FOREIGN_CITE_PACKAGES.some((p) => preambleListLoadsPackage(preamble, p));
 }
 
-/** Alternation over a command bucket + capitalized sentence-start variants,
+/** Alternation over a bucket of exact cite SPELLINGS (capitalized forms are
+ *  bucket members in their own right since task 1717 — no case folding here),
  *  longest-first, boundary-guarded (same convention as cite-commands.ts).
  *  The ONE builder of a cite-bucket probe — `latex-requirements.ts` held a
  *  byte-identical private copy (`familyRe`) until task 1371. */
 export function citeBucketRe(names: Iterable<string>): RegExp {
-  const all: string[] = [];
-  for (const n of names) {
-    all.push(n);
-    all.push(n[0].toUpperCase() + n.slice(1));
-  }
+  const all: string[] = [...names];
   all.sort((a, b) => b.length - a.length);
   return new RegExp(`\\\\(?:${all.join("|")})(?![a-zA-Z])`);
 }
 
-const NATBIB_ONLY_CMD_RE = citeBucketRe(NATBIB_ONLY_CITE_COMMANDS);
-const BIBLATEX_ONLY_CMD_RE = citeBucketRe(BIBLATEX_ONLY_CITE_COMMANDS);
+const NATBIB_ONLY_CMD_RE = citeBucketRe(NATBIB_ONLY_CITE_SPELLINGS);
+const BIBLATEX_ONLY_CMD_RE = citeBucketRe(BIBLATEX_ONLY_CITE_SPELLINGS);
 
 /**
  * biblatex's bibliography-PRINTING commands. They are not cites, but a body

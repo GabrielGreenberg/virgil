@@ -9,8 +9,8 @@
  * - Names must be listed longest-first so the alternation in CITE_NAMES_RE
  *   matches the longest valid command (e.g. \footfullcite before \footcite,
  *   \citeyearpar before \citeyear, \textcites before \textcite before \cite).
- * - Both lowercase and capitalized first-letter forms are listed (natbib +
- *   biblatex both support \Citet / \Textcite for sentence starts).
+ * - A capitalized sentence-start spelling (\Citet, \Textcite) is accepted ONLY
+ *   when a family actually defines it — see CAPITALIZED_CITE_FORMS (task 1717).
  * - The optional starred suffix is matched outside this list as `(\*?)`.
  */
 
@@ -121,20 +121,121 @@ export const BIBLATEX_ONLY_CITE_COMMANDS: ReadonlySet<string> = new Set(
   ),
 );
 
+// ---------------------------------------------------------------------------
+// Capitalized sentence-start forms — case is a fact of the VOCABULARY (task
+// 1717).
+//
+// Not every cite command has a capitalized twin, and the family that defines
+// a twin is not always the family that defines its lowercase base. Read off
+// the packages' own sources (natbib.dtx `\DeclareRobustCommand\Citet…`,
+// biblatex.def `\newrobustcmd*{\Cite}…`), restricted to KNOWN_CITE_COMMANDS
+// bases:
+//
+//  - natbib defines \Citet \Citep \Citealt \Citealp \Citeauthor — and NO
+//    \Citeyear, \Citeyearpar, \Citetext, \Citenum.
+//  - biblatex defines \Cite (the kernel does not — so \Cite, unlike \cite,
+//    PINS biblatex), \Parencite \Footcite \Textcite \Smartcite \Autocite
+//    \Citeauthor \Citetitle and the plurals \Cites \Parencites \Footcites
+//    \Textcites \Smartcites \Autocites — and NO \Fullcite, \Footfullcite,
+//    \Citedate, \Citeurl, \Citeyear, \Nocite.
+//
+// Before 1717 the parser pushed a capital of EVERY base and the classifier
+// lowercased it back, so `\Cite{k}` parsed as a citation, classified as the
+// kernel-neutral `cite`, injected no package and failed to compile; `\Citenum`
+// injected natbib, which defines no such command. A capitalized spelling in
+// neither table is now not a citation at all — it stays a raw command and
+// round-trips byte-identically.
+// ---------------------------------------------------------------------------
+
+/** Capitalized cite forms natbib defines. */
+export const NATBIB_CAPITALIZED_CITE_FORMS: ReadonlySet<string> = new Set([
+  "Citet",
+  "Citep",
+  "Citealt",
+  "Citealp",
+  "Citeauthor",
+]);
+
+/** Capitalized cite forms biblatex defines (over KNOWN_CITE_COMMANDS bases). */
+export const BIBLATEX_CAPITALIZED_CITE_FORMS: ReadonlySet<string> = new Set([
+  "Cite",
+  "Parencite",
+  "Footcite",
+  "Textcite",
+  "Smartcite",
+  "Autocite",
+  "Citeauthor",
+  "Citetitle",
+  "Cites",
+  "Parencites",
+  "Footcites",
+  "Textcites",
+  "Smartcites",
+  "Autocites",
+]);
+
+/** Every capitalized spelling SOME family defines. */
+export const CAPITALIZED_CITE_FORMS: ReadonlySet<string> = new Set([
+  ...NATBIB_CAPITALIZED_CITE_FORMS,
+  ...BIBLATEX_CAPITALIZED_CITE_FORMS,
+]);
+
+/** Every SPELLING the app reads as a citation command: each canonical
+ *  lowercase name, plus the capitalized forms a family defines. THE parser
+ *  vocabulary — the alternation below and `latex-rules.ts`'s `CITE_CMDS` both
+ *  read it. */
+export const CITE_SPELLINGS: readonly string[] = [
+  ...KNOWN_CITE_COMMANDS,
+  ...CAPITALIZED_CITE_FORMS,
+];
+
+/** Lowercase the sentence-start capital: `Citep` → `citep`. The canonical base
+ *  of a spelling (MULTI_CITE_NAMES membership, display dispatch). */
+export function citeBaseName(spelling: string): string {
+  return spelling[0].toLowerCase() + spelling.slice(1);
+}
+
+/** The sentence-start spelling of `base` when a family defines one, else
+ *  `base` itself — THE writer-side door (task 1717). A capitalized card whose
+ *  type is switched to `citenum` writes `\citenum`, never the undefined
+ *  `\Citenum`. */
+export function capitalizedCiteSpelling(base: string): string {
+  const cap = base[0].toUpperCase() + base.slice(1);
+  return CAPITALIZED_CITE_FORMS.has(cap) ? cap : base;
+}
+
+// Spelling-level family buckets — what a SPELLING pins, keyed by exact case.
+// A lowercase name inherits its bucket above; a capitalized form pins the
+// family that defines it (both → shared). Every CITE_SPELLINGS entry lands in
+// exactly one of the four.
+
+const capsOnlyIn = (mine: ReadonlySet<string>, theirs: ReadonlySet<string>) =>
+  [...mine].filter((c) => !theirs.has(c));
+
+/** Spellings only natbib defines — their presence pins natbib. */
+export const NATBIB_ONLY_CITE_SPELLINGS: ReadonlySet<string> = new Set([
+  ...NATBIB_ONLY_CITE_COMMANDS,
+  ...capsOnlyIn(NATBIB_CAPITALIZED_CITE_FORMS, BIBLATEX_CAPITALIZED_CITE_FORMS),
+]);
+
+/** Spellings only biblatex defines — their presence pins biblatex. */
+export const BIBLATEX_ONLY_CITE_SPELLINGS: ReadonlySet<string> = new Set([
+  ...BIBLATEX_ONLY_CITE_COMMANDS,
+  ...capsOnlyIn(BIBLATEX_CAPITALIZED_CITE_FORMS, NATBIB_CAPITALIZED_CITE_FORMS),
+]);
+
+/** Spellings both families (and not the kernel) define — they need SOME bib
+ *  package but choose neither. */
+export const SHARED_NON_KERNEL_CITE_SPELLINGS: ReadonlySet<string> = new Set([
+  ...[...SHARED_CITE_COMMANDS].filter((c) => !KERNEL_NEUTRAL_CITE_COMMANDS.has(c)),
+  ...[...NATBIB_CAPITALIZED_CITE_FORMS].filter((c) =>
+    BIBLATEX_CAPITALIZED_CITE_FORMS.has(c),
+  ),
+]);
+
 // Construct the alternation. Longest names FIRST so e.g. "footfullcite" is
 // preferred over "footcite", and "citeyearpar" over "citeyear".
-//
-// Capitalized variants (\Citet, \Parencite, …) are inlined alongside the
-// lowercase forms; sentence-starting capitalization is supported by all
-// natbib/biblatex commands except the multi-cite plural forms in some
-// edge cases — we accept them uniformly here, since the renderer is the
-// authority on whether to apply title-case.
-const ALL_NAMES: string[] = [];
-for (const base of KNOWN_CITE_COMMANDS) {
-  ALL_NAMES.push(base);
-  // Capitalized form
-  ALL_NAMES.push(base[0].toUpperCase() + base.slice(1));
-}
+const ALL_NAMES: string[] = [...CITE_SPELLINGS];
 // Sort longest-first to avoid partial-match shadowing
 ALL_NAMES.sort((a, b) => b.length - a.length);
 
@@ -145,7 +246,10 @@ const NAMES_ALT = ALL_NAMES.join("|");
  * `*`. Anchored at the start of the input slice.
  */
 export const CITE_NAMES_RE_INLINE = new RegExp(
-  `^\\\\(${NAMES_ALT})(\\*?)`
+  // The name must be the WHOLE control word (task 1717): without the guard,
+  // `\Citenum` matched the `\Cite` prefix. The Python twin's
+  // `match_cite_command_at` makes the same check.
+  `^\\\\(${NAMES_ALT})(?![A-Za-z])(\\*?)`
 );
 
 /**
@@ -221,7 +325,7 @@ export function matchCiteCommandAt(
   const head = text.slice(start).match(CITE_NAMES_RE_INLINE);
   if (!head) return null;
 
-  const name = head[1].toLowerCase();
+  const name = citeBaseName(head[1]);
   const read = readCiteUnitsAt(text, start + head[0].length, MULTI_CITE_NAMES.has(name));
   // On no unit nothing was consumed and `end` sits just past the head: the
   // caller gets back exactly the bytes that are well-formed and keeps the rest
