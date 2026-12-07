@@ -5,6 +5,44 @@ import { tabRowNaturalWidth } from "@/components/chrome/tab-strip-occupancy";
 import { resolveBarOccupancy } from "./bar-occupancy";
 
 /**
+ * The width a ResizeObserver entry contributes to the occupancy ladder
+ * (task 1713). The ladder compares what the occupants TAKE against what the
+ * strip OFFERS, so the two must be read from different boxes:
+ *   - an OCCUPANT (`tabs`, `tools`) by its BORDER box — its own padding and
+ *     border are part of its footprint. `contentRect` excludes them: the tab
+ *     row's `px-px` read 2px short, so the ladder said "fits" while labels
+ *     ellipsized by a few px with the tools still expanded.
+ *   - the CONTAINER (`tabStrip`, the scroller) by its CONTENT box — the room
+ *     its children actually get.
+ * `borderBoxSize` where the engine reports it; otherwise the content width
+ * plus computed horizontal padding + border (read post-layout, inside the RO
+ * callback, so it forces nothing).
+ */
+export function occupancyBoxWidth(
+  entry: ResizeObserverEntry,
+  occupant: boolean,
+): number {
+  if (!occupant) return entry.contentRect.width;
+  const bb = entry.borderBoxSize as
+    | ReadonlyArray<ResizeObserverSize>
+    | ResizeObserverSize
+    | undefined;
+  // Old Firefox reported a bare ResizeObserverSize rather than an array.
+  const size = Array.isArray(bb) ? bb[0] : (bb as ResizeObserverSize | undefined);
+  if (size && typeof size.inlineSize === "number") return size.inlineSize;
+  const cs =
+    typeof getComputedStyle === "function" ? getComputedStyle(entry.target) : null;
+  const px = (v: string | undefined) => parseFloat(v ?? "") || 0;
+  return (
+    entry.contentRect.width +
+    px(cs?.paddingLeft) +
+    px(cs?.paddingRight) +
+    px(cs?.borderLeftWidth) +
+    px(cs?.borderRightWidth)
+  );
+}
+
+/**
  * The Virgil bar's ONE width negotiation — the measured half of the occupancy
  * ladder in [bar-occupancy.ts](./bar-occupancy.ts). Read that file first: it
  * states the priority rule (protected status > tabs > collapsible tools), the
@@ -142,14 +180,18 @@ export function useBarOccupancy(opts: {
         // The row reports its NATURAL width, recovered from the (possibly
         // compressed) box — see the cost note above. The scroller element is
         // the strip's own; a bare mount with no scroller bound reads the box.
+        // Like with like (task 1713): an OCCUPANT is measured by the space it
+        // TAKES (its border box — its own padding included), the strip by the
+        // space it OFFERS (its content box). See `occupancyBoxWidth`.
+        const box = occupancyBoxWidth(entry, role !== "tabStrip");
         const w =
           role === "tabs"
             ? tabRowNaturalWidth(
                 entry.target as HTMLElement,
                 (elsRef.current.tabStrip as HTMLElement | null | undefined) ?? null,
-                entry.contentRect.width,
+                box,
               )
-            : entry.contentRect.width;
+            : box;
         if (measuredRef.current[role] !== w) {
           measuredRef.current[role] = w;
           changed = true;
