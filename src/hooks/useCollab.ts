@@ -60,6 +60,7 @@ import {
   type CollabFocusClaim,
   type CollabIdentity,
   type CollabSelf,
+  type CollabPresenceEntry,
   type CollabSidecar,
   type DerivedPen,
 } from "@/lib/collab";
@@ -195,6 +196,69 @@ export interface UseCollabOptions {
   visible?: boolean;
 }
 
+
+
+/** Task 1712 — the presence a caller has REPORTED (`wanted*`, recorded
+ *  whether or not collab is on; `undefined`/`null` = never reported) against
+ *  what this session last actually QUEUED for publication (`published*`, the
+ *  de-dupe key; `undefined` = nothing since collab came on or my presence was
+ *  released, so the next report always writes). A de-dupe key is only ever
+ *  set alongside a write attempted with collab ON — one set while disabled
+ *  swallowed the first broadcast after enabling. */
+interface PresenceLedger {
+  wantedCursor: string | null | undefined;
+  wantedSelection: {
+    key: string;
+    cards: { panelKind: PanelThemeKey; cardId: string }[];
+  } | null;
+  publishedCursor: string | null | undefined;
+  publishedSelection: string | undefined;
+}
+
+function newPresenceLedger(): PresenceLedger {
+  return {
+    wantedCursor: undefined,
+    wantedSelection: null,
+    publishedCursor: undefined,
+    publishedSelection: undefined,
+  };
+}
+
+function forgetPublished(l: PresenceLedger): void {
+  l.publishedCursor = undefined;
+  l.publishedSelection = undefined;
+}
+
+/** The presence patch for what was reported (a never-reported field is left
+ *  alone); with `onlyUnpublished`, a field already published as-is too. */
+function wantedPresencePatch(
+  l: PresenceLedger,
+  onlyUnpublished = false,
+): Partial<CollabPresenceEntry> {
+  const patch: Partial<CollabPresenceEntry> = {};
+  if (
+    l.wantedCursor !== undefined &&
+    !(onlyUnpublished && l.publishedCursor === l.wantedCursor)
+  ) {
+    patch.cursorParagraphId = l.wantedCursor;
+  }
+  if (
+    l.wantedSelection &&
+    !(onlyUnpublished && l.publishedSelection === l.wantedSelection.key)
+  ) {
+    patch.selectedCards = l.wantedSelection.cards;
+  }
+  return patch;
+}
+
+/** The de-dupe keys follow the write. */
+function markPublished(
+  l: PresenceLedger,
+  patch: Partial<CollabPresenceEntry>,
+): void {
+  if ("cursorParagraphId" in patch) l.publishedCursor = patch.cursorParagraphId ?? null;
+  if ("selectedCards" in patch) l.publishedSelection = l.wantedSelection?.key;
+}
 export function useCollab(
   docId: string | null,
   { visible = true }: UseCollabOptions = {},
@@ -229,8 +293,9 @@ export function useCollab(
     return name ? { name, session } : null;
   };
   const lastActivityWriteRef = useRef(0);
-  const lastSelectionRef = useRef<string>("");
-  const lastCursorRef = useRef<string | null>(null);
+  /** What the caller WANTS published vs what this session last QUEUED
+   *  (task 1712) — see `PresenceLedger`. */
+  const presenceRef = useRef<PresenceLedger>(newPresenceLedger());
 
   /** Bumped on every local mutation, so a queued write that resolves after
    *  a NEWER optimistic update doesn't roll the UI back to its older result. */
@@ -553,10 +618,16 @@ export function useCollab(
       if (!e.persisted) return;
       const me = identityRef.current;
       if (!docIdRef.current || !me) return;
+      // The release dropped my presence entry: re-join WITH the caret and
+      // selection I still have, and re-arm the de-dupe (task 1712).
+      const ledger = presenceRef.current;
+      forgetPublished(ledger);
+      const patch = wantedPresencePatch(ledger);
+      markPublished(ledger, patch);
       void mutate((prev) =>
         prev.enabled
-          ? touchPresence(ensureParticipant(prev, me), me.name, {}, session)
-          : prev,
+          ? touchPresence(ensureParticipant(prev, me), me.name, patch, session)
+          : null,
       );
     };
     window.addEventListener("pagehide", onPageHide);
@@ -578,10 +649,15 @@ export function useCollab(
   const enableCollab = useCallback(async () => {
     const me = identityRef.current;
     if (!me) return;
+    // Join WITH the caret/selection already in hand (task 1712) — reports
+    // made while collab was off were recorded, not published.
+    const ledger = presenceRef.current;
+    const patch = wantedPresencePatch(ledger);
+    markPublished(ledger, patch);
     await mutate((prev) => {
       let next: CollabSidecar = { ...prev, enabled: true };
       next = ensureParticipant(next, me);
-      next = touchPresence(next, me.name, {}, session);
+      next = touchPresence(next, me.name, patch, session);
       return next;
     });
   }, [mutate, session]);
@@ -616,7 +692,7 @@ export function useCollab(
     if (!me) return;
     await mutate((prev) => {
       const reqs = prev.pen.requestedBy ?? [];
-      if (reqs.some((r) => r.name === me)) return prev;
+      if (reqs.some((r) => r.name === me)) return null; // nothing to do is null
       return {
         ...prev,
         pen: {
@@ -673,10 +749,15 @@ export function useCollab(
         .map((c) => `${c.panelKind}:${c.cardId}`)
         .sort()
         .join("|");
-      if (key === lastSelectionRef.current) return;
-      lastSelectionRef.current = key;
+      const ledger = presenceRef.current;
+      ledger.wantedSelection = { key, cards };
+      // A paper with collab off queues NOTHING (task 1712) — not even a
+      // no-op read: the mode-on edge publishes what was wanted meanwhile.
+      if (!sidecarRef.current.enabled) return;
+      if (key === ledger.publishedSelection) return;
+      ledger.publishedSelection = key;
       void mutate((prev) => {
-        if (!prev.enabled) return prev;
+        if (!prev.enabled) return null; // nothing to do is null
         return touchPresence(prev, me, { selectedCards: cards }, session);
       });
     },
@@ -687,15 +768,42 @@ export function useCollab(
     (paragraphId: string | null) => {
       const me = identityRef.current?.name;
       if (!me) return;
-      if (paragraphId === lastCursorRef.current) return;
-      lastCursorRef.current = paragraphId;
+      const ledger = presenceRef.current;
+      ledger.wantedCursor = paragraphId;
+      // Ungated caller (every active-paragraph change): a solo paper must not
+      // queue a collab.json read/stat/write — or CREATE the file (task 1712).
+      if (!sidecarRef.current.enabled) return;
+      if (paragraphId === ledger.publishedCursor) return;
+      ledger.publishedCursor = paragraphId;
       void mutate((prev) => {
-        if (!prev.enabled) return prev;
+        if (!prev.enabled) return null; // nothing to do is null
         return touchPresence(prev, me, { cursorParagraphId: paragraphId }, session);
       });
     },
     [mutate, session],
   );
+
+  /* ── Mode edges re-arm presence (task 1712) ─────────────────── */
+  // Collab can come ON without `enableCollab` here — a sibling window or
+  // the partner flips it and the poll adopts it. On every on-edge publish
+  // whatever the caller asked for while it was off; on the off-edge forget
+  // what was published, so a later re-enable never de-dupes the first
+  // broadcast away.
+  useEffect(() => {
+    const ledger = presenceRef.current;
+    if (!sidecar.enabled) {
+      forgetPublished(ledger);
+      return;
+    }
+    const me = identityRef.current?.name;
+    if (!me) return;
+    const patch = wantedPresencePatch(ledger, true);
+    if (Object.keys(patch).length === 0) return;
+    markPublished(ledger, patch);
+    void mutate((prev) =>
+      prev.enabled ? touchPresence(prev, me, patch, session) : null,
+    );
+  }, [sidecar.enabled, mutate, session]);
 
   const getCardSelections = useCallback(
     (panelKind: PanelThemeKey, cardId: string) => {
