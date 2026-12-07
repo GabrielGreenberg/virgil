@@ -1,5 +1,5 @@
 import type { EditorView } from "@tiptap/pm/view";
-import { generateShortId } from "@/lib/uuid";
+import { mintCardAtomId } from "@/lib/tiptap/node-identity";
 import { surfaceEditableNow } from "@/lib/tiptap/surface-editable";
 // CHIP 4a-ii: the PM→React bridge the slash `\cite` uses to register the
 // citation CARD (the atom is still inserted synchronously below). Replaces the
@@ -246,13 +246,8 @@ function footnotePrepare(view: EditorView): Record<string, unknown> | false {
     )
   )
     return false;
-  const existing = new Set<string>();
-  state.doc.descendants((node) => {
-    const id = node.type === footnoteNodeType ? node.attrs[idAttr] : null;
-    if (id) existing.add(id as string);
-    return true;
-  });
-  const footnoteId = generateShortId(existing);
+  // ONE cross-kind id namespace (task 1720 → `mintCardAtomId`).
+  const footnoteId = mintCardAtomId(state.doc);
   // Empty body — the panel card hosts the editable footnote text.
   const content = { type: "doc", content: [{ type: "paragraph" }] };
   // Insert the atom SYNCHRONOUSLY — it must land even if React is

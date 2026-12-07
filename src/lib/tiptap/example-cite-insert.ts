@@ -19,7 +19,7 @@ import type { Node as PMNode, NodeType } from "@tiptap/pm/model";
 import { findSourceNodeByUuid } from "@/lib/float-source-range";
 import { posHostsInlineAtom } from "@/text-objects/text-object-registry";
 import { insertInlineAtom } from "@/lib/tiptap/insert-inline-atom";
-import { generateShortId } from "@/lib/uuid";
+import { mintCardAtomId } from "@/lib/tiptap/node-identity";
 
 /** Node types whose textblocks a source cite never lands in. */
 const SKIP_DESCENT = new Set(["alignedGlossRow"]);
@@ -66,7 +66,7 @@ export function citeExampleSource(args: CiteExampleSourceArgs): boolean {
   // the `.tex` reads `… text \citep[…]{…}` rather than `text\citep…`.
   const before = editor.state.doc.resolve(at).nodeBefore;
   const needsSpace = !!before && !(before.isText && /\s$/.test(before.text ?? ""));
-  const citationId = generateShortId();
+  const citationId = mintCardAtomId(editor.state.doc);
   const result = insertInlineAtom({
     editor,
     type: "citation",

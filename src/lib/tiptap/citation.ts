@@ -15,6 +15,7 @@ import {
 } from "./typed-latex-input-rules";
 import { armTypedLatexRevert, typedLatexRevertSpec, typedSubjectBefore } from "./typed-latex-revert";
 import { generateShortId } from "@/lib/uuid";
+import { mintCardAtomId } from "@/lib/tiptap/node-identity";
 // The link DOM contract + the `<cardKind>:<cardId>` grammar, from their one
 // speller (task 202) — a hand-built `citation:${id}` here was a second copy.
 import {
@@ -181,14 +182,8 @@ export const Citation = Node.create<CitationOptions>({
                 // Task 578: the typed command must be text end to end — an
                 // inline atom inside the match window would be swallowed.
                 if (!rangeHoldsOnlyText(state.doc, start, from)) return false;
-                const existing = new Set<string>();
-                state.doc.descendants((node) => {
-                  if (node.type.name === "citation" && node.attrs.citationId) {
-                    existing.add(node.attrs.citationId as string);
-                  }
-                  return true;
-                });
-                const citationId = idGenerator(existing);
+                // ONE cross-kind id namespace (task 1720 → `mintCardAtomId`).
+                const citationId = mintCardAtomId(state.doc, idGenerator);
                 // Insert the atom SYNCHRONOUSLY (lands even if React is
                 // unmounted).
                 // `from` is the PRE-insert caret (the typed "}" is not in the
@@ -236,14 +231,8 @@ export const Citation = Node.create<CitationOptions>({
                 const start = from - partial.length;
                 // Task 578: same door as the full branch.
                 if (!rangeHoldsOnlyText(state.doc, start, from)) return false;
-                const existing = new Set<string>();
-                state.doc.descendants((node) => {
-                  if (node.type.name === "citation" && node.attrs.citationId) {
-                    existing.add(node.attrs.citationId as string);
-                  }
-                  return true;
-                });
-                const citationId = idGenerator(existing);
+                // ONE cross-kind id namespace (task 1720 → `mintCardAtomId`).
+                const citationId = mintCardAtomId(state.doc, idGenerator);
                 const command = `${partial}{}`;
                 // Insert the atom SYNCHRONOUSLY (lands even if React is
                 // unmounted).

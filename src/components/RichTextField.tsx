@@ -29,7 +29,7 @@ import {
 import { normalizeRichContent } from "@/lib/footnote-content";
 import { useWriteCoalescer } from "@/hooks/useWriteCoalescer";
 import { registerEditorMount } from "@/lib/editor-census-probe";
-import { generateShortId } from "@/lib/uuid";
+import { mintCardAtomId } from "@/lib/tiptap/node-identity";
 import { MIME_CITATION, MIME_FOOTNOTE, MIME_ARCHIVE } from "@/lib/marginalia";
 import type { PanelBodyKey } from "@/lib/panel-typography";
 import { usePanelBodyStyle } from "@/hooks/usePanelTypography";
@@ -486,14 +486,8 @@ function RichTextFieldImpl({
               }
             }
             if (!resolvedId) {
-              const existing = new Set<string>();
-              view.state.doc.descendants((n) => {
-                if (n.type.name === "citation" && n.attrs.citationId) {
-                  existing.add(n.attrs.citationId as string);
-                }
-                return true;
-              });
-              resolvedId = generateShortId(existing);
+              // Fallback mint (no host route): the ONE door (task 1720).
+              resolvedId = mintCardAtomId(view.state.doc);
             }
 
             const node = citType.create({
