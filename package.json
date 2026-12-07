@@ -1,6 +1,6 @@
 {
   "name": "virgil",
-  "version": "0.1.170",
+  "version": "0.1.171",
   "engines": {
     "node": "22.x || 24.x"
   },
