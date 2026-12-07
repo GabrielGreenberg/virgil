@@ -177,6 +177,7 @@ from _common import (
     marker_conservation_violation,
     replacement_author,
     find_bib_file,
+    bib_write_target,
     find_tex_file,
     footnote_body_span,
     is_ai_request_kind,
@@ -1872,22 +1873,11 @@ def _replace_footnote_body_in_tex(text: str, fid: str, new_body: str) -> str | N
 
 
 def _bib_path_for_write(doc: Path) -> Path:
-    """The references.bib to write to: the resolved one, or a sensible default
-    (so a first citation in a paper that has no .bib yet still lands)."""
-    existing = find_bib_file(doc)
-    if existing is not None:
-        return existing
-    try:
-        tex = find_tex_file(doc).read_text(encoding="utf-8", errors="replace")
-        m = re.search(r"\\(?:bibliography|addbibresource)\{([^}]+)\}", tex)
-        if m:
-            name = m.group(1).strip()
-            if not name.endswith(".bib"):
-                name += ".bib"
-            return doc / name
-    except SystemExit:
-        pass
-    return doc / "references.bib"
+    """The references.bib to write to — `_common.bib_write_target`: the
+    resolved one, else the first DECLARED name (read off the executed bytes,
+    task 1714), else `references.bib`, so a first citation in a paper that has
+    no .bib yet still lands in the file the `.tex` names."""
+    return bib_write_target(doc)
 
 
 def _bib_apply(doc: Path, be: dict) -> tuple[Path, str]:

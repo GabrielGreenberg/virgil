@@ -148,17 +148,22 @@ def find_tex_file(doc: Path) -> Path:
 
 
 def find_bib_file(doc: Path) -> Path | None:
-    """Find the references .bib for the doc, or None if absent."""
+    r"""The references .bib the doc USES, or None when that file is absent.
+
+    The twin of the app's `declaredBibFiles` + `pickDeclaredBibFile`
+    (src/lib/bib-resources.ts), task 1714: the declarations are read off the
+    bytes the COMPILER EXECUTES (`project_executed_latex`), so a
+    `% \bibliography{old}` or an `\iffalse`'d one no longer outranks the live
+    declaration and sends every skill writer to a file the paper does not use.
+    When the source DECLARES files, the answer is the first declared file that
+    exists — and None when none exists yet (the app then writes the first
+    declared name; `bib_write_target` is that rule). Only a source that declares
+    NOTHING falls back to the folder heuristic."""
     tex = find_tex_file(doc)
     text = tex.read_text(encoding="utf-8", errors="replace")
-    m = re.search(r"\\(?:bibliography|addbibresource)\{([^}]+)\}", text)
-    if m:
-        name = m.group(1).strip()
-        if not name.endswith(".bib"):
-            name += ".bib"
-        cand = doc / name
-        if cand.exists():
-            return cand
+    declared = declared_bib_files(text)
+    if declared:
+        return next((doc / n for n in declared if (doc / n).exists()), None)
     bibs = sorted([f for f in doc.iterdir() if f.suffix == ".bib"])
     if len(bibs) == 1:
         return bibs[0]
@@ -166,6 +171,21 @@ def find_bib_file(doc: Path) -> Path | None:
         stem_match = next((b for b in bibs if b.stem == tex.stem), None)
         return stem_match or bibs[0]
     return None
+
+
+def bib_write_target(doc: Path) -> Path:
+    """The .bib a skill WRITES to — the app's write-target rule: the file
+    `find_bib_file` resolves; else the FIRST declared name, so a first write
+    creates exactly the file the `.tex` names; else `references.bib`."""
+    existing = find_bib_file(doc)
+    if existing is not None:
+        return existing
+    try:
+        declared = declared_bib_files(
+            find_tex_file(doc).read_text(encoding="utf-8", errors="replace"))
+    except SystemExit:
+        declared = []
+    return doc / (declared[0] if declared else "references.bib")
 
 
 def virgil_dir(doc: Path) -> Path:
@@ -2511,16 +2531,13 @@ def _blank_inline_verb(text: str) -> str:
     return "".join(out)
 
 
-def project_structural_latex(src: str) -> str:
-    r"""`src` with every inert byte BLANKED to a space — comment tails, the FULL
-    verbatim family's contents, and inline `\verb` runs. Same length as `src`,
-    so an index into the result is an index into `src`.
-
-    Unterminated ⇒ TRANSPARENT: a family `\begin` with no matching `\end` below
-    it is not an open, so a half-typed `\begin{comment}` in a preamble cannot
-    erase the `\begin{document}` under it. Mirrors the `unterminatedIsLive`
-    option `projectStructuralLatex` passes on the TypeScript side.
-    """
+def _project_comments_and_verbatim(src: str, unterminated_is_live: bool) -> str:
+    r"""The comment / FULL-verbatim-family / inline-`\verb` pass, blanking to
+    spaces (same length as `src`). Port of `projectCommentsAndVerbatim` at the
+    FULL family with `inlineVerb` and `preserveOffsets`. `unterminated_is_live`
+    decides a family `\begin` with no `\end` below it: TRANSPARENT (the
+    structural/boundary door) or swallowing to EOF, as TeX lexes it (the
+    executed door)."""
     out = []
     lines = src.split("\n")
     # Backward pass: does any line at or after i carry a family close? One O(n)
@@ -2553,7 +2570,8 @@ def project_structural_latex(src: str) -> str:
                     kept += " " * (len(line) - comment)
                 break
             rest = line[begin.end() :]
-            if not _VERB_END_RE.search(rest) and not close_at_or_after[li + 1]:
+            if (unterminated_is_live and not _VERB_END_RE.search(rest)
+                    and not close_at_or_after[li + 1]):
                 visible = line if comment == -1 else line[:comment]
                 kept += _blank_inline_verb(visible)
                 if comment != -1:
@@ -2565,6 +2583,171 @@ def project_structural_latex(src: str) -> str:
             line = rest
         out.append(kept)
     return "\n".join(out)
+
+
+
+
+def project_structural_latex(src: str) -> str:
+    r"""`src` with every inert byte BLANKED to a space — comment tails, the FULL
+    verbatim family's contents, and inline `\verb` runs. Same length as `src`,
+    so an index into the result is an index into `src`.
+
+    Unterminated ⇒ TRANSPARENT: a family `\begin` with no matching `\end` below
+    it is not an open, so a half-typed `\begin{comment}` in a preamble cannot
+    erase the `\begin{document}` under it. Mirrors the `unterminatedIsLive`
+    option `projectStructuralLatex` passes on the TypeScript side. Takes NO
+    conditional pass — the TS boundary door's stated residual, mirrored.
+    """
+    return _project_comments_and_verbatim(src, unterminated_is_live=True)
+
+
+# ---------------------------------------------------------------------------
+# Conditional-false blocks — a PORT of `blankFalseConditionals` in
+# src/lib/latex-lexer.ts (task 1370), brought to the Python silo by task 1714.
+# Same rules, each fail-OPEN: a top-level `\iffalse` / `\if0` opens a block,
+# its MATCHING `\fi` (nested conditionals counted at the same brace depth)
+# closes it, `\else` at its level ends the inert part, and an unmatched opener
+# is TRANSPARENT. Held to the TS rule by the shared corpus
+# `src/lib/__tests__/fixtures/executed-declarations-corpus.json`.
+# ---------------------------------------------------------------------------
+
+_PRIMITIVE_CONDITIONALS = frozenset({
+    "if", "ifcat", "ifnum", "ifdim", "ifodd", "ifvmode", "ifhmode", "ifmmode",
+    "ifinner", "ifvoid", "ifhbox", "ifvbox", "ifx", "ifeof", "iftrue",
+    "iffalse", "ifcase", "ifdefined", "ifcsname", "iffontchar", "ifincsname",
+    "ifpdfprimitive", "ifpdfabsnum", "ifpdfabsdim",
+})
+_NAMING_PREFIXES = frozenset({
+    "let", "futurelet", "newif", "def", "gdef", "edef", "xdef", "global",
+    "noexpand", "string", "meaning", "csname", "newcommand", "renewcommand",
+    "providecommand", "DeclareRobustCommand",
+})
+_NEWIF_RE = re.compile(r"\\newif\s*\\(if[a-zA-Z@]+)")
+_CW_LETTER_RE = re.compile(r"[a-zA-Z@]")
+_IF0_RE = re.compile(r"\s*0(?!0)")
+_NAMING_GAP_RE = re.compile(r"[\s=]*")
+
+
+def blank_false_conditionals(src: str) -> str:
+    r"""Blank (to spaces, newlines kept) every TOP-LEVEL `\iffalse` /
+    `\if0 … \fi` block of an already comment/verbatim-projected source."""
+    if "\\if" not in src:
+        return src
+    declared = {m.group(1) for m in _NEWIF_RE.finditer(src)}
+
+    def is_conditional(name: str) -> bool:
+        return (name in _PRIMITIVE_CONDITIONALS or name.startswith("if@")
+                or name in declared)
+
+    toks: list[tuple[str, int, int, int]] = []  # name, start, end, depth
+    stack: list[list] = []  # [tok index, region, else_end]
+    spans: list[tuple[int, int]] = []
+    depth = 0
+    i, n = 0, len(src)
+    while i < n:
+        ch = src[i]
+        if ch == "{":
+            depth += 1
+            i += 1
+            continue
+        if ch == "}":
+            depth = max(0, depth - 1)
+            while stack and toks[stack[-1][0]][3] > depth:
+                stack.pop()
+            i += 1
+            continue
+        if ch != "\\":
+            i += 1
+            continue
+        j = i + 1
+        while j < n and _CW_LETTER_RE.match(src[j]):
+            j += 1
+        if j == i + 1:
+            i += 2
+            continue
+        name = src[i + 1:j]
+        toks.append((name, i, j, depth))
+        k = len(toks) - 1
+        i = j
+        if name == "fi":
+            if stack and toks[stack[-1][0]][3] == depth:
+                tok_i, region, else_end = stack.pop()
+                if region:
+                    open_start = toks[tok_i][1]
+                    if else_end == -1:
+                        spans.append((open_start, j))
+                    else:
+                        spans.append((open_start, else_end))
+                        spans.append((toks[k][1], j))
+            continue
+        if name == "else":
+            if stack and toks[stack[-1][0]][3] == depth and stack[-1][2] == -1:
+                stack[-1][2] = j
+            continue
+        if not is_conditional(name):
+            continue
+        prev = toks[k - 1] if k >= 1 else None
+        adjacent = (prev is not None
+                    and _NAMING_GAP_RE.fullmatch(src[prev[2]:toks[k][1]]) is not None)
+        if adjacent and prev[0] in _NAMING_PREFIXES:
+            continue
+        prev2 = toks[k - 2][0] if k >= 2 else None
+        if adjacent and prev2 in ("let", "futurelet"):
+            continue
+        region = depth == 0 and (
+            name == "iffalse"
+            or (name == "if" and _IF0_RE.match(src[j:j + 8]) is not None))
+        stack.append([k, region, -1])
+    if not spans:
+        return src
+    spans.sort()
+    out = []
+    last = 0
+    for s, e in spans:
+        if s < last:
+            continue
+        out.append(src[last:s])
+        out.append("\n".join(" " * len(seg) for seg in src[s:e].split("\n")))
+        last = e
+    out.append(src[last:])
+    return "".join(out)
+
+
+def project_executed_latex(src: str) -> str:
+    r"""The bytes the COMPILER EXECUTES — the Python twin of
+    `projectExecutedLatex` (src/lib/latex-lexer.ts, task 1559), the ONE door for
+    every skill-side "what does this source DECLARE" reader (task 1714): a
+    `%`-comment, every FULL-verbatim-family body (an unterminated one swallows
+    to EOF, as TeX lexes it), a `\verb|…|` run and a top-level `\iffalse` /
+    `\if0 … \fi` block are all dead.
+
+    Always OFFSET-PRESERVING (inert bytes become spaces, newlines kept), so a
+    caller may index the raw source at a match — the TS door's
+    `preserveOffsets: true` form. The dropping form has no Python reader."""
+    return blank_false_conditionals(
+        _project_comments_and_verbatim(src, unterminated_is_live=False))
+
+
+# `\bibliography{a,b}` / `\addbibresource[opts]{x}` — the app's
+# `BIB_RESOURCE_DECL_RE` (src/lib/bib-resources.ts), spelled once here.
+BIB_RESOURCE_DECL_RE = re.compile(
+    r"\\(bibliography|addbibresource)(?![a-zA-Z])\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}")
+
+
+def declared_bib_files(tex: str) -> list[str]:
+    r"""The `.bib` filenames a `.tex` source declares, in declaration order,
+    de-duplicated — the twin of `declaredBibFiles`. BibTeX's `\bibliography`
+    takes a comma list; biblatex's `\addbibresource` ONE resource per call."""
+    seen: list[str] = []
+    for m in BIB_RESOURCE_DECL_RE.finditer(project_executed_latex(tex)):
+        raw = m.group(2).split(",") if m.group(1) == "bibliography" else [m.group(2)]
+        for name in (r.strip() for r in raw):
+            if not name:
+                continue
+            fname = name if name.endswith(".bib") else name + ".bib"
+            if fname not in seen:
+                seen.append(fname)
+    return seen
 
 
 def first_live_index_of(tex: str, token: str, start: int = 0) -> int:

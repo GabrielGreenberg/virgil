@@ -36,7 +36,7 @@ THE LADDER — the app's, in the app's order (`useCitations`' resolved
      ships.
 
 Rungs 2 and 3 believe only LIVE bytes: the source is projected through
-`project_structural_latex` first, so a commented-out `% \usepackage{biblatex}`
+`project_executed_latex` first, so a commented-out `% \usepackage{biblatex}`
 — the single most ordinary thing in an academic preamble — is inert here
 exactly as it is in the app. The skill needle this replaces scanned raw source
 and read that comment as a live load.
@@ -59,7 +59,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import (  # noqa: E402
     BEGIN_DOCUMENT_RE,
     find_tex_file,
-    project_structural_latex,
+    project_executed_latex,
     read_json,
     resolve_doc,
     sidecar,
@@ -152,7 +152,7 @@ def live_preamble(tex: str) -> str:
     file carrying `\usepackage{biblatex}` would report no preamble at all and
     fall through to the default, which is the family it is not.
     """
-    live = project_structural_latex(tex)
+    live = project_executed_latex(tex)
     m = BEGIN_DOCUMENT_RE.search(live)
     return live[: m.start()] if m else live
 
@@ -198,7 +198,7 @@ def detect_bib_family(tex: str) -> str:
     """Rungs 2-4 over a `.tex` source. Never `None` — with nothing pinning a
     family the answer is `DEFAULT_BIB_FAMILY`, which is exactly why the result
     is a SEED and must never be written back."""
-    live = project_structural_latex(tex)
+    live = project_executed_latex(tex)
     loaded = detect_preamble_bib_family(live_preamble(tex))
     if loaded:
         return loaded
