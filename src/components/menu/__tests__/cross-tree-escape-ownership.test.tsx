@@ -16,7 +16,6 @@ import { useState } from "react";
 import { render, cleanup, act } from "@testing-library/react";
 import { MenuProvider } from "../MenuProvider";
 import { useMenuDismiss } from "../useMenuDismiss";
-import { __escapeOwnerCount } from "../escape-owner-stack";
 
 class ResizeObserverStub {
   observe() {}
@@ -88,7 +87,10 @@ describe("cross-tree Escape ownership (task 2026-12-06-1706)", () => {
       escape();
       expect(log).toEqual(["B", "A"]);
       expect(isOpen("A")).toBe(false);
-      expect(__escapeOwnerCount()).toBe(0);
+      // Both closed, both unregistered: a fresh lone menu owns the next press.
+      render(<Menu id="C" source={b} log={log} />);
+      escape();
+      expect(log).toEqual(["B", "A", "C"]);
     });
   }
 

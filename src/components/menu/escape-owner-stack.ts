@@ -61,7 +61,7 @@ function outranks(a: EscapeOwnerEntry, b: EscapeOwnerEntry): boolean {
 }
 
 /** The entry that owns the next Escape press, or null. */
-export function topEscapeOwner(): EscapeOwnerEntry | null {
+function topEscapeOwner(): EscapeOwnerEntry | null {
   let top: EscapeOwnerEntry | null = null;
   for (const e of entries) {
     if (!e.owns()) continue;
@@ -79,9 +79,4 @@ export function claimEscape(entry: EscapeOwnerEntry, e: Event): boolean {
   if (topEscapeOwner() !== entry) return false;
   claimed.add(e);
   return true;
-}
-
-/** Test-only: the number of registered entries. */
-export function __escapeOwnerCount(): number {
-  return entries.size;
 }
