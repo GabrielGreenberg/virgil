@@ -60,10 +60,12 @@
  * editor transaction path.
  */
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
 import { subscribeOutsidePress } from "@/lib/outside-press";
+import { claimEscape, registerEscapeOwner } from "./escape-owner-stack";
+import type { EscapeOwnerEntry } from "./escape-owner-stack";
 
 export interface UseMenuDismissOptions {
   /** The menu container — clicks inside it never dismiss. */
@@ -93,6 +95,14 @@ export interface UseMenuDismissOptions {
   /** Whether THIS controller should own Escape (false for a non-top nested
    *  provider — R6). Default true. */
   ownsEscape?: boolean;
+  /**
+   * The tree this menu belongs to, for the APP-GLOBAL Escape order
+   * (`escape-owner-stack.ts`, task 2026-12-06-1706): entries sharing a `key`
+   * (a `MenuProvider` tree's shared controller) are ordered by `depth`, deeper
+   * first; entries in different trees by open order, newest first. Omitted =
+   * a tree of its own.
+   */
+  escapeScope?: { key: object; depth: number };
 }
 
 function isInside(
@@ -117,6 +127,7 @@ export function useMenuDismiss(opts: UseMenuDismissOptions): void {
     escape,
     open = true,
     ownsEscape = true,
+    escapeScope,
   } = opts;
   // Escape ends the menu through the CANCEL door; absent one, dismiss and
   // cancel are the same door (every plain menu).
@@ -145,6 +156,34 @@ export function useMenuDismiss(opts: UseMenuDismissOptions): void {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, containerRef]);
 
+  // ── ONE press ends ONE thing, across trees (task 2026-12-06-1706) ──
+  // Join the app-global Escape-owner stack for as long as the menu is OPEN —
+  // keyed on `open` alone, so the entry's sequence is its OPEN order, not the
+  // last time `ownsEscape` flipped. `ownsEscape` is read live through a ref: a
+  // non-top nested provider stays registered but is skipped, and regains its
+  // place (by open order) when its child closes.
+  const ownsEscapeRef = useRef(ownsEscape);
+  useLayoutEffect(() => {
+    ownsEscapeRef.current = ownsEscape;
+  }, [ownsEscape]);
+  const [ownScopeKey] = useState(() => ({}));
+  const scopeKey = escapeScope?.key ?? ownScopeKey;
+  const scopeDepth = escapeScope?.depth ?? 0;
+  const escapeEntryRef = useRef<EscapeOwnerEntry | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const { entry, unregister } = registerEscapeOwner({
+      scope: scopeKey,
+      depth: scopeDepth,
+      owns: () => ownsEscapeRef.current,
+    });
+    escapeEntryRef.current = entry;
+    return () => {
+      unregister();
+      if (escapeEntryRef.current === entry) escapeEntryRef.current = null;
+    };
+  }, [open, scopeKey, scopeDepth]);
+
   useEffect(() => {
     if (!open || !ownsEscape) return;
     if (typeof window === "undefined") return;
@@ -152,6 +191,10 @@ export function useMenuDismiss(opts: UseMenuDismissOptions): void {
       // A composing Escape is the IME's — it cancels the COMPOSITION, not the
       // menu — so it passes through untouched (task 1188).
       if (!isCancelEscape(e)) return;
+      // Another open menu — possibly in a different React tree — owns this
+      // press (or has already acted on it). Bail BEFORE touching the event.
+      const entry = escapeEntryRef.current;
+      if (entry && !claimEscape(entry, e)) return;
       e.preventDefault();
       if (stopProp) e.stopPropagation();
       // A cancel answers the FIRST press only (task 1188). A held Escape's

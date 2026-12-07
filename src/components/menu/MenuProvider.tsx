@@ -480,6 +480,9 @@ export function MenuProvider(props: MenuProviderProps): ReactNode {
       onEscape,
     },
     ownsEscape,
+    // Within this tree the shared controller + depth order Escape (R6); across
+    // trees the app-global stack orders by open time (task 2026-12-06-1706).
+    escapeScope: { key: controller, depth },
   });
 
   // ── keyboard controller ──
