@@ -76,6 +76,7 @@ function renderPanel(props: Partial<React.ComponentProps<typeof ErrorsPanel>> = 
       jump={{ mode: "line", jump: vi.fn() }}
       dismissedIds={new Set()}
       onDismiss={vi.fn()}
+      onRestoreDismissed={vi.fn()}
       expandedIds={new Set()}
       onExpand={vi.fn()}
       onToggleExpanded={vi.fn()}

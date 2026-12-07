@@ -60,6 +60,7 @@ function renderPanel(overrides: Partial<Parameters<typeof ErrorsPanel>[0]> = {})
     jump: { mode: "line" as const, jump: vi.fn() },
     dismissedIds: new Set<string>(),
     onDismiss: vi.fn(),
+    onRestoreDismissed: vi.fn(),
     expandedIds: new Set<string>(),
     onExpand: vi.fn(),
     onToggleExpanded: vi.fn(),

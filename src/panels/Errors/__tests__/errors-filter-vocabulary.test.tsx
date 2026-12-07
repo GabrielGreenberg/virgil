@@ -84,6 +84,7 @@ function renderPanel() {
       snippets={SNIPPETS}
       dismissedIds={new Set()}
       onDismiss={vi.fn()}
+      onRestoreDismissed={vi.fn()}
       expandedIds={new Set()}
       onExpand={vi.fn()}
       onToggleExpanded={vi.fn()}

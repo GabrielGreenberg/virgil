@@ -199,6 +199,9 @@ export interface CardContentModel {
 }
 
 /** Per-`CardKind` SSOT. Mirrors `TextObjectMeta`. */
+/** See {@link CardMeta.removeVerb}. */
+export type CardRemoveVerb = "delete" | "dismiss";
+
 export interface CardMeta {
   /** Display label / uppercase overline (was `CARD_TYPE_LABELS`). */
   label: string;
@@ -360,6 +363,15 @@ export interface CardMeta {
    *  `toFloatable` so poppability is statically inspectable without depending
    *  on boot-time registration order. */
   poppable: boolean;
+  /** What the card's corner REMOVE control (and the Delete/Backspace key that
+   *  rides it, task 976) DOES to the card — the word it wears is derived from
+   *  this, never from the control (task 1710). `"delete"`: the card is removed
+   *  from its sidecar (red trash, "Delete"). `"dismiss"`: a reversible SESSION
+   *  hide of something the user does not own — a diagnostic — so the control is
+   *  a neutral ✕ reading "Dismiss", never the destructive trash. Declared per
+   *  kind (not derived from `lifecycle.delete`, which is the anchor-CASCADE
+   *  capability: `archive` cascades nothing yet its trash is a real delete). */
+  removeVerb: CardRemoveVerb;
   /** Two-class body typography (A9 §N2). `"borrowed"` renders the card body in
    *  the main-text serif face one size down (Source Serif 4 / 15px) — the
    *  apparatus kinds that quote document prose (footnote / archive / example).

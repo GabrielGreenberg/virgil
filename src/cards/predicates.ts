@@ -14,7 +14,7 @@
  * (cutter vs revision both carry `kind: "comment" | "suggestion"` on disk).
  */
 import { CARD_REGISTRY } from "./card-registry";
-import type { CardKind } from "./types";
+import type { CardKind, CardRemoveVerb } from "./types";
 import type { PanelKind } from "@/panels/_shared/types";
 import type { PanelThemeKey } from "@/lib/panel-theme";
 import type { AiRequestKindOnDisk, AiRequestLink } from "@/lib/types";
@@ -91,6 +91,14 @@ export const ARCHIVE_BUTTON_EXEMPT_KINDS: ReadonlySet<CardKind> = new Set<CardKi
  *  pinned by `archive-button-census.test.tsx`. */
 export const hasArchiveButton = (k: CardKind): boolean =>
   isArchivable(k) && !ARCHIVE_BUTTON_EXEMPT_KINDS.has(k);
+
+/** What a card's corner remove control does — `"delete"` or `"dismiss"` (task
+ *  1710; `CardMeta.removeVerb`). Read by `PanelCard`, which picks the
+ *  control's glyph, paint and word from it, so a kind whose remove is a
+ *  reversible hide can never wear the destructive trash. A non-card consumer
+ *  (`undefined` kind) keeps the historical `"delete"`. */
+export const cardRemoveVerb = (k: CardKind | undefined): CardRemoveVerb =>
+  k === undefined ? "delete" : CARD_REGISTRY[k].removeVerb;
 
 /** Whether archiving a card of this kind also splices an inline atom out of the
  *  document (footnote/citation). These kinds' cards ARE backed by a
