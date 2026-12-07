@@ -42,6 +42,7 @@ from _common import (
     NODE_UUID_REGEX,
     die,
     find_bib_file,
+    project_executed_latex,
     find_tex_file,
     read_json,
     resolve_doc,
@@ -297,9 +298,11 @@ def parse_fields(entry: str) -> dict:
     return _field_grammar().parse_fields(body)
 
 
-# A bibliography-printing command at the START of a line (after indentation),
-# so a commented-out `% \bibliography{…}` never counts.
-_BIBLIOGRAPHY_CMD = re.compile(r"(?m)^[ \t]*\\(?:bibliography|printbibliography)(?![A-Za-z])")
+# A bibliography-printing command, matched on the bytes the compiler EXECUTES
+# (`project_executed_latex`, task 1714) — so a commented-out, `\iffalse`'d or
+# verbatim-quoted `\bibliography{…}` never counts. The projection preserves
+# offsets, so a match indexes the raw source directly.
+_BIBLIOGRAPHY_CMD = re.compile(r"\\(?:bibliography|printbibliography)(?![A-Za-z])")
 _BLANK_LINE = re.compile(r"\n[ \t]*\n")
 
 
@@ -307,8 +310,10 @@ def bibliography_anchor(tex: str) -> str | None:
     """The `%!v:` uuid of the block that prints the bibliography, or None.
     The block's uuid is the first marker at or after the command within the
     same blank-line-delimited slab (the `marker_paragraph_ids` rule) — the
-    LAST such command wins, since that is where the reader meets the list."""
-    hits = list(_BIBLIOGRAPHY_CMD.finditer(tex))
+    LAST such command wins, since that is where the reader meets the list.
+    The command is found on the executed projection; the marker (itself a
+    `%` comment the projection blanks) is read off the RAW source."""
+    hits = list(_BIBLIOGRAPHY_CMD.finditer(project_executed_latex(tex)))
     if not hits:
         return None
     m = hits[-1]

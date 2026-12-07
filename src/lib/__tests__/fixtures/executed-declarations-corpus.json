@@ -1,0 +1,23 @@
+{
+  "_doc": "What does a .tex source DECLARE, read off the bytes the compiler EXECUTES? — the shared corpus that holds the Python silo's executed door (editor/scripts/_common.py project_executed_latex, task 1714) to the app's (src/lib/latex-lexer.ts projectExecutedLatex, task 1559). `files` is declaredBibFiles / declared_bib_files; `family` is detectBibFamily / detect_bib_family. App reader: src/lib/__tests__/executed-declarations-parity.test.ts. Editor reader: editor/scripts/tests/test_executed_declarations_parity.py.",
+  "cases": [
+    { "name": "plain", "tex": "\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\nx\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "commented-old-before-live", "tex": "\\documentclass{article}\n% \\bibliography{old}\n\\begin{document}\nx\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "iffalse-old-before-live", "tex": "\\documentclass{article}\n\\iffalse\\bibliography{old}\\fi\n\\begin{document}\nx\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "if0-multiline-old", "tex": "\\documentclass{article}\n\\if0\n\\addbibresource{old.bib}\n\\fi\n\\usepackage{biblatex}\n\\addbibresource{refs.bib}\n\\begin{document}\nx\n\\end{document}\n", "files": ["refs.bib"], "family": "biblatex" },
+    { "name": "verbatim-old-before-live", "tex": "\\documentclass{article}\n\\begin{document}\n\\begin{verbatim}\n\\bibliography{old}\n\\end{verbatim}\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "inline-verb-old", "tex": "\\documentclass{article}\n\\begin{document}\nUse \\verb|\\bibliography{old}| like so.\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "comment-env-old", "tex": "\\documentclass{article}\n\\begin{document}\n\\begin{comment}\n\\bibliography{old}\n\\end{comment}\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "else-branch-live", "tex": "\\documentclass{article}\n\\begin{document}\n\\iffalse\n\\bibliography{old}\n\\else\n\\bibliography{refs}\n\\fi\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "nested-conditional", "tex": "\\documentclass{article}\n\\begin{document}\n\\iffalse \\ifnum1=1 \\bibliography{a}\\fi \\bibliography{old}\\fi\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "braced-iffalse-is-a-definition", "tex": "\\documentclass{article}\n\\def\\x{\\iffalse}\n\\begin{document}\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "unterminated-iffalse-transparent", "tex": "\\documentclass{article}\n\\begin{document}\n\\iffalse\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" },
+    { "name": "comma-list-and-dedupe", "tex": "\\documentclass{article}\n\\begin{document}\n\\bibliography{a, b.bib,a}\n\\end{document}\n", "files": ["a.bib", "b.bib"], "family": "natbib" },
+    { "name": "addbibresource-options", "tex": "\\documentclass{article}\n\\usepackage{biblatex}\n\\addbibresource[location=local]{refs.bib}\n\\begin{document}\nx\n\\end{document}\n", "files": ["refs.bib"], "family": "biblatex" },
+    { "name": "bibliographystyle-is-not-a-declaration", "tex": "\\documentclass{article}\n\\begin{document}\n\\bibliographystyle{plain}\n\\end{document}\n", "files": [], "family": "natbib" },
+    { "name": "family-iffalse-biblatex-live-natbib", "tex": "\\documentclass{article}\n\\iffalse\\usepackage{biblatex}\\fi\n\\usepackage{natbib}\n\\begin{document}\nx\n\\end{document}\n", "files": [], "family": "natbib" },
+    { "name": "family-commented-natbib-live-biblatex", "tex": "\\documentclass{article}\n% \\usepackage{natbib}\n\\usepackage{biblatex}\n\\begin{document}\nx\n\\end{document}\n", "files": [], "family": "biblatex" },
+    { "name": "family-iffalse-body-pin", "tex": "\\documentclass{article}\n\\begin{document}\n\\iffalse \\autocite{a} \\fi \\citep{b}\n\\end{document}\n", "files": [], "family": "natbib" },
+    { "name": "newif-declared-nesting", "tex": "\\documentclass{article}\n\\newif\\ifdraft\n\\begin{document}\n\\iffalse \\ifdraft x\\fi \\bibliography{old}\\fi\n\\bibliography{refs}\n\\end{document}\n", "files": ["refs.bib"], "family": "natbib" }
+  ]
+}
