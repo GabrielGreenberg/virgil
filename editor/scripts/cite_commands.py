@@ -88,28 +88,49 @@ BIBLATEX_ONLY: frozenset[str] = frozenset(
 )
 
 
-def _capitalized(name: str) -> str:
-    return name[0].upper() + name[1:]
+#: Capitalized sentence-start forms, per the family that DEFINES each (task
+#: 1717) — the twin of `NATBIB_CAPITALIZED_CITE_FORMS` /
+#: `BIBLATEX_CAPITALIZED_CITE_FORMS` in cite-commands.ts, read off natbib.dtx
+#: and biblatex.def. Not every base has a capital (no `\Citenum`, no
+#: `\Fullcite`), and `\Cite` is biblatex's although `\cite` is the kernel's.
+NATBIB_CAPITALIZED: frozenset[str] = frozenset(
+    {"Citet", "Citep", "Citealt", "Citealp", "Citeauthor"}
+)
+BIBLATEX_CAPITALIZED: frozenset[str] = frozenset(
+    {
+        "Cite", "Parencite", "Footcite", "Textcite", "Smartcite", "Autocite",
+        "Citeauthor", "Citetitle",
+        "Cites", "Parencites", "Footcites", "Textcites", "Smartcites", "Autocites",
+    }
+)
+CAPITALIZED: frozenset[str] = NATBIB_CAPITALIZED | BIBLATEX_CAPITALIZED
+
+#: Every spelling read as a cite command: the lowercase names plus only the
+#: capitals a family defines (`CITE_SPELLINGS`).
+CITE_SPELLINGS: tuple[str, ...] = KNOWN_CITE_COMMANDS + tuple(sorted(CAPITALIZED))
+
+#: Spelling-level buckets, keyed by exact case — what a SPELLING pins.
+NATBIB_ONLY_SPELLINGS: frozenset[str] = NATBIB_ONLY | (NATBIB_CAPITALIZED - BIBLATEX_CAPITALIZED)
+BIBLATEX_ONLY_SPELLINGS: frozenset[str] = BIBLATEX_ONLY | (BIBLATEX_CAPITALIZED - NATBIB_CAPITALIZED)
+SHARED_NON_KERNEL_SPELLINGS: frozenset[str] = (SHARED - KERNEL_NEUTRAL) | (
+    NATBIB_CAPITALIZED & BIBLATEX_CAPITALIZED
+)
 
 
-def _alternation(names) -> str:
-    """Longest-first alternation over `names` plus their sentence-start
-    capitalized forms — the convention `cite-commands.ts` states, so
-    `footfullcite` is preferred over `footcite` and `citeyearpar` over
-    `citeyear`."""
-    all_names: list[str] = []
-    for n in names:
-        all_names.append(n)
-        all_names.append(_capitalized(n))
-    all_names.sort(key=lambda s: (-len(s), s))
+def _alternation(spellings) -> str:
+    """Longest-first alternation over exact cite SPELLINGS — the convention
+    `cite-commands.ts` states, so `footfullcite` is preferred over `footcite`
+    and `citeyearpar` over `citeyear`. No case folding: a capitalized form is a
+    spelling in its own right (task 1717)."""
+    all_names = sorted(set(spellings), key=lambda s: (-len(s), s))
     return "|".join(re.escape(n) for n in all_names)
 
 
-def bucket_pattern(names) -> re.Pattern[str]:
-    r"""`\<name>` not followed by another letter — the boundary-guarded bucket
-    probe `bucketRe` builds on the TS side (used for the command-usage family
-    fallback)."""
-    return re.compile(r"\\(?:" + _alternation(names) + r")(?![a-zA-Z])")
+def bucket_pattern(spellings) -> re.Pattern[str]:
+    r"""`\<spelling>` not followed by another letter — the boundary-guarded
+    bucket probe `citeBucketRe` builds on the TS side (used for the
+    command-usage family fallback)."""
+    return re.compile(r"\\(?:" + _alternation(spellings) + r")(?![a-zA-Z])")
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +390,7 @@ class CiteMatch:
 
 
 _CITE_HEAD_RE: re.Pattern[str] = re.compile(
-    r"\\(" + _alternation(KNOWN_CITE_COMMANDS) + r")(\*?)"
+    r"\\(" + _alternation(CITE_SPELLINGS) + r")(\*?)"
 )
 
 
@@ -443,12 +464,10 @@ def sub_cite_commands(text: str, fn) -> str:
     return "".join(out)
 
 
-def normalize_cite_name(command: str) -> str | None:
-    r"""`\Citep[see][]{k}` → `citep`. Strips the backslash, the arguments, a
-    trailing `*`, and a sentence-start capital. `None` when the input carries no
-    leading command token. Mirrors `normalizeCiteName` in bib-family.ts."""
+def cite_spelling_of(command: str) -> str | None:
+    r"""`\Citep[see][]{k}` → `Citep`. Strips the backslash, the arguments and a
+    trailing `*` — case KEPT, because case is part of the vocabulary (task
+    1717). `None` when the input carries no leading command token. Mirrors
+    `citeSpellingOf` in bib-family.ts."""
     m = re.match(r"\\?([A-Za-z]+)", command.strip())
-    if not m:
-        return None
-    name = m.group(1)
-    return name[0].lower() + name[1:]
+    return m.group(1) if m else None

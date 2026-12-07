@@ -50,7 +50,7 @@
  * Library silo's whole-file copy both consume it rather than re-deriving it.
  */
 
-import { readCiteUnitsAt, splitCiteKeys } from "./cite-commands";
+import { capitalizedCiteSpelling, readCiteUnitsAt, splitCiteKeys } from "./cite-commands";
 
 // ---------------------------------------------------------------------------
 // The model
@@ -330,7 +330,8 @@ export function serializeCiteCommand(
   const { type, starred, capitalized, entries } = parsed;
   if (entries.length === 0) return "";
 
-  const cmdBase = capitalized ? type[0].toUpperCase() + type.slice(1) : type;
+  // Only a capital a family DEFINES is written (task 1717).
+  const cmdBase = capitalized ? capitalizedCiteSpelling(type) : type;
   const star = starred ? "*" : "";
 
   // ── WHOLE scope ─────────────────────────────────────────────────────
@@ -382,7 +383,7 @@ export function serializeCiteCommand(
   }
 
   const pluralType = type.endsWith("s") ? type : type + "s";
-  const pluralBase = capitalized ? pluralType[0].toUpperCase() + pluralType.slice(1) : pluralType;
+  const pluralBase = capitalized ? capitalizedCiteSpelling(pluralType) : pluralType;
   // One `[pre][post]{…}` unit per READ group: consecutive keys that came from
   // the same group (a comma list, `\cites[p. 1]{a,b}`) are re-joined, so the
   // bytes survive a round trip (task 1141). The join is only taken where it is

@@ -23,8 +23,7 @@
  */
 
 import {
-  KERNEL_NEUTRAL_CITE_COMMANDS,
-  SHARED_CITE_COMMANDS,
+  SHARED_NON_KERNEL_CITE_SPELLINGS,
 } from "@/lib/cite-commands";
 import {
   BEGIN_DOCUMENT_TOKEN,
@@ -278,11 +277,7 @@ const BODY_DETECTORS = PACKAGE_DETECTORS;
 // packages) pin neither family, and of them bare \cite/\nocite are
 // additionally LaTeX-kernel commands — a body using ONLY those needs no bib
 // package at all — while \citeauthor/\citeyear DO need one of the two.
-const SHARED_NON_KERNEL_RE = citeBucketRe(
-  [...SHARED_CITE_COMMANDS].filter(
-    (c) => !KERNEL_NEUTRAL_CITE_COMMANDS.has(c),
-  ),
-);
+const SHARED_NON_KERNEL_RE = citeBucketRe(SHARED_NON_KERNEL_CITE_SPELLINGS);
 
 /**
  * Project the serialized body down to its DETECTABLE LaTeX: drop

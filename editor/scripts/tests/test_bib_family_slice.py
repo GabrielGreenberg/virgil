@@ -205,6 +205,14 @@ def test_voice_table():
     check(BF.classify_cite_family("citet") == "natbib", "\\citet pins natbib")
     check(BF.classify_cite_family(r"\Parencite[see][]{k}") == "biblatex", "\\Parencite pins biblatex")
     check(BF.classify_cite_family(r"\cite{k}") is None, "\\cite pins neither")
+    # Task 1717: case is part of the vocabulary — \Cite is biblatex's (the
+    # kernel defines only \cite), and \Citenum is defined by no family.
+    check(BF.classify_cite_family(r"\Cite{k}") == "biblatex", "\\Cite pins biblatex")
+    check(BF.classify_cite_family(r"\Citet{k}") == "natbib", "\\Citet pins natbib")
+    check(BF.classify_cite_family(r"\Citeauthor{k}") is None, "\\Citeauthor is shared")
+    check(BF.classify_cite_family(r"\Citenum{k}") is None, "\\Citenum pins nothing")
+    check(CC.match_cite_command_at(r"\Citenum{k}", 0) is None, "\\Citenum is no cite")
+    check(CC.match_cite_command_at(r"\Cite{k}", 0) is not None, "\\Cite is a cite")
 
 
 # ---------------------------------------------------------------------------

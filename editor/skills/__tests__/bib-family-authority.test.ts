@@ -40,8 +40,14 @@ import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 
 import {
+  BIBLATEX_CAPITALIZED_CITE_FORMS,
   BIBLATEX_ONLY_CITE_COMMANDS,
+  BIBLATEX_ONLY_CITE_SPELLINGS,
+  CITE_SPELLINGS,
   KERNEL_NEUTRAL_CITE_COMMANDS,
+  NATBIB_CAPITALIZED_CITE_FORMS,
+  NATBIB_ONLY_CITE_SPELLINGS,
+  SHARED_NON_KERNEL_CITE_SPELLINGS,
   KNOWN_CITE_COMMANDS,
   MULTI_CITE_NAMES,
   NATBIB_ONLY_CITE_COMMANDS,
@@ -124,7 +130,14 @@ describe("bib-family authority — the vocabulary is a PORT, not a restatement",
           " 'biblatex': sorted(C.BIBLATEX_ONLY),",
           " 'shared': sorted(C.SHARED),",
           " 'kernel': sorted(C.KERNEL_NEUTRAL),",
-          " 'multi': sorted(C.MULTI_CITE_NAMES)}))",
+          " 'multi': sorted(C.MULTI_CITE_NAMES),",
+          // Task 1717: case is a fact of the vocabulary on both sides.
+          " 'natbibCaps': sorted(C.NATBIB_CAPITALIZED),",
+          " 'biblatexCaps': sorted(C.BIBLATEX_CAPITALIZED),",
+          " 'spellings': sorted(C.CITE_SPELLINGS),",
+          " 'natbibSpell': sorted(C.NATBIB_ONLY_SPELLINGS),",
+          " 'biblatexSpell': sorted(C.BIBLATEX_ONLY_SPELLINGS),",
+          " 'sharedSpell': sorted(C.SHARED_NON_KERNEL_SPELLINGS)}))",
         ].join("\n"),
       ],
       { cwd: REPO, encoding: "utf8" },
@@ -137,6 +150,12 @@ describe("bib-family authority — the vocabulary is a PORT, not a restatement",
     expect(py.shared).toEqual(s(SHARED_CITE_COMMANDS));
     expect(py.kernel).toEqual(s(KERNEL_NEUTRAL_CITE_COMMANDS));
     expect(py.multi).toEqual(s(MULTI_CITE_NAMES));
+    expect(py.natbibCaps).toEqual(s(NATBIB_CAPITALIZED_CITE_FORMS));
+    expect(py.biblatexCaps).toEqual(s(BIBLATEX_CAPITALIZED_CITE_FORMS));
+    expect(py.spellings).toEqual(s(CITE_SPELLINGS));
+    expect(py.natbibSpell).toEqual(s(NATBIB_ONLY_CITE_SPELLINGS));
+    expect(py.biblatexSpell).toEqual(s(BIBLATEX_ONLY_CITE_SPELLINGS));
+    expect(py.sharedSpell).toEqual(s(SHARED_NON_KERNEL_CITE_SPELLINGS));
   });
 });
 
