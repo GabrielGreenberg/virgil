@@ -1784,7 +1784,10 @@ export function projectDetectableLatex(src: string): string {
  *
  * `preserveOffsets` blanks inert bytes to spaces instead of dropping them,
  * so a caller holding a RAW offset can index the projection directly
- * (`isLiveDocumentClass`). Not routed here, deliberately: the boundary door
+ * (`isLiveDocumentClass`). `unterminatedIsLive` is for a reader handed a
+ * FRAGMENT (one block's raw text — `forEachLiveLabel`, task 1715), where a
+ * mid-edit `\begin{verbatim}` must not swallow the rest of the fragment.
+ * Not routed here, deliberately: the boundary door
  * {@link projectStructuralLatex} (unterminated verbatim is TRANSPARENT there
  * and it takes no conditional pass — its stated residual), and the figure
  * attribute reader in `figures/parse-attrs.ts`, which asks an offset question
@@ -1792,13 +1795,14 @@ export function projectDetectableLatex(src: string): string {
  */
 export function projectExecutedLatex(
   src: string,
-  opts?: { preserveOffsets?: boolean },
+  opts?: { preserveOffsets?: boolean; unterminatedIsLive?: boolean },
 ): string {
   return projectLiveLatex(src, {
     envs: VERBATIM_ENVS_FULL,
     inlineVerb: true,
     inertConditionals: true,
     preserveOffsets: opts?.preserveOffsets,
+    unterminatedIsLive: opts?.unterminatedIsLive,
   });
 }
 

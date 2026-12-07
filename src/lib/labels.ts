@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import type { Fragment, Node as PMNode, NodeType } from "@tiptap/pm/model";
-import { isInertCarrierMark, projectStructuralLatex } from "@/lib/latex-lexer";
+import { isInertCarrierMark, projectExecutedLatex } from "@/lib/latex-lexer";
 import { LABEL_DECLARING_NODE_TYPES } from "@/lib/node-attr-sets";
 import { forEachJsonDeep, nestedBodyOf } from "@/lib/inline-content";
 
@@ -90,17 +90,24 @@ export function labelsLiveBeneath(nd: PMNode): boolean {
 
 /**
  * Visit every LIVE `\label{key}` in raw source, with its offsets in `text`.
- * A comment, an inline `\verb`, or a verbatim-family / `comment` env body
- * INSIDE the source is blanked first (`projectStructuralLatex` — offset
- * preserving, full verbatim family, unterminated ⇒ live), so `start`/`end`
- * index the ORIGINAL string.
+ * A comment, an inline `\verb`, a verbatim-family / `comment` env body, or a
+ * top-level `\iffalse … \fi` block INSIDE the source is blanked first
+ * (`projectExecutedLatex` — offset preserving, unterminated ⇒ live because the
+ * input is a block fragment), so `start`/`end` index the ORIGINAL string. The
+ * executed door, not the structural one (task 1715): "is this label live?" is
+ * a question about what the compiler sees, and an `\iffalse`'d `\label{x}`
+ * declares nothing — the structural door's no-conditional residual is for
+ * boundary detection only.
  */
 export function forEachLiveLabel(
   text: string,
   visit: (key: string, start: number, end: number) => void,
 ): void {
   if (!text.includes("\\label{")) return;
-  const live = projectStructuralLatex(text);
+  const live = projectExecutedLatex(text, {
+    preserveOffsets: true,
+    unterminatedIsLive: true,
+  });
   LABEL_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = LABEL_RE.exec(live)) !== null) {

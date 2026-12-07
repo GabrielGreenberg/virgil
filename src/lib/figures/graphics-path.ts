@@ -15,7 +15,7 @@
  * the compile then fails on. An explicitly spelled `plot.webp` is still read
  * (the user named it; the compile will say what it says).
  */
-import { extractBraced, matchCommentTailAt } from "@/lib/latex-lexer";
+import { extractBraced, projectExecutedLatex } from "@/lib/latex-lexer";
 
 /**
  * What a figure file can be — the ONE extension census (task 1590). Every
@@ -68,29 +68,18 @@ export interface FigureCandidate {
   ext: string;
 }
 
-/** Blank TeX comments (an unescaped `%` to end of line), through the lexer's
- *  own escaping rule so `\%` is text and `\\%` is a comment. */
-function stripComments(tex: string): string {
-  let out = "";
-  for (let i = 0; i < tex.length; i++) {
-    const tail = tex[i] === "%" ? matchCommentTailAt(tex, i) : null;
-    if (tail) {
-      i = tail.end - 1;
-      continue;
-    }
-    out += tex[i];
-  }
-  return out;
-}
-
 /**
  * The `\graphicspath` directories a preamble declares, in order. TeX lets a
  * later `\graphicspath` REPLACE an earlier one, so the last declaration wins.
  * Each `{dir}` group is one directory; empty groups are dropped.
+ *
+ * Only EXECUTED bytes declare (task 1715): the preamble is read through
+ * `projectExecutedLatex`, so a commented, verbatim-shown or `\iffalse`'d
+ * `\graphicspath{{old/}}` after the live one cannot win "last declaration".
  */
 export function parseGraphicsPath(preamble: string | null | undefined): string[] {
   if (!preamble) return [];
-  const tex = stripComments(preamble);
+  const tex = projectExecutedLatex(preamble);
   const re = /\\graphicspath(?![A-Za-z@])\s*/g;
   let result: string[] | null = null;
   let m: RegExpExecArray | null;

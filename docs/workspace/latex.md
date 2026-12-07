@@ -239,7 +239,11 @@ elsewhere. An expex
   DECLARED" readers (`declaredBibFiles`, `detectPassPlan`, `extractDocumentClass`,
   `findSectioningCommands`) ask the lexer's offset-preserving `projectExecutedLatex`
   (task 1559), so an `\iffalse`'d `\bibliography` / `\documentclass` / `\chapter`
-  no longer counts. The declaration side reads the same vocabulary
+  no longer counts; task 1715 brought the compile's biblatex gate + backend
+  rewrite (a verbatim-shown load keeps its bytes), `parseGraphicsPath` and
+  `forEachLiveLabel` through the same door. The load reader takes already-live
+  bytes, so every caller of it names its projection door in a census
+  (`executed-latex-door.test.ts`). The declaration side reads the same vocabulary
   (`PACKAGE_DETECTORS`, `src/lib/latex-requirement-collector.ts`).
   "Does the preamble load package P?" has ONE reader (task 781): the lexer's
   wrapper-aware `preambleListLoadsPackage`, read by bib-family detection,
