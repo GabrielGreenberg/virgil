@@ -21,13 +21,14 @@ vi.mock("@/lib/storage", async () =>
   (await import("@/lib/__tests__/_mock-storage")).mockStorageModule(),
 );
 
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-extensions";
 import { mintCardAtomId } from "@/lib/tiptap/node-identity";
+import { walkFiles } from "@/lib/__tests__/_source-scan";
 
 // ── behaviour ────────────────────────────────────────────────────────────────
 
@@ -184,20 +185,10 @@ describe("mintCardAtomId — the one door seeds from the cross-kind union", () =
 const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
 
-function walk(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) {
-      if (name === "__tests__" || name === "node_modules") continue;
-      walk(p, out);
-    } else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) {
-      out.push(relative(ROOT, p));
-    }
-  }
-  return out;
-}
-
-const SOURCES = walk(join(ROOT, "src")).map((rel) => ({ rel, text: read(rel) }));
+const SOURCES = walkFiles(join(ROOT, "src"), { skipDirs: ["__tests__"] })
+  .filter((p) => /\.(ts|tsx)$/.test(p) && !/\.test\.tsx?$/.test(p))
+  .map((p) => relative(ROOT, p))
+  .map((rel) => ({ rel, text: read(rel) }));
 const MINT = /\bgenerateShortId\(/g;
 const CARD_ID_VOCAB = /\b(citationId|footnoteId|idAttr)\b/;
 
