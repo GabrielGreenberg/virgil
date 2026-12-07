@@ -112,67 +112,335 @@ def bucket_pattern(names) -> re.Pattern[str]:
     return re.compile(r"\\(?:" + _alternation(names) + r")(?![a-zA-Z])")
 
 
-# A cite command, its optional star, and its WHOLE argument run.
+# ---------------------------------------------------------------------------
+# The argument SCANNER — a port of the TS lexer primitives, not regexes
+# (task 1716).
 #
-# TWO alternatives, because the two shapes take DIFFERENT arities and saying so
-# is what keeps the pattern from over-reaching:
+# Until 1716 this silo read a cite command's arguments with regexes
+# (`\[[^\]]*\]`, `\{[^{}]*\}`, and a `%[^\n]*\n` gap) while the app reads them
+# through the lexer's one comment-, verbatim- and brace-aware group scanner.
+# The two disagreed on real spellings — a `]` inside a braced note
+# (`\cites{a}[p.~3 {[}n.~2{]}]{b}`, task 1141's spelling), a `}` inside a `%`
+# comment or a `\verb` run, a comment line followed by a blank line (a `\par`),
+# a comment at the end of the text — so the skill side bound a `\vcid`'s atom,
+# and renamed a citekey, by a grammar the app does not read. Each function
+# below names its TS original and follows it step for step; the shared golden
+# corpus (`src/lib/__tests__/fixtures/marker-conservation-corpus.json`) pins
+# the two silos to one answer.
 #
-#   * a MULTI-cite plural form (`\autocites{a}[p.~4]{b}`) takes the
-#     `[pre][post]{keys}` group REPEATED — writing the singular form only, which
-#     is what `rename_citekey.py` did, silently rewrites the FIRST key group and
-#     leaves the rest pointing at a retired citekey;
-#   * a SINGULAR command takes exactly ONE such group — so `\citet{a}{Title}`
-#     cannot have its second, unrelated brace group swallowed as a key list.
-#
-# The multi alternative is listed first so `\cites{a}{b}` cannot be read as the
-# singular `\cite` (whose run would then have to start at `s` and fails anyway —
-# the argument run IS the name boundary, which is also why no trailing
-# `(?![a-zA-Z])` guard is needed: `\citeauthorX{k}` matches nothing).
-#
-# TeX skips spaces, a single line break and `%` comments between a command and
-# its arguments, and biblatex's multi-cite scanner does the same between its
-# groups — so `\citep [p.~4]{k}` and `\textcites{a}⏎ {k}` are the same cites as
-# their tight spellings (task 615: the rename reported 0 changes on them while
-# the same op swapped the `.bib` key → dangling cites). `_GAP` is that filler; a
-# BLANK line is a paragraph break and ends the command. The gap is kept inside
-# the matched run, so a rewrite preserves it byte-for-byte.
-#
-# The editor's parser reads the same gap (`skipArgumentSpaceAt` in
-# src/lib/latex-lexer.ts, task 1510), so a gapped spelling is a citation atom on
-# both sides; `ARG_GAP_RE` publishes the filler for `bound_atom_after` in
-# `_common.py` (task 1560), which bounds a `\vcid`'s atom by this grammar.
-#
-# Read the three parts through `cite_match_parts` rather than by group number.
-_GAP = r"(?:[ \t]+|%[^\n]*\n|\n(?![ \t]*\n))*"
-#: The argument gap alone — anchored with `.match(text, pos)`, its `.end()` is
-#: where TeX looks for the next group.
-ARG_GAP_RE: re.Pattern[str] = re.compile(_GAP)
-_ARG_GROUP = _GAP + r"(?:\[[^\]]*\]" + _GAP + r"){0,2}\{[^{}]*\}"
-_SINGULAR_NAMES = [c for c in KNOWN_CITE_COMMANDS if c not in MULTI_CITE_NAMES]
+# A cite command is `\name*` + `[pre][post]{keys}` units: a SINGULAR command
+# takes exactly one, a biblatex MULTI-cite (`\autocites{a}[p.~4]{b}`) as many as
+# follow — rewriting only the first unit of a plural (what `rename_citekey.py`
+# once did) silently leaves the later keys pointing at a retired citekey, and a
+# singular `\citet{a}{Title}` must not have its second, unrelated group read as
+# keys. TeX skips the ARGUMENT GAP before every group (blanks, one line break,
+# `%` comments — a BLANK line is a `\par` and ends the command); the gap is
+# kept inside the unit, so a rewrite preserves it byte-for-byte (task 615).
+# ---------------------------------------------------------------------------
 
-CITE_COMMAND_RE: re.Pattern[str] = re.compile(
-    r"\\(?:"
-    r"(?P<mname>" + _alternation(MULTI_CITE_NAMES) + r")(?P<mstar>\*?)"
-    r"(?P<mrun>(?:" + _ARG_GROUP + r")+)"
-    r"|"
-    r"(?P<sname>" + _alternation(_SINGULAR_NAMES) + r")(?P<sstar>\*?)"
-    r"(?P<srun>" + _ARG_GROUP + r")"
-    r")"
+#: The inline verbatim family — `INLINE_VERBATIM_COMMANDS` in latex-lexer.ts:
+#: (name, star, options, lang, brace_form). A run's payload is literal bytes.
+INLINE_VERBATIM_COMMANDS: tuple[tuple[str, bool, bool, bool, bool], ...] = (
+    ("verb", True, False, False, False),
+    ("Verb", True, True, False, False),
+    ("spverb", False, False, False, False),
+    ("lstinline", False, True, False, True),
+    ("mintinline", False, True, True, True),
 )
 
-#: One `[pre][post]{keys}` group inside a matched argument run.
-#: Group 1 is everything before the key brace (gaps + `[pre][post]`), verbatim.
-CITE_ARG_GROUP_RE: re.Pattern[str] = re.compile(
-    r"(" + _GAP + r"(?:\[[^\]]*\]" + _GAP + r"){0,2})\{([^{}]*)\}"
+#: Commands whose first N `{…}` arguments are verbatim (`%` is a byte) —
+#: `VERBATIM_ARGUMENT_COMMANDS` in latex-lexer.ts.
+VERBATIM_ARGUMENT_COMMANDS: dict[str, int] = {"url": 1, "nolinkurl": 1, "path": 1, "href": 1}
+
+_CONTROL_WORD_RE = re.compile(r"[a-zA-Z@]+")
+
+
+def is_escaped(text: str, i: int) -> bool:
+    """Is `text[i]` escaped by an odd run of backslashes? — `isEscaped`."""
+    bs = 0
+    j = i - 1
+    while j >= 0 and text[j] == "\\":
+        bs += 1
+        j -= 1
+    return bs % 2 == 1
+
+
+def comment_tail_end(text: str, i: int) -> int:
+    """If an unescaped `%` comment starts at `i`, the index of the newline that
+    ends it (or the end of `text`); else -1 — `matchCommentTailAt(...).end`."""
+    if i >= len(text) or text[i] != "%" or is_escaped(text, i):
+        return -1
+    nl = text.find("\n", i)
+    return len(text) if nl == -1 else nl
+
+
+def skip_comment_continuation(text: str, i: int) -> int:
+    """Where TeX resumes after a comment tail ending at `i`: past its newline
+    and the next line's leading blanks — `skipCommentContinuationAt`."""
+    if i >= len(text) or text[i] != "\n":
+        return i
+    i += 1
+    while i < len(text) and text[i] in " \t":
+        i += 1
+    return i
+
+
+def _skip_inline_verb_options(text: str, i: int) -> int:
+    depth = 0
+    for j in range(i + 1, len(text)):
+        ch = text[j]
+        if ch == "\n":
+            return -1
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        elif ch == "]" and depth <= 0:
+            return j + 1
+    return -1
+
+
+def _inline_verb_end(text: str, i: int) -> int:
+    """End of an inline verbatim run opening at `i` (a `\\`), else -1 —
+    `matchInlineVerbAt` (via `readInlineVerbatimAt`; a run never crosses a
+    newline, and an unterminated one is -1)."""
+    if i >= len(text) or text[i] != "\\":
+        return -1
+    for name, star, options, lang, brace_form in INLINE_VERBATIM_COMMANDS:
+        if not text.startswith(name, i + 1):
+            continue
+        p = i + 1 + len(name)
+        if star and p < len(text) and text[p] == "*":
+            p += 1
+        if options and p < len(text) and text[p] == "[":
+            p = _skip_inline_verb_options(text, p)
+            if p == -1:
+                return -1
+        if lang:
+            if p >= len(text) or text[p] != "{":
+                return -1
+            close = text.find("}", p)
+            eol = text.find("\n", p)
+            if close == -1 or (eol != -1 and eol < close):
+                return -1
+            p = close + 1
+        delim = text[p] if p < len(text) else None
+        if delim is None or delim == "*" or delim.isspace() or (delim.isascii() and delim.isalpha()):
+            return -1
+        payload = p + 1
+        eol = text.find("\n", payload)
+        limit = len(text) if eol == -1 else eol
+        if brace_form and delim == "{":
+            depth = 1
+            for j in range(payload, limit):
+                if text[j] == "{":
+                    depth += 1
+                elif text[j] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        return j + 1
+            return -1
+        close = text.find(delim, payload)
+        return -1 if close == -1 or close >= limit else close + 1
+    return -1
+
+
+def _blind_group_close(text: str, open_: int) -> int:
+    bracket = text[open_] == "["
+    depth = 0 if bracket else 1
+    for i in range(open_ + 1, len(text)):
+        ch = text[i]
+        if ch not in "{}]" or is_escaped(text, i):
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if not bracket and depth == 0:
+                return i
+        elif bracket and depth <= 0:
+            return i
+    return -1
+
+
+def _verbatim_run_end(text: str, i: int) -> int:
+    """`matchVerbatimRunAt`: past an inline verbatim run or a
+    VERBATIM_ARGUMENT_COMMANDS command's verbatim args at `i`, else -1."""
+    if i >= len(text) or text[i] != "\\" or is_escaped(text, i):
+        return -1
+    verb = _inline_verb_end(text, i)
+    if verb != -1:
+        return verb
+    word = _CONTROL_WORD_RE.match(text, i + 1)
+    count = VERBATIM_ARGUMENT_COMMANDS.get(word.group(0), 0) if word else 0
+    if not count:
+        return -1
+    p = word.end()
+    for _ in range(count):
+        if p >= len(text) or text[p] != "{":
+            break
+        close = _blind_group_close(text, p)
+        if close == -1:
+            return -1
+        p = close + 1
+    return p
+
+
+def find_group_close(text: str, open_: int) -> int:
+    """THE group-close scan — `findGroupClose`: the index of the `}` (or, for a
+    `[` at `open_`, the `]`) closing the group, or -1 (fails closed). A `}`/`]`
+    in a `%` comment or a verbatim run is not a delimiter; escapes by parity;
+    inside `[…]` a `]` within a balanced `{…}` is text."""
+    if open_ >= len(text) or text[open_] not in "{[":
+        return -1
+    bracket = text[open_] == "["
+    depth = 0 if bracket else 1
+    i = open_ + 1
+    while i < len(text):
+        ch = text[i]
+        if ch == "%":
+            tail = comment_tail_end(text, i)
+            if tail != -1:
+                i = tail
+                continue
+        elif ch == "\\" and not is_escaped(text, i):
+            past = _verbatim_run_end(text, i)
+            i = past if past != -1 else i + 1
+            continue
+        if ch in "{}]" and not is_escaped(text, i):
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if not bracket and depth == 0:
+                    return i
+            elif bracket and depth <= 0:
+                return i
+        i += 1
+    return -1
+
+
+def group_end(text: str, i: int) -> int:
+    """Index just past the `[…]` / `{…}` group opening at `i`, or -1 — the
+    twin of `groupEndAt` in marker-conservation.ts."""
+    close = find_group_close(text, i)
+    return -1 if close == -1 else close + 1
+
+
+def skip_argument_space(text: str, pos: int) -> int:
+    """THE argument gap — `skipArgumentSpaceAt(text, pos, {comments: true})`:
+    blanks, one line break, and `%` comments (each swallowing its newline and
+    the next line's leading blanks); a second line break with only blanks
+    since the last is a `\\par` and ends the gap."""
+    p = pos
+    line_start = False
+    while True:
+        while p < len(text) and text[p] in " \t":
+            p += 1
+        if p < len(text) and text[p] == "\n":
+            if line_start:
+                return p
+            line_start = True
+            p += 1
+            continue
+        tail = comment_tail_end(text, p)
+        if tail != -1:
+            p = skip_comment_continuation(text, tail)
+            line_start = True
+            continue
+        return p
+
+
+class CiteMatch:
+    r"""One cite command read at `start`: `name` (as spelled), `star`, `end`,
+    and `units` — per `[pre][post]{keys}` unit, `(prefix, keys)` where `prefix`
+    is the unit's verbatim bytes before its key brace (gaps + options) and
+    `keys` the brace's contents. `text[start:end]` is the whole command."""
+
+    __slots__ = ("name", "star", "start", "end", "units")
+
+    def __init__(self, name, star, start, end, units):
+        self.name, self.star, self.start, self.end, self.units = name, star, start, end, units
+
+    @property
+    def multi(self) -> bool:
+        """A biblatex plural form, which may take another unit."""
+        return self.name[0].lower() + self.name[1:] in MULTI_CITE_NAMES
+
+
+_CITE_HEAD_RE: re.Pattern[str] = re.compile(
+    r"\\(" + _alternation(KNOWN_CITE_COMMANDS) + r")(\*?)"
 )
 
 
-def cite_match_parts(m: re.Match[str]) -> tuple[str, str, str]:
-    """`(name, star, arg_run)` from a `CITE_COMMAND_RE` match, whichever
-    alternative fired. Read the parts through this, never by group number."""
-    if m.group("mname"):
-        return m.group("mname"), m.group("mstar"), m.group("mrun")
-    return m.group("sname"), m.group("sstar"), m.group("srun")
+def read_cite_units(text: str, pos: int, repeat: bool):
+    """The `[pre][post]{keys}` units from `pos` (just past `\\name*`) —
+    `readCiteUnitsAt`: one for a singular, as many as follow with `repeat`;
+    a unit's gap is consumed only if the unit completes. Returns
+    (units, end) with units as (prefix, keys)."""
+    units = []
+    while True:
+        unit_start = pos
+        probe = skip_argument_space(text, pos)
+        n = 0
+        while n < 2 and probe < len(text) and text[probe] == "[":
+            e = group_end(text, probe)
+            if e < 0:
+                break
+            probe = skip_argument_space(text, e)
+            n += 1
+        e = group_end(text, probe) if probe < len(text) and text[probe] == "{" else -1
+        if e < 0:
+            pos = unit_start
+            break
+        units.append((text[unit_start:probe], text[probe + 1:e - 1]))
+        pos = e
+        if not repeat:
+            break
+    return units, pos
+
+
+def match_cite_command_at(text: str, start: int) -> CiteMatch | None:
+    r"""A KEYED cite command opening at `start`, or None — `matchCiteCommandAt`
+    restricted to `keyed` (a key-less spelling is prose to the parser). The
+    head must be the whole control word, so `\citeauthorX{k}` is no cite."""
+    head = _CITE_HEAD_RE.match(text, start)
+    if not head:
+        return None
+    name, star = head.group(1), head.group(2)
+    if not star and head.end() < len(text) and _CONTROL_WORD_RE.match(text, head.end()):
+        return None
+    repeat = name[0].lower() + name[1:] in MULTI_CITE_NAMES
+    units, end = read_cite_units(text, head.end(), repeat)
+    if not units:
+        return None
+    return CiteMatch(name, star, start, end, units)
+
+
+def iter_cite_commands(text: str):
+    """Every keyed cite command in `text`, left to right, non-overlapping —
+    the scanner `rename_citekey.py` rewrites through."""
+    i = text.find("\\")
+    while i != -1:
+        m = match_cite_command_at(text, i) if not is_escaped(text, i) else None
+        if m:
+            yield m
+            i = text.find("\\", m.end)
+        else:
+            i = text.find("\\", i + 1)
+
+
+def sub_cite_commands(text: str, fn) -> str:
+    """`text` with every keyed cite command replaced by `fn(match)` (return
+    `text[m.start:m.end]` to keep one)."""
+    out = []
+    last = 0
+    for m in iter_cite_commands(text):
+        out.append(text[last:m.start])
+        out.append(fn(m))
+        last = m.end
+    out.append(text[last:])
+    return "".join(out)
 
 
 def normalize_cite_name(command: str) -> str | None:

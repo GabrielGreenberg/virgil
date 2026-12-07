@@ -362,6 +362,82 @@
       "replacement": "New \\vcid{c1}\\citep{k} more.",
       "wholeCut": false,
       "expected": null
+    },
+    {
+      "name": "multicite-braced-bracket-postnote-key-rewritten",
+      "why": "Task 1716: a `]` inside a braced postnote ({[}n.~2{]}, task 1141's spelling) is text, not the delimiter, so the second unit {b} is still the atom's and its key may not be rewritten.",
+      "matched": "See \\vcid{c1}\\cites{a}[p.~3 {[}n.~2{]}]{b} end.",
+      "replacement": "See \\vcid{c1}\\cites{a}[p.~3 {[}n.~2{]}]{z} end.",
+      "wholeCut": false,
+      "expected": {
+        "rule": "atom-detached",
+        "command": "vcid",
+        "id": "c1"
+      }
+    },
+    {
+      "name": "singular-braced-bracket-postnote-key-rewritten",
+      "why": "Task 1716 (1141's spelling, singular): the brace-aware optional-arg scan closes at the LAST bracket, so the key group belongs to the atom.",
+      "matched": "See \\vcid{c1}\\citep[p.~3 {[}n.~2{]}]{k} end.",
+      "replacement": "See \\vcid{c1}\\citep[p.~3 {[}n.~2{]}]{z} end.",
+      "wholeCut": false,
+      "expected": {
+        "rule": "atom-detached",
+        "command": "vcid",
+        "id": "c1"
+      }
+    },
+    {
+      "name": "footnote-brace-in-comment-body-rewritten",
+      "why": "Task 1716: a `}` inside a %-comment is not a delimiter (task 777), so the footnote runs to the next line's brace and rewriting that line rewrites the atom.",
+      "matched": "x \\vfid{f1}\\footnote{a % }\n b} y",
+      "replacement": "x \\vfid{f1}\\footnote{a % }\n c} y",
+      "wholeCut": false,
+      "expected": {
+        "rule": "atom-detached",
+        "command": "vfid",
+        "id": "f1"
+      }
+    },
+    {
+      "name": "footnote-brace-in-verb-body-rewritten",
+      "why": "Task 1716: a `}` inside an inline \\verb run is a literal byte, so the footnote closes after it and the trailing text is part of the atom.",
+      "matched": "x \\vfid{f1}\\footnote{use \\verb|}| x} y",
+      "replacement": "x \\vfid{f1}\\footnote{use \\verb|}| z} y",
+      "wholeCut": false,
+      "expected": {
+        "rule": "atom-detached",
+        "command": "vfid",
+        "id": "f1"
+      }
+    },
+    {
+      "name": "multicite-comment-then-blank-line-ends-atom",
+      "why": "Task 1716: a comment line swallows its own newline, but a blank line after it is still a \\par, so the {b} past it is prose and may be rewritten.",
+      "matched": "x \\vcid{c1}\\cites{a}%c\n\n{b} y",
+      "replacement": "x \\vcid{c1}\\cites{a}%c\n\n{z} y",
+      "wholeCut": false,
+      "expected": null
+    },
+    {
+      "name": "citep-option-comment-then-blank-line-ends-atom",
+      "why": "Task 1716: after \\citep[x] a comment line plus a blank line is a paragraph break, so {k} is not the citation's key group and the atom is \\citep[x] alone.",
+      "matched": "x \\vcid{c1}\\citep[x]%c\n\n{k} y",
+      "replacement": "x \\vcid{c1}\\citep[x]%c\n\n{z} y",
+      "wholeCut": false,
+      "expected": null
+    },
+    {
+      "name": "citep-trailing-comment-at-end-is-incomplete",
+      "why": "Task 1716: a %-comment at the end of the span is argument gap, so the citation's arguments may lie past the span; a cut that drops the \\vcid cannot be shown to take its whole atom.",
+      "matched": "x \\vcid{c1}\\citep%c",
+      "replacement": "x ",
+      "wholeCut": true,
+      "expected": {
+        "rule": "atom-left",
+        "command": "vcid",
+        "id": "c1"
+      }
     }
   ]
 }

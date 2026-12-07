@@ -55,11 +55,9 @@ library repair) left such a cite — and its citation card — dangling.
 
 from __future__ import annotations
 
-import re
-
 from typing import Callable
 
-from cite_commands import CITE_ARG_GROUP_RE, CITE_COMMAND_RE, cite_match_parts
+from cite_commands import CiteMatch, sub_cite_commands
 
 
 def citekey_identity(key: str) -> str:
@@ -151,29 +149,26 @@ def _rewrite_keys(
     return "".join(out), changed
 
 
-def _rewrite_arg_run(
-    arg_run: str, names: Callable[[str], bool], new: str
+def _rewrite_command(
+    text: str, m: CiteMatch, names: Callable[[str], bool], new: str
 ) -> tuple[str, bool]:
-    r"""Rewrite every key group inside a matched command's WHOLE argument run.
+    r"""Rewrite every key group of ONE matched command, gaps and notes verbatim.
 
-    A singular command's run is one `[pre][post]{keys}` group; a biblatex
-    multi-cite (`\autocites{a}[p.~4]{b}`) carries several, and every one of them
-    is a key group. Rewriting only the first — which is what a singular-shaped
-    pattern does — is a SILENT PARTIAL: the op reports a change and leaves the
-    later keys pointing at the retired citekey.
+    A singular command has one `[pre][post]{keys}` unit; a biblatex multi-cite
+    (`\autocites{a}[p.~4]{b}`) carries several, and every one of them is a key
+    group. Rewriting only the first — which is what a singular-shaped pattern
+    does — is a SILENT PARTIAL: the op reports a change and leaves the later
+    keys pointing at the retired citekey.
     """
     changed = False
-
-    def _one(m: re.Match[str]) -> str:
-        nonlocal changed
-        brackets, keys_blob = m.group(1), m.group(2)
+    parts = [f"\\{m.name}{m.star}"]
+    for prefix, keys_blob in m.units:
         rewritten, hit = _rewrite_keys(keys_blob, names, new)
-        if not hit:
-            return m.group(0)
-        changed = True
-        return f"{brackets}{{{rewritten}}}"
-
-    return CITE_ARG_GROUP_RE.sub(_one, arg_run), changed
+        changed = changed or hit
+        parts.append(f"{prefix}{{{rewritten if hit else keys_blob}}}")
+    if not changed:
+        return text[m.start:m.end], False
+    return "".join(parts), True
 
 
 def rewrite_tex(
@@ -188,16 +183,14 @@ def rewrite_tex(
     n = 0
     names = cites_renamed_entry(old, bib_keys)
 
-    def _sub(m: re.Match[str]) -> str:
+    def _sub(m: CiteMatch) -> str:
         nonlocal n
-        cmd, star, arg_run = cite_match_parts(m)
-        rewritten, changed = _rewrite_arg_run(arg_run, names, new)
+        rewritten, changed = _rewrite_command(text, m, names, new)
         if changed:
             n += 1
-            return f"\\{cmd}{star}{rewritten}"
-        return m.group(0)
+        return rewritten
 
-    return CITE_COMMAND_RE.sub(_sub, text), n
+    return sub_cite_commands(text, _sub), n
 
 
 def rewrite_citations_json(
@@ -222,8 +215,8 @@ def rewrite_citations_json(
                 changed_here = True
         cmd = card.get("command")
         if isinstance(cmd, str):
-            rewritten = CITE_COMMAND_RE.sub(
-                lambda m: _sub_command(m, names, new), cmd
+            rewritten = sub_cite_commands(
+                cmd, lambda m, cmd=cmd: _rewrite_command(cmd, m, names, new)[0]
             )
             if rewritten != cmd:
                 card["command"] = rewritten
@@ -233,9 +226,3 @@ def rewrite_citations_json(
     return data, n
 
 
-def _sub_command(m: re.Match[str], names: Callable[[str], bool], new: str) -> str:
-    cmd, star, arg_run = cite_match_parts(m)
-    rewritten, changed = _rewrite_arg_run(arg_run, names, new)
-    if not changed:
-        return m.group(0)
-    return f"\\{cmd}{star}{rewritten}"
