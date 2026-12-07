@@ -299,6 +299,57 @@ describe("BarStatusPill · the census", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("a pill whose NAME carries a clock speaks an explicit, clock-free `announce` (task 1711)", () => {
+    // The pill re-speaks whenever its spoken sentence changes, and that
+    // sentence defaults to `ariaLabel`. A label built from a ticking age
+    // ("Unsaved · 3 min") therefore re-announced every minute — assertively
+    // in the blocked tier. Any resident whose pill name is DERIVED (through
+    // its own `const`s) from a clock read must state `announce` itself.
+    // Presence pills never speak and widget pills speak only `announce`, so
+    // both are exempt by the pill's own contract.
+    const CLOCK = /\b(?:describeDuration|useUnsavedAgeLabel|formatElapsed)\(/;
+    const offenders: string[] = [];
+    let tainted = 0;
+    for (const rel of new Set(clusterImports().values())) {
+      if (rel.endsWith("status/BarStatusPill.tsx")) continue;
+      const src = read(rel);
+      // Fixed point over `const` declarations: a const is clock-bearing when
+      // its initializer reads a clock or names a clock-bearing const.
+      const decls = [...src.matchAll(/const\s+(\w+)\s*=\s*([\s\S]*?);\n/g)].map((m) => [m[1], m[2]] as const);
+      const clocked = new Set<string>();
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const [name, init] of decls) {
+          if (clocked.has(name)) continue;
+          if (CLOCK.test(init) || [...clocked].some((c) => new RegExp(`\\b${c}\\b`).test(init))) {
+            clocked.add(name);
+            grew = true;
+          }
+        }
+      }
+      for (const m of src.matchAll(/<BarStatusPill\b/g)) {
+        // The element's props run to the first `>` OUTSIDE braces (a prop
+        // value such as `glyph={<SaveIcon />}` holds its own `>`).
+        let i = m.index! + m[0].length;
+        for (let depth = 0; i < src.length && !(depth === 0 && src[i] === ">"); i++) {
+          if (src[i] === "{") depth++;
+          else if (src[i] === "}") depth--;
+        }
+        const props = src.slice(m.index! + m[0].length, i);
+        if (/tone="presence"/.test(props) || /\bwidget=/.test(props)) continue;
+        const aria = /ariaLabel=\{([^}]*)\}/.exec(props)?.[1] ?? "";
+        const named = (aria.match(/\b\w+\b/g) ?? []).some((w) => clocked.has(w));
+        if (!named && !CLOCK.test(aria)) continue;
+        tainted++;
+        if (!/\bannounce=/.test(props)) offenders.push(`${rel}: ariaLabel={${aria}} carries a clock and no announce`);
+      }
+    }
+    expect(offenders).toEqual([]);
+    // Self-check: the save pill and the disk-change pill are the known
+    // clock-bearing names, so the sweep cannot pass vacuously.
+    expect(tainted).toBeGreaterThanOrEqual(2);
+  });
+
   it("no cluster resident declares its own menu width — the pill owns ONE spec (task 1215)", () => {
     const offenders: string[] = [];
     for (const rel of new Set(clusterImports().values())) {

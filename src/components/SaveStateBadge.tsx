@@ -110,6 +110,10 @@ function SaveStateBadgeImpl({ docId }: { docId: string | null }) {
   const desc = blocked && view.reason ? describeBlockReason(view.reason) : null;
   const age = describeDuration(view.ageMs);
   const label = desc ? `${desc.short} · ${age} unsaved` : `Unsaved · ${age}`;
+  // Task 1711: the spoken sentence names the EVENT, not its ticking age — the
+  // pill re-speaks on every sentence change, and a minute-granular age in it
+  // re-alerted every minute (assertively, in the blocked tier).
+  const spoken = desc ? desc.short : "Unsaved changes";
   // The vocabulary decides the button's words — and whether there IS one.
   const action = desc ? desc.action : "Save now";
   // The register: a blocked reason's own tone; the unsaved tier is the warm
@@ -122,6 +126,7 @@ function SaveStateBadgeImpl({ docId }: { docId: string | null }) {
       glyph={<SaveIcon />}
       label={label}
       ariaLabel={label}
+      announce={spoken}
       hint={desc ? desc.sentence : "This document's recent changes are not on disk yet"}
       data={{
         "data-save-state": blocked ? "blocked" : "unsaved",
