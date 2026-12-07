@@ -224,6 +224,7 @@ import { ExampleSourcesProvider } from "./editor-layout/contexts/example-sources
 import { useExampleSourcesHost } from "./editor-layout/example-sources-host";
 import { type PoppedCardDeps } from "./editor-layout/floating-cards";
 import { FloatHost } from "@/floats/FloatHost";
+import { useFloatLivenessScrub } from "@/floats/useFloatLivenessScrub";
 import { captureFloatToStack } from "@/floats/resolve-floatable";
 import { FLOAT_DEFAULT_SIZE } from "@/floats/float-policy";
 import { LiftHost } from "@/text-objects/LiftHost";
@@ -515,6 +516,10 @@ const NO_PLACEMENTS: PanelPlacement[] = [];
 // consistent with the float stack's own default.
 const POPUP_W = FLOAT_DEFAULT_SIZE.w;
 const POPUP_H = FLOAT_DEFAULT_SIZE.h;
+// Stable stand-ins for the float-liveness scrub when a surface has no viewPrefs.
+const NO_FLOAT_KEYS: readonly string[] = [];
+const NOOP_FLOAT_CLOSE: (key: string) => void = () => {};
+const NOOP_FLOAT_REMAP: (from: string, to: string) => void = () => {};
 
 // Typed stub for `addStyleMergeRequest` — the real signature returns
 // an `AiRequest`, so a plain `noop` (returns void) doesn't fit. Step
@@ -6045,6 +6050,70 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       morphCard,
     ],
   );
+
+  // ── Float liveness is DERIVED from resolution (task 1718) ────────────────
+  // A card float stays open only while its card resolves. The scrub closes
+  // (key + saved rect) every popped card key that stopped resolving — by ANY
+  // route: an agent archive/delete through the sidecar watcher, an undo or
+  // code-view removal of a footnote/citation atom, a reload over a gone card —
+  // and follows a morph by remap. Per-kind AUTHORITY below: a kind is judged
+  // only once every source its float builder reads has loaded without error
+  // (`floatCollectionsAuthoritative`); `bib` has no load signal and is never
+  // judged. See `src/floats/float-liveness.ts` for the ledger rule.
+  const editorContentReady = !!editor && docContentReady;
+  const floatCollectionsAuthoritative = useCallback(
+    (kind: CardKind): boolean => {
+      const ok = (h: { loaded: boolean; loadError: boolean }) => h.loaded && !h.loadError;
+      switch (kind) {
+        case "note":
+        case "highlight":
+          return ok(notesHookRaw);
+        case "todo":
+          return ok(todosHook);
+        case "cutter-comment":
+        case "cutter-suggestion":
+          return ok(cutterHookRaw);
+        case "revision-comment":
+        case "revision-suggestion":
+          return ok(revisionsHookRaw);
+        case "report":
+        case "report-request":
+          return ok(reportsHookRaw);
+        case "archive":
+          return ok(archiveHook);
+        case "footnote":
+          return editorContentReady && ok(footnotesHook);
+        case "citation":
+          return editorContentReady && ok(citationsHook);
+        case "example":
+          return editorContentReady;
+        default:
+          return false;
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the flags read, not the churning hook objects
+    [
+      notesHookRaw.loaded, notesHookRaw.loadError,
+      todosHook.loaded, todosHook.loadError,
+      cutterHookRaw.loaded, cutterHookRaw.loadError,
+      revisionsHookRaw.loaded, revisionsHookRaw.loadError,
+      reportsHookRaw.loaded, reportsHookRaw.loadError,
+      archiveHook.loaded, archiveHook.loadError,
+      footnotesHook.loaded, footnotesHook.loadError,
+      citationsHook.loaded, citationsHook.loadError,
+      editorContentReady,
+    ],
+  );
+  const scrubCloseFloat = viewPrefs?.closeCardPopout ?? NOOP_FLOAT_CLOSE;
+  const scrubRemapFloat = viewPrefs?.remapCardPopKey ?? NOOP_FLOAT_REMAP;
+  useFloatLivenessScrub({
+    scope: docId,
+    keys: viewPrefs?.prefs.poppedOutCards ?? NO_FLOAT_KEYS,
+    cardCtx: popoutsDeps,
+    isAuthoritative: floatCollectionsAuthoritative,
+    close: scrubCloseFloat,
+    remap: scrubRemapFloat,
+  });
 
   // ── THE stack-capture terminal — one door, N producers (task 456) ────────
   // Everything a capture DOES lives here, once: the capability + resolve +

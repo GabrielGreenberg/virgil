@@ -277,7 +277,7 @@ describe("makeInlineAtomLifecyclePolicy — (c) float prune/re-point", () => {
     expect(s.open.has(key)).toBe(false); // closed
   });
 
-  it("LEAVES the float open for a recoverable orphaned footnote (re-point)", () => {
+  it("CLOSES the float of a recoverable orphaned footnote too (task 1718: an orphan is not poppable)", () => {
     const key = "float:card:footnote:f1";
     const s: StubState = {
       orphans: [],
@@ -287,7 +287,7 @@ describe("makeInlineAtomLifecyclePolicy — (c) float prune/re-point", () => {
     };
     const policy = makeInlineAtomLifecyclePolicy(cardStore, makeDeps(s));
     policy(diffWith({ removedFootnotes: [fn("f1")] }), NO_REMAP);
-    expect(s.open.has(key)).toBe(true); // left open → renders the orphan body
+    expect(s.open.has(key)).toBe(false); // closed — the builder cannot render an orphan (task 277)
     expect(s.orphans).toHaveLength(1);
   });
 

@@ -104,6 +104,8 @@ export type CitationsHook = ReturnType<typeof useCitations>;
 const _emptyArr: never[] = [];
 export const CITATIONS_INERT: CitationsHook = {
   citations: _emptyArr,
+  loaded: false,
+  loadError: false,
   bibPath: "",
   citationStyle: "apa",
   bibPackage: DEFAULT_BIB_FAMILY,
@@ -220,6 +222,8 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
     update,
     updateWhenLoaded,
     stateRef,
+    loaded,
+    loadError,
   } = usePersistentState<CitationsState>(docId, "citations.json", EMPTY, {
     migrate,
     errorLabel: "citations",
@@ -1031,6 +1035,11 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
   return useMemo(
     () => ({
       citations: state.citations,
+      // `citations.json`'s read state (task 1718): the float-liveness scrub
+      // trusts an empty/short `citations` list only once this read resolved
+      // without error — the same pair every card sidecar hook exposes.
+      loaded,
+      loadError,
       bibPath: state.bibPath,
       citationStyle: state.citationStyle,
       bibPackage,
@@ -1060,6 +1069,8 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
     }),
     [
       state.citations,
+      loaded,
+      loadError,
       state.bibPath,
       state.citationStyle,
       bibPackage,

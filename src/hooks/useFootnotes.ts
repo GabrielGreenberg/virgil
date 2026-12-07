@@ -305,6 +305,15 @@ export function useFootnotes(
           }),
         };
       }
+      // A ref is MINTED only for a footnote whose atom is live (task 1718).
+      // Task 703's upsert exists for a footnote the mirror never saw while its
+      // `\footnote` is in the doc; when the resolver answers that the atom is
+      // GONE, a seeded write is a late flush (a closing float's coalesced edit
+      // landing after an undo / external `.tex` change removed the footnote),
+      // and minting would resurrect what the user or agent just removed as a
+      // marker-less ref. With no resolver at all there is nothing to ask, and
+      // the seed is trusted as before.
+      if (resolveCapture && !live) return null;
       const body = seed ?? (live?.content as JSONContent | null | undefined) ?? null;
       if (!body) return null;
       // Every carried attr through the ONE pick (task 1337) — the seed still
