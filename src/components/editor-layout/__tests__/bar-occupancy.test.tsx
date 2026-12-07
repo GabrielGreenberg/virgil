@@ -71,6 +71,7 @@ vi.mock("@/lib/pomodoro-chime", () => ({
 }));
 
 import { TopBar, type TopBarProps } from "@/components/editor-layout/TopBar";
+import { occupancyBoxWidth } from "@/components/editor-layout/useBarOccupancy";
 import type { TabStripProps } from "@/components/editor-layout/TabStrip";
 import {
   StatusCluster,
@@ -213,17 +214,23 @@ class FakeRO {
   }
 }
 
-/** Deliver widths to whichever observed elements carry those roles. */
-function deliver(widths: Widths) {
+/** Deliver widths to whichever observed elements carry those roles.
+ *  `borderBox` adds an entry's `borderBoxSize` (task 1713 — the box padding
+ *  lives in, which `contentRect` excludes). */
+function deliver(widths: Widths, borderBox: Widths = {}) {
   act(() => {
     const byCb = new Map<ResizeObserverCallback, ResizeObserverEntry[]>();
     for (const { el, cb } of observed) {
       const role = el.getAttribute("data-bar-occupant") as keyof Widths | null;
       if (!role || widths[role] === undefined) continue;
+      const bb = borderBox[role];
       const entry = {
         target: el,
         contentRect: { width: widths[role] } as DOMRectReadOnly,
-      } as ResizeObserverEntry;
+        ...(bb === undefined
+          ? {}
+          : { borderBoxSize: [{ inlineSize: bb, blockSize: 0 }] }),
+      } as unknown as ResizeObserverEntry;
       byCb.set(cb, [...(byCb.get(cb) ?? []), entry]);
     }
     for (const [cb, entries] of byCb) cb(entries, {} as ResizeObserver);
@@ -462,6 +469,23 @@ describe("the REAL bar under compression", () => {
     expect(toolsReachable()).toBe(false);
     deliver({ "tab-strip": 700 }); // 300 + 200 fits
     expect(toolsReachable()).toBe(true);
+  });
+
+  it("compares like with like: the tab row's PADDING counts as occupancy (task 1713)", () => {
+    // The row carries `px-px`: content 300, border box 302. Read by its
+    // content box the ladder said "fits" (300 − ε ≤ 300) while its labels
+    // ellipsized — tabs compressed with tier-3 tools still expanded.
+    mount();
+    deliver({ "tab-strip": 300, tabs: 300, "status-tools": 200 }, { tabs: 302 });
+    expect(toolsReachable(), "tools yield BEFORE the tabs compress").toBe(false);
+  });
+
+  it("the STRIP is measured by the room it offers (content box), not its border box", () => {
+    mount();
+    // A border box on the scroller (were it ever padded) must not inflate
+    // the room the tabs get.
+    deliver({ "tab-strip": 300, tabs: 302, "status-tools": 200 }, { "tab-strip": 320 });
+    expect(toolsReachable()).toBe(false);
   });
 
   it("never writes the user's persisted pref", () => {
@@ -982,5 +1006,38 @@ describe("census · the structural floor and the shared cap", () => {
     };
     walk(path.join(ROOT, "src"));
     expect(offenders).toEqual([]);
+  });
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// Task 1713 — which box each role is read from
+// ───────────────────────────────────────────────────────────────────────────
+
+describe("occupancyBoxWidth — occupants by border box, the strip by content box", () => {
+  const el = () => {
+    const d = document.createElement("div");
+    d.style.paddingLeft = "1px";
+    d.style.paddingRight = "1px";
+    return d;
+  };
+  it("an occupant reads borderBoxSize when the engine reports it", () => {
+    const entry = {
+      target: el(),
+      contentRect: { width: 100 },
+      borderBoxSize: [{ inlineSize: 102, blockSize: 0 }],
+    } as unknown as ResizeObserverEntry;
+    expect(occupancyBoxWidth(entry, true)).toBe(102);
+  });
+  it("falls back to content + computed padding when borderBoxSize is absent", () => {
+    const entry = { target: el(), contentRect: { width: 100 } } as unknown as ResizeObserverEntry;
+    expect(occupancyBoxWidth(entry, true)).toBe(102);
+  });
+  it("the container reads its content box", () => {
+    const entry = {
+      target: el(),
+      contentRect: { width: 100 },
+      borderBoxSize: [{ inlineSize: 102, blockSize: 0 }],
+    } as unknown as ResizeObserverEntry;
+    expect(occupancyBoxWidth(entry, false)).toBe(100);
   });
 });
