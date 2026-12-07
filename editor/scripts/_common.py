@@ -2251,62 +2251,40 @@ ATOM_ID_MARKERS = ("vfid", "vcid")
 _ATOM_NAME_RE = re.compile(r"[A-Za-z@]+\*?")
 
 
-def _group_end(text: str, i: int, open_: str, close: str) -> int:
-    """Index just past the open_…close group at `i`, or -1 when it does not
-    close inside `text` — the twin of `groupEnd` (backslash escapes; a {…}
-    nested in […] is skipped whole)."""
-    depth = 0
-    j = i
-    while j < len(text):
-        ch = text[j]
-        if ch == "\\":
-            j += 1
-        elif ch == "{" and open_ != "{":
-            e = _group_end(text, j, "{", "}")
-            if e < 0:
-                return -1
-            j = e - 1
-        elif ch == open_:
-            depth += 1
-        elif ch == close:
-            depth -= 1
-            if depth == 0:
-                return j + 1
-        j += 1
-    return -1
-
-
-def _cite_may_continue(text: str, p: int, gap) -> bool:
+def _cite_may_continue(text: str, p: int) -> bool:
     """Could a PLURAL cite command whose grammar read stopped at `p` take
     another `[pre][post]{key}` unit past the end of `text`? — the twin of
-    `citeMayContinue`."""
-    q = gap(p)
+    `citeMayContinue` (keyed + repeat)."""
+    from cite_commands import group_end, skip_argument_space  # same dir; no cycle
+
+    q = skip_argument_space(text, p)
     n = 0
     while n < 2 and q < len(text) and text[q] == "[":
-        e = _group_end(text, q, "[", "]")
+        e = group_end(text, q)
         if e < 0:
             return True
-        q = gap(e)
+        q = skip_argument_space(text, e)
         n += 1
     if q >= len(text):
         return True
-    return text[q] == "{" and _group_end(text, q, "{", "}") < 0
+    return text[q] == "{" and group_end(text, q) < 0
 
 
 def bound_atom_after(text: str, pos: int):
     """The atom an id marker ending at `pos` binds, as (bytes, complete), or
     None when it binds nothing — the twin of `boundAtomAfter` in
     src/lib/marker-conservation.ts. A CITATION ends where the cite grammar
-    (`cite_commands.CITE_COMMAND_RE`) ends it — every unit of a plural
+    (`cite_commands.match_cite_command_at`) ends it — every unit of a plural
     `\\cites`, and the argument gap TeX skips between groups (task 1560);
     anything else is the command token, […] optional args and one balanced {…}
-    required arg, with the same gap between them. Incomplete = the atom may run
-    past the end of `text` (incl. right after a plural citation that could take
-    another unit), and the bytes are then the whole rest."""
-    from cite_commands import ARG_GAP_RE, CITE_COMMAND_RE  # same dir; no cycle
-
-    def gap(p: int) -> int:
-        return ARG_GAP_RE.match(text, p).end()
+    required arg, with the same gap between them. Groups and gaps are read by
+    the PORTED lexer primitives (`find_group_close`, `skip_argument_space`,
+    task 1716), so a `]` in a braced note, a `}` in a comment or `\\verb` run,
+    and a comment line before a blank line bound the atom as the app does.
+    Incomplete = the atom may run past the end of `text` (incl. right after a
+    plural citation that could take another unit), and the bytes are then the
+    whole rest."""
+    from cite_commands import match_cite_command_at  # same dir; no cycle
 
     partial = (text[pos:], False)
     if pos >= len(text):
@@ -2317,32 +2295,34 @@ def bound_atom_after(text: str, pos: int):
     if not name:
         return partial if pos + 1 >= len(text) else None
     end = name.end()
-    cite = CITE_COMMAND_RE.match(text, pos)
+    cite = match_cite_command_at(text, pos)
     if cite:
-        if cite.group("mname") and _cite_may_continue(text, cite.end(), gap):
+        if cite.multi and _cite_may_continue(text, cite.end):
             return partial
-        return (text[pos:cite.end()], True)
-    groups = _atom_arg_groups(text, end, gap)
+        return (text[pos:cite.end], True)
+    groups = _atom_arg_groups(text, end)
     if groups is None:
         return partial
     return (text[pos:groups[-1][1] if groups else end], True)
 
 
-def _atom_arg_groups(text: str, end: int, gap):
+def _atom_arg_groups(text: str, end: int):
     """The argument groups of a non-citation atom whose command token ends at
     `end`: any […] optional args, then ONE balanced {…} required arg, each
     preceded by the argument gap — as [(start, end)] spans (start at the
     opening bracket, end just past the closing one), or None when a group may
     run past the end of `text`. The one walk `bound_atom_after` and
     `footnote_body_span` share."""
+    from cite_commands import group_end, skip_argument_space  # same dir; no cycle
+
     groups = []
     while True:
-        j = gap(end)
+        j = skip_argument_space(text, end)
         if j >= len(text):
             return None
         if text[j] not in "[{":
             return groups
-        e = _group_end(text, j, text[j], "]" if text[j] == "[" else "}")
+        e = group_end(text, j)
         if e < 0:
             return None
         groups.append((j, e))
@@ -2362,12 +2342,10 @@ def footnote_body_span(text: str, pos: int):
     mark override `\footnote[7]{…}` (which the serializer emits raw) and an
     argument gap are footnotes too (task 1561); the Python footnote helpers in
     apply_response.py ask THIS rather than re-spelling `\footnote\{`."""
-    from cite_commands import ARG_GAP_RE  # same dir; no cycle
-
     m = _FOOTNOTE_ATOM_RE.match(text, pos)
     if not m:
         return None
-    groups = _atom_arg_groups(text, m.end(), lambda p: ARG_GAP_RE.match(text, p).end())
+    groups = _atom_arg_groups(text, m.end())
     if not groups or text[groups[-1][0]] != "{":
         return None
     start, end = groups[-1]
