@@ -209,9 +209,12 @@ function ViewActionRow({ id, label, onRun }: { id: string; label: string; onRun:
 }
 
 /** One accepted word, as a remove row (task 856). Enter/click removes it and
- *  keeps the menu open, so several can be cleared in one visit. */
+ *  keeps the menu open, so several can be cleared in one visit; Delete /
+ *  Backspace (the menu's house remove chord, task 1280) removes it too. Either
+ *  way the keyboard cursor steps to the next word (else the previous) — the
+ *  registry owns that hand-off on unmount (task 1721). */
 function SpellWordRow({ id, word, scopeLabel, onRemove }: { id: string; word: string; scopeLabel: string; onRemove: () => void }) {
-  const { active, getItemProps } = useMenuItem({ id, region: "list", run: onRemove });
+  const { active, getItemProps } = useMenuItem({ id, region: "list", run: onRemove, remove: onRemove });
   return (
     <button
       {...getItemProps()}

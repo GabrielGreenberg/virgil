@@ -210,10 +210,38 @@ export class MenuRegistry implements MenuRegistryHandle {
     return this.refs.get(id) ?? null;
   }
 
+  /**
+   * A row leaves the menu (React unmount). If it was the KEYBOARD cursor's row,
+   * the cursor steps to its nearest enabled neighbour — next, else previous,
+   * same region, no wrap (`nearestEnabledNeighbour`, the task-1543 rule) —
+   * instead of falling to null (task 1721). This is the general owner of "the
+   * active row left the menu": any row whose ACTIVATION removes itself (a
+   * spelling-dictionary word cleared with Enter) keeps a highlighted cursor,
+   * not just one removed through `removeActive`'s Delete/Backspace door. A
+   * POINTER-set cursor still drops to null — the next hover re-highlights.
+   *
+   * The neighbour is picked over the last snapshot filtered to still-live
+   * records (no re-sort), so a menu CLOSING — every row unmounting in one
+   * commit, the cursor cascading row to row — costs O(rows) per pick on tiny
+   * menus, never a DOM re-sort per row.
+   */
   unregister(id: string): void {
-    if (!this.records.delete(id)) return;
+    const rec = this.records.get(id);
+    if (!rec) return;
+    let next: string | null = null;
+    if (this.active === id && this.keyboardNav && !this.activeFromPointer) {
+      const snap = this.snapshot.some((n) => n.id === id) ? this.snapshot : this.items();
+      next = nearestEnabledNeighbour(
+        snap.filter((n) => n.id === id || this.records.has(n.id)),
+        id,
+      );
+    }
+    this.records.delete(id);
     this.refs.delete(id);
-    if (this.active === id) this.active = null;
+    if (this.active === id) {
+      this.active = next;
+      this.activeFromPointer = false;
+    }
     this.bump();
   }
 
