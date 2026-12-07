@@ -3024,6 +3024,7 @@ export default function EditorLayout() {
                                 onSelect={setSelectedErrorIdBridge}
                                 dismissedIds={paneState?.dismissedErrorIds ?? EMPTY_ERR_SET}
                                 onDismiss={paneState?.dismissError ?? noop}
+                                onRestoreDismissed={paneState?.restoreDismissedErrors ?? noop}
                                 jump={codeErrorJump}
                                 snippets={paneState?.errorSnippets ?? EMPTY_ERR_MAP}
                                 paragraphByErrorId={paneState?.paragraphByErrorId ?? EMPTY_ERR_MAP}

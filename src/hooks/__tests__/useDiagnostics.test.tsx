@@ -193,6 +193,28 @@ describe("useDiagnostics", () => {
     expect(result.current.expandedErrorIds.has(e.id)).toBe(false);
   });
 
+  it("restoreDismissedErrors brings every dismissed error back (task 1710)", () => {
+    const e1 = lintErr(1, "one");
+    const e2 = lintErr(4, "two");
+    MOCK_LINT_ERRORS = [e1, e2];
+    const { result } = renderHook(() => useDiagnostics(baseOptions()));
+    act(() => {
+      result.current.dismissError(e1.id);
+      result.current.dismissError(e2.id);
+    });
+    expect(result.current.dismissedErrorIds.size).toBe(2);
+    act(() => {
+      result.current.restoreDismissedErrors();
+    });
+    expect(result.current.dismissedErrorIds.size).toBe(0);
+    // Identity-stable no-op when nothing is dismissed.
+    const before = result.current.dismissedErrorIds;
+    act(() => {
+      result.current.restoreDismissedErrors();
+    });
+    expect(result.current.dismissedErrorIds).toBe(before);
+  });
+
   it("dismissError does NOT clear a non-matching selection", () => {
     const e1 = lintErr(1, "one");
     const e2 = lintErr(4, "two");

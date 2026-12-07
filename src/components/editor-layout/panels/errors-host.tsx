@@ -11,6 +11,9 @@ export interface ErrorsHostProps {
   onSelect: (id: string | null) => void;
   dismissedIds: Set<string>;
   onDismiss: (id: string) => void;
+  /** Bring the dismissed errors back (task 1710). Required: every mount that
+   *  can dismiss must offer the way back. */
+  onRestoreDismissed: () => void;
   /** This mount's jump capability — handler + semantics, forwarded whole from
    *  whoever owns the handler (task 125). `EditorPane`'s docked mount passes
    *  `useDiagnostics.errorJump` (`"anchor"`); `EditorLayout`'s code-view
@@ -52,6 +55,7 @@ export function ErrorsHost(p: ErrorsHostProps) {
       anchoredIds={anchoredIds}
       dismissedIds={p.dismissedIds}
       onDismiss={p.onDismiss}
+      onRestoreDismissed={p.onRestoreDismissed}
       expandedIds={p.expandedIds}
       onExpand={p.onExpand}
       onToggleExpanded={p.onToggleExpanded}

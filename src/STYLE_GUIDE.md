@@ -1193,6 +1193,13 @@ silent bug where it does not. The vocabulary:
 | `iconbtn-toggle` | the accent-on-tint "this mode is on" state, at `aria-pressed="true"` |
 | `iconbtn-on-dark` | the low-alpha hover fill for a button on a tinted parent — the bar-pill kebabs, the Bibliography amber request strip |
 
+**Danger paint is for a verb that DESTROYS** (task 1710). A remove control that
+only HIDES something the user does not own — an error card's session dismissal —
+is "Dismiss", a neutral ✕ on the default ink, never the red trash. A card kind
+declares which it is once, `CARD_REGISTRY[kind].removeVerb`, and `PanelCard`
+picks the corner control's glyph, paint and word from it; a hide also owes its
+way back (the Errors panel's "N dismissed · Show").
+
 **Naming is a rule, not a habit:** `iconbtn-<role>` states the ink at REST (and
 owns its own hover); `iconbtn-<role>-hover` states the HOVER ink only. A rest-ink
 variant is spelled `:not(:hover)` so it cannot win the hover state on a

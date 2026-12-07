@@ -606,6 +606,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   highlight: {
@@ -638,6 +639,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   footnote: {
@@ -670,6 +672,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   archive: {
@@ -700,6 +703,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "excerpt",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   todo: {
@@ -737,6 +741,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   bib: {
@@ -761,6 +766,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true, // StackCardKind: "bibliography"
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   citation: {
@@ -787,6 +793,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   "revision-comment": {
@@ -829,6 +836,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   "cutter-comment": {
@@ -859,6 +867,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   "cutter-suggestion": {
@@ -915,6 +924,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   "revision-suggestion": {
@@ -952,6 +962,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: true,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   report: {
@@ -983,6 +994,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: false, // not in StackCardKind
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   "report-request": {
@@ -1017,6 +1029,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: false,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   example: {
@@ -1069,6 +1082,7 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     // STACK_CARD_KINDS — the compiler then names every other site.
     stackable: false,
     poppable: true,
+    removeVerb: "delete",
     toFloatable: PLACEHOLDER_TO_FLOATABLE,
   },
   // The legacy `ai` kind (the per-panel display of UNLINKED ai-requests.json
@@ -1098,6 +1112,10 @@ export const CARD_REGISTRY: Record<CardKind, CardMeta> = {
     bodySchema: "card",
     stackable: false,
     poppable: false, // RATIFIED not poppable (§3.5) — the sole non-poppable kind
+    // A diagnostic is not the user's to delete: its corner control HIDES it
+    // for the session (`useDiagnostics.dismissError`), restorable from the
+    // panel (task 1710).
+    removeVerb: "dismiss",
     toFloatable: PLACEHOLDER_TO_FLOATABLE, // never registered → stays null
   },
 };

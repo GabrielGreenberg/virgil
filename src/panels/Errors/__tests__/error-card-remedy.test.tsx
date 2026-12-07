@@ -56,6 +56,7 @@ function renderExpanded(err: LatexError) {
       jump={{ mode: "line", jump: vi.fn() }}
       dismissedIds={new Set<string>()}
       onDismiss={vi.fn()}
+      onRestoreDismissed={vi.fn()}
       expandedIds={new Set([err.id])}
       onExpand={vi.fn()}
       onToggleExpanded={vi.fn()}

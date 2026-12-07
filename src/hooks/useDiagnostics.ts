@@ -109,6 +109,9 @@ export interface UseDiagnostics {
   setSelectedErrorId: (id: string | null) => void;
   dismissedErrorIds: Set<string>;
   dismissError: (id: string) => void;
+  /** Bring every session-dismissed error back (task 1710) — the way back
+   *  from `dismissError`, which is a reversible HIDE, not a delete. */
+  restoreDismissedErrors: () => void;
   expandedErrorIds: Set<string>;
   expandError: (id: string) => void;
   /** The release of `expandError` — a no-op when the id isn't expanded. */
@@ -208,6 +211,12 @@ export function useDiagnostics({
       next.delete(id);
       return next;
     });
+  }, []);
+
+  // Dismissal is a session HIDE, so it owes a way back (task 1710): clear the
+  // set. Identity-stable; a no-op (same Set) when nothing is dismissed.
+  const restoreDismissedErrors = useCallback(() => {
+    setDismissedErrorIds((prev) => (prev.size === 0 ? prev : new Set()));
   }, []);
 
   // Prune dead expansion ids when the error list changes. `pruneExpanded` is
@@ -365,6 +374,7 @@ export function useDiagnostics({
       setSelectedErrorId,
       dismissedErrorIds,
       dismissError,
+      restoreDismissedErrors,
       expandedErrorIds,
       expandError,
       collapseError,
@@ -382,6 +392,7 @@ export function useDiagnostics({
       setSelectedErrorId,
       dismissedErrorIds,
       dismissError,
+      restoreDismissedErrors,
       expandedErrorIds,
       expandError,
       collapseError,

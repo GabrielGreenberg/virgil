@@ -35,7 +35,14 @@ export interface ErrorsPanelProps {
    *  ratified not poppable, so it has never been the thing this gates.) */
   anchoredIds?: Set<string>;
   dismissedIds: Set<string>;
+  /** Hide one error for the session. A card's corner control wears "Dismiss"
+   *  (a neutral ✕), never the trash — `CARD_REGISTRY.error.removeVerb`. */
   onDismiss: (id: string) => void;
+  /** The way back (task 1710): un-dismiss every error. Surfaced as the
+   *  "N dismissed · Show" row while any LIVE error is dismissed, and as the
+   *  action of the all-dismissed empty state — a hide with no way back made a
+   *  misclick (or a stray Delete key on a selected card) a blind spot. */
+  onRestoreDismissed: () => void;
   /** Expansion is fully CONTROLLED (R5): `error` is non-anchored, so it has
    *  no slot in the shared cardStore — the expand axis is owned by the host
    *  (EditorPane for the docked panel, shared with the omni mirror;
@@ -63,6 +70,7 @@ function ErrorsPanel({
   anchoredIds,
   dismissedIds,
   onDismiss,
+  onRestoreDismissed,
   expandedIds,
   onExpand,
   onToggleExpanded,
@@ -139,6 +147,22 @@ function ErrorsPanel({
     />
   );
 
+  // How many LIVE errors are hidden by dismissal. `dismissedIds` may still
+  // hold ids a re-lint has not pruned yet (or a mid-compile empty list kept),
+  // so it is counted against `errors`, never read off the set's size — a
+  // "1 dismissed" over nothing to show would be a restore that restores nothing.
+  const dismissedCount = errors.length - visible.length;
+  const restoreControl = (label: string) => (
+    <button
+      type="button"
+      data-errors-restore-dismissed=""
+      onClick={onRestoreDismissed}
+      className="text-xs text-ink-muted hover:text-ink-body underline decoration-dotted underline-offset-2 rounded focus-ring"
+    >
+      {label}
+    </button>
+  );
+
   const panelExtras =
     visible.length > 0 ? (
       <div className="px-3 py-2 border-b border-[var(--border-light)]">
@@ -149,6 +173,14 @@ function ErrorsPanel({
           placeholder="Filter errors…"
           className="w-full text-sm bg-transparent outline-none placeholder:text-ink-muted"
         />
+        {dismissedCount > 0 && (
+          <div
+            data-errors-dismissed-count={dismissedCount}
+            className="mt-1 text-xs text-ink-muted"
+          >
+            {dismissedCount} dismissed · {restoreControl("Show")}
+          </div>
+        )}
       </div>
     ) : undefined;
 
@@ -180,7 +212,12 @@ function ErrorsPanel({
         errors.length === 0 ? (
           <p className={PANEL.empty}>No errors.</p>
         ) : visible.length === 0 ? (
-          <p className={PANEL.empty}>All errors dismissed.</p>
+          <div className={PANEL.empty}>
+            <span className="block mb-1">All errors dismissed.</span>
+            {restoreControl(
+              dismissedCount === 1 ? "Show it again" : `Show all ${dismissedCount} again`,
+            )}
+          </div>
         ) : (
           <p className={PANEL.empty}>No errors match the filter.</p>
         )

@@ -47,7 +47,7 @@ import {
   CARD_DELETE_CONFIRM_TITLE,
   cardHasContent,
 } from "@/cards/has-content";
-import { isPoppable, hasCollabClaims, collabClaimScope, isDroppable, hasArchiveButton, isExcerptCardKind, bodySchemaForCardKind } from "@/cards/predicates";
+import { cardRemoveVerb, isPoppable, hasCollabClaims, collabClaimScope, isDroppable, hasArchiveButton, isExcerptCardKind, bodySchemaForCardKind } from "@/cards/predicates";
 import type { CardBodySchemaScope } from "@/lib/tiptap-extensions";
 import { useCardArchiveActions } from "@/panels/_shared/card-archive-actions";
 import { useCardRestoreActions } from "@/panels/_shared/card-restore-actions";
@@ -79,6 +79,7 @@ import { liftSpawnRect } from "@/floats/float-policy";
 import { pressFromInteractiveControl, isEditableEventTarget } from "@/lib/drag-blocklist";
 import { cardEmptySentinel, cardTypeLabel } from "@/panels/panel-registry";
 import type { CardKind } from "@/panels/_shared/types";
+import type { CardRemoveVerb } from "@/cards/types";
 import { useCompressedLines } from "./editor-layout/contexts/card-display";
 import { usePanelBodyStyle } from "@/hooks/usePanelTypography";
 import { themeFromAccent, DEFAULT_PANEL_COLORS, selectionHaloRing, type CardTheme, type PanelThemeKey } from "@/lib/panel-theme";
@@ -2629,36 +2630,53 @@ function cornerSlotStyle(slot: 0 | 1 | 2): { right: string } {
 }
 
 /**
- * Universal card-delete affordance. Absolute-positioned at the card's
- * bottom-right corner, hover-revealed, small and red. Requires the outer
- * card wrapper to be `position: relative`. Use from any card chrome that
- * wants the standard trash-icon delete, in tandem with `ConfirmDialog` if
- * the card body may contain content.
+ * Universal card REMOVE affordance. Absolute-positioned at the card's
+ * bottom-right corner, hover-revealed, small. Requires the outer card wrapper
+ * to be `position: relative`. Its glyph, paint and word come from the VERB
+ * (task 1710) — `PanelCard` derives it from the kind's registry `removeVerb`:
+ *  - `"delete"` (default): the red trash, "Delete" — the card is destroyed;
+ *    pair with `ConfirmDialog` if the body may contain content.
+ *  - `"dismiss"`: a neutral ✕, "Dismiss" — a reversible hide (an error card).
+ *    Danger paint is for a verb that destroys; a hide never wears it.
+ * `title` overrides the accessible label; the hover hint follows it (it used to
+ * stay hard-coded "Delete" whatever the label said).
  */
 export function CardTrashButton({
   onClick,
-  title = "Delete",
+  verb = "delete",
+  title,
 }: {
   onClick: (e: React.MouseEvent) => void;
+  verb?: CardRemoveVerb;
   title?: string;
 }) {
+  const dismiss = verb === "dismiss";
+  const label = title ?? (dismiss ? "Dismiss" : "Delete");
   return (
     <button
       onClick={(e) => { e.stopPropagation(); onClick(e); }}
       onMouseDown={(e) => e.stopPropagation()}
       draggable={false}
       onDragStart={(e) => { e.stopPropagation(); e.preventDefault(); }}
-      className={chromeOnly("iconbtn-sm iconbtn-danger absolute bottom-1.5 opacity-0 group-hover:opacity-70 hover:!opacity-100 focus:opacity-100")}
+      data-remove-verb={verb}
+      className={chromeOnly(`iconbtn-sm${dismiss ? "" : " iconbtn-danger"} absolute bottom-1.5 opacity-0 group-hover:opacity-70 hover:!opacity-100 focus:opacity-100`)}
       style={cornerSlotStyle(0)}
-      {...iconHint({ label: title, hint: "Delete", pos: "above" })}
+      {...iconHint({ label, pos: "above" })}
     >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="3 6 5 6 21 6" />
-        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-        <path d="M10 11v6" />
-        <path d="M14 11v6" />
-        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-      </svg>
+      {dismiss ? (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="6" y1="6" x2="18" y2="18" />
+          <line x1="18" y1="6" x2="6" y2="18" />
+        </svg>
+      ) : (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+          <path d="M10 11v6" />
+          <path d="M14 11v6" />
+          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+        </svg>
+      )}
     </button>
   );
 }
@@ -3552,7 +3570,7 @@ export const PanelCard = forwardRef<HTMLDivElement, PanelCardProps>(function Pan
         <CardArchiveButton onClick={onArchiveClick} isArchived={isArchived} />
       )}
       {onTrashClick && deleteAllowed && !isCollapsed && (
-        <CardTrashButton onClick={onTrashClick} />
+        <CardTrashButton onClick={onTrashClick} verb={cardRemoveVerb(kind)} />
       )}
     </div>
   );

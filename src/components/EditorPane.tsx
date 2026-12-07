@@ -896,6 +896,9 @@ export interface PaneState {
   setSelectedBibKey: (key: string | null) => void;
   dismissedErrorIds: Set<string>;
   dismissError: (id: string) => void;
+  /** The way back from `dismissError` (task 1710) — the code-view sidebar's
+   *  Errors mount reads it through here. */
+  restoreDismissedErrors: () => void;
   expandedErrorIds: Set<string>;
   expandError: (id: string) => void;
   toggleErrorExpanded: (id: string) => void;
@@ -2752,6 +2755,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     setSelectedErrorId,
     dismissedErrorIds,
     dismissError,
+    restoreDismissedErrors,
     expandedErrorIds,
     expandError,
     toggleErrorExpanded,
@@ -6237,6 +6241,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       setSelectedBibKey,
       dismissedErrorIds,
       dismissError,
+      restoreDismissedErrors,
       expandedErrorIds,
       expandError,
       toggleErrorExpanded,
@@ -6280,6 +6285,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     setSelectedBibKey,
     dismissedErrorIds,
     dismissError,
+    restoreDismissedErrors,
     expandedErrorIds,
     expandError,
     toggleErrorExpanded,
@@ -9392,6 +9398,7 @@ function PaneRailBody({
         onSelect={diagnostics.setSelectedErrorId}
         dismissedIds={diagnostics.dismissedErrorIds}
         onDismiss={diagnostics.dismissError}
+        onRestoreDismissed={diagnostics.restoreDismissedErrors}
         jump={diagnostics.errorJump}
         snippets={diagnostics.errorSnippets}
         paragraphByErrorId={diagnostics.paragraphByErrorId}
