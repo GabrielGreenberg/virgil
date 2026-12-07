@@ -413,7 +413,7 @@ describe("1707 — span-anchored (Mode-B) cards are named by identity", () => {
       const out = strandedCards(req, handlers, pidsOfLink);
       expect(out.map((s) => [s.card.id, s.pids, s.anchorIds])).toEqual([["n1", [], ["an1"]]]);
       let ed!: Editor;
-      expect(deps(() => ed, handlers, "cancel").h.count(req)).toBe(1);
+      expect(deps(() => ed, handlers, "cancel").h.count!(req)).toBe(1);
     });
   }
 
