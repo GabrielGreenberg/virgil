@@ -54,7 +54,7 @@ import { useCardRestoreActions } from "@/panels/_shared/card-restore-actions";
 import { DropChevrons } from "./icons/DropChevrons";
 import { JumpChevron } from "./icons/JumpChevron";
 import { MenuCaret } from "./icons/MenuCaret";
-import { ICON_STROKE, ICON_STROKE_SMALL } from "./icons/icon-stroke";
+import { ICON_STROKE_SMALL } from "./icons/icon-stroke";
 import { CloseIcon } from "./icons/CloseIcon";
 import { beginCardDropGesture } from "./drop-mode/card-drop-gesture";
 import type { InlineAtomCardKind } from "./drop-mode/types";
@@ -90,7 +90,7 @@ import CollabPresenceDots from "./CollabPresenceDots";
 import { omniPinStore, pinOwnerOf } from "./editor-layout/omni-pin-store";
 import { describedHint, iconHint } from "@/components/Hint";
 import { isCancelEscape, isCommitEnter } from "@/lib/key-intent";
-import { bindPress, pressProps } from "@/lib/press-props";
+import { pressProps } from "@/lib/press-props";
 import { cardPrimaryFieldProps } from "@/lib/card-primary-field";
 
 /**
@@ -2375,63 +2375,25 @@ export function PanelChromeProvider({
   );
 }
 
-/* ── Centralized popout button ─────────────────────────────────────
- * Single source of truth for the popout-button visual. Used by card
- * chrome and imperative consumers (`createPopoutButtonEl`, for non-React
- * DOM trees). Variants only differ in the popped-out glyph:
- *   - "arrow": rect + down-arrow (the default)
- *   - "x":     bare X glyph      (CardPopoutButton, FloatChrome)
+/* ── The float close door ──────────────────────────────────────────
+ * ONE close control for every popped-out window that is not a panel: the
+ * card / text-object float header (`FloatChrome`) and the popped card header
+ * `PanelCard` keeps for `bareWindow` floats (the bib entry). Task 1719: those
+ * were two variants of a "popout" button — a hand-inlined SVG string at the
+ * wrong rung, announced "Dock <noun>" though floats never dock, and the bib
+ * float's a different, larger box. Now both draw THE `CloseIcon` at the
+ * `iconbtn-xs` rung (the box the jump + drop siblings wear) and are named
+ * "Close <noun>". There is no docked twin: a docked card has no pop-out
+ * button — the header drag-lift is the only way out (ratified 2026-06-11).
  */
-
-export const POPOUT_BUTTON_CLASS = "iconbtn-sm";
-
-export type PopoutVariant = "arrow" | "x";
-
-function popoutSvgInner(isPoppedOut: boolean, variant: PopoutVariant): string {
-  if (isPoppedOut && variant === "x") {
-    return (
-      '<line x1="6" y1="6" x2="18" y2="18" />' +
-      '<line x1="18" y1="6" x2="6" y2="18" />'
-    );
-  }
-  if (isPoppedOut) {
-    return (
-      '<rect x="2" y="2" width="20" height="20" rx="3" />' +
-      '<line x1="12" y1="7" x2="12" y2="17" />' +
-      '<polyline points="7 12 12 17 17 12" />'
-    );
-  }
-  return (
-    '<rect x="2" y="2" width="20" height="20" rx="3" />' +
-    '<line x1="12" y1="17" x2="12" y2="7" />' +
-    '<polyline points="7 12 12 7 17 12" />'
-  );
-}
-
-/** The popout glyph's ONE stroke weight, declared on the outer `<svg>` and
- *  never overridden by a child (task 2026-10-24-1276 — the popped "x" used to
- *  set 2.5 on its lines inside an svg declaring 2). The bare "×" is a small
- *  mark, so it wears the small-glyph rung like `PanelClose`'s ×; the framed
- *  box-and-arrow wears the default. */
-function popoutStroke(isPoppedOut: boolean, variant: PopoutVariant): number {
-  return isPoppedOut && variant === "x" ? ICON_STROKE_SMALL : ICON_STROKE;
-}
-
-function popoutSvgOuter(innerMarkup: string, strokeWidth: number): string {
-  return (
-    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" ' +
-    `stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" ` +
-    `stroke-linejoin="round">${innerMarkup}</svg>`
-  );
-}
 
 /**
- * Walk up from a click target to find the docked panel/card container so
- * the popout's spawn position can be biased relative to the docked element
- * (rather than the small button itself). Falls back to the button's own
- * bounding rect when no container ancestor is found.
+ * Walk up from the pressed button to the card/float container, so a caller
+ * whose door is spelled as a toggle (`usePoppedCards.toggleAtAnchor`) still
+ * receives the container's rect rather than the small button's. Falls back to
+ * the button's own rect when no container ancestor is found.
  */
-function popoutAnchorRect(target: HTMLElement): DOMRect {
+function closeAnchorRect(target: HTMLElement): DOMRect {
   const container = target.closest<HTMLElement>(
     "[data-card-key], [data-panel-id]",
   );
@@ -2439,98 +2401,35 @@ function popoutAnchorRect(target: HTMLElement): DOMRect {
 }
 
 /**
- * React popout button. Prop-driven so it works outside a chrome context.
- * Use `labelNoun` to customize the title/aria ("panel", "card",
- * "paragraph", …).
- *
- * `onClick` receives the docked container's bounding rect (or, as fallback,
- * the button's own rect) so callers can spawn the floating popup near the
- * docked element it came from.
+ * The float close "×". Fires on mousedown (with preventDefault) so the close
+ * runs BEFORE the card's focus-driven selection logic — otherwise an
+ * unselected card eats the first click as a "select"; the `pressProps` door
+ * keeps the keyboard leg (Enter / Space, task 1257). Never a drag source, and
+ * the press stops at the button so it can't co-fire the header drag-lift.
  */
-export function PopoutButton({
-  isPoppedOut,
-  onClick,
-  variant = "arrow",
-  labelNoun = "panel",
-  className,
+export function CardCloseButton({
+  onClose,
+  labelNoun = "card",
 }: {
-  isPoppedOut: boolean;
-  onClick: (anchor: DOMRect) => void;
-  variant?: PopoutVariant;
+  onClose: (anchor: DOMRect) => void;
+  /** What closes — "note", "paragraph", … → "Close note". */
   labelNoun?: string;
-  className?: string;
 }) {
-  const title = isPoppedOut ? `Dock ${labelNoun}` : `Pop out ${labelNoun}`;
-  // Fire on mousedown (with preventDefault) so the action runs BEFORE the
-  // card's focus-driven selection logic — otherwise an unselected card eats
-  // the first click as a "select" and the user has to click twice. The door
-  // keeps the keyboard leg the old click-swallowing `onClick` deleted: Enter /
-  // Space (a `detail === 0` click) pops out too (task 1257).
   return (
     <button
       type="button"
-      {...pressProps((e) => onClick(popoutAnchorRect(e.currentTarget)), { stopPropagation: true })}
+      {...pressProps((e) => onClose(closeAnchorRect(e.currentTarget)), { stopPropagation: true })}
       draggable={false}
       onDragStart={(e) => {
         e.stopPropagation();
         e.preventDefault();
       }}
-      // COMPOSE, never `??`-replace (task 554). The default IS the
-      // indicator (`iconbtn-sm` bakes the ring in), so `className ?? DEFAULT`
-      // silently deleted it for any class-passing caller — a latent trap the
-      // one live caller (`FloatChrome`'s `iconbtn-xs`) survived by luck.
-      // The caller still REPLACES the geometry, which is what it means to
-      // pass `iconbtn-xs`; the shell appends the indicator UNBUNDLED from it,
-      // so both intents are honoured. (Its imperative twin
-      // `createPopoutButtonEl` below always composes and so never had this.)
-      className={withFocusIndicator(className ?? POPOUT_BUTTON_CLASS)}
-      {...iconHint({ label: title, hint: isPoppedOut ? "Dock" : "Pop out" })}
-      dangerouslySetInnerHTML={{
-        __html: popoutSvgOuter(popoutSvgInner(isPoppedOut, variant), popoutStroke(isPoppedOut, variant)),
-      }}
-    />
+      className={chromeOnly("iconbtn-xs")}
+      {...iconHint({ label: `Close ${labelNoun}` })}
+    >
+      <CloseIcon size={12} />
+    </button>
   );
-}
-
-/**
- * DOM factory for imperative callers (e.g. ProseMirror node views). Same
- * visual as `PopoutButton` but returns a plain element so it can live
- * inside a non-React DOM tree.
- */
-export function createPopoutButtonEl(opts: {
-  isPoppedOut: boolean;
-  onClick: (anchor: DOMRect) => void;
-  variant?: PopoutVariant;
-  labelNoun?: string;
-  extraClass?: string;
-}): HTMLButtonElement {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.draggable = false;
-  const variant = opts.variant ?? "arrow";
-  const labelNoun = opts.labelNoun ?? "panel";
-  const title = opts.isPoppedOut ? `Dock ${labelNoun}` : `Pop out ${labelNoun}`;
-  btn.className = opts.extraClass
-    ? `${POPOUT_BUTTON_CLASS} ${opts.extraClass}`
-    : POPOUT_BUTTON_CLASS;
-  btn.title = title;
-  btn.setAttribute("aria-label", title);
-  btn.setAttribute("data-helper", opts.isPoppedOut ? "Dock" : "Pop out");
-  btn.innerHTML = popoutSvgOuter(popoutSvgInner(opts.isPoppedOut, variant), popoutStroke(opts.isPoppedOut, variant));
-  // Fire on mousedown (with preventDefault) so the action runs BEFORE the
-  // host's focus-driven selection logic — otherwise an unselected card eats
-  // the first click as a "select" and the user has to click twice.
-  // Same door as the JSX twin: mousedown + a keyboard click leg (task 1257).
-  bindPress(btn, () => opts.onClick(popoutAnchorRect(btn)), { stopPropagation: true });
-  btn.addEventListener("dragstart", (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-  });
-  btn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-  });
-  return btn;
 }
 
 /**
@@ -2579,39 +2478,26 @@ export function CardDragHandle() {
       data-hint-pos="above"
       aria-hidden="true"
     >
-      <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
-        <circle cx="3" cy="2" r="1.2" />
-        <circle cx="7" cy="2" r="1.2" />
-        <circle cx="3" cy="7" r="1.2" />
-        <circle cx="7" cy="7" r="1.2" />
-        <circle cx="3" cy="12" r="1.2" />
-        <circle cx="7" cy="12" r="1.2" />
-      </svg>
+      <GripGlyph />
     </div>
   );
 }
 
-/**
- * Per-card popout toggle. Always rendered as the last element of the card
- * header (top-right). Styled identically to PanelClose:
- * docked state shows a pod with an up arrow; popped state shows a bare X
- * glyph that re-docks the card.
- */
-export function CardPopoutButton({
-  isPoppedOut,
-  onClick,
-}: {
-  isPoppedOut: boolean;
-  onClick: (anchor: DOMRect) => void;
-}) {
+/** The six-dot grip mark — ONE drawing for the docked card's lift grip
+ *  (`CardDragHandle`) and the float header's move grip (`FloatChrome`'s
+ *  `FloatGrip`), which differ in what the drag DOES (lift vs move) and so in
+ *  their hint and lift gating, but not in the mark (task 1719). Presentational
+ *  leaf: currentColor; the host carries `aria-hidden`. */
+export function GripGlyph() {
   return (
-    <PopoutButton
-      isPoppedOut={isPoppedOut}
-      onClick={onClick}
-      variant="x"
-      labelNoun="card"
-      className={chromeOnly(POPOUT_BUTTON_CLASS)}
-    />
+    <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+      <circle cx="3" cy="2" r="1.2" />
+      <circle cx="7" cy="2" r="1.2" />
+      <circle cx="3" cy="7" r="1.2" />
+      <circle cx="7" cy="7" r="1.2" />
+      <circle cx="3" cy="12" r="1.2" />
+      <circle cx="7" cy="12" r="1.2" />
+    </svg>
   );
 }
 
@@ -3533,11 +3419,11 @@ export const PanelCard = forwardRef<HTMLDivElement, PanelCardProps>(function Pan
             {isPoppedOut && canJump && onJump && (
               <CardJumpChevron onClick={onJump} />
             )}
-            {/* Popped: the X that docks the card back. Docked cards show NO
-                pop-out button (ratified 2026-06-11) — the header drag-lift is
+            {/* Popped: the X that closes the float (the one float close
+                door, task 1719). Docked cards show NO pop-out button (ratified 2026-06-11) — the header drag-lift is
                 the only pop-out path. */}
             {onTogglePopout && isPoppedOut && (
-              <CardPopoutButton isPoppedOut onClick={onTogglePopout} />
+              <CardCloseButton onClose={onTogglePopout} />
             )}
           </div>
           {/* `display:contents` keeps the body id resolvable for the chevron's
@@ -3557,7 +3443,7 @@ export const PanelCard = forwardRef<HTMLDivElement, PanelCardProps>(function Pan
               // never a hand-halved box size (task 2026-10-23-1249).
               style={{ top: "calc(var(--pc-header-h, 24px) / 2 - var(--iconbtn-sm) / 2)" }}
             >
-              <CardPopoutButton isPoppedOut onClick={onTogglePopout} />
+              <CardCloseButton onClose={onTogglePopout} />
             </div>
           )}
         </>

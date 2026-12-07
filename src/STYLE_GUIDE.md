@@ -1428,14 +1428,14 @@ Five states. One implementation each.
   which APPENDS. **Append, never `??`-replace** (task 554): a caller's class is
   its own (geometry, ink, spacing) and the indicator is the shell's, so the two
   compose. `className ?? DEFAULT` is the trap — where the default IS the
-  indicator (`PopoutButton`'s `iconbtn-sm`) any class-passing caller silently
+  indicator (the retired `PopoutButton`'s `iconbtn-sm`) any class-passing caller silently
   deletes it, and where the default has none either (`OpenEntryLink`,
   `HexColorField`'s swatch, whose "default" is a default PARAMETER — the same
   shape one spelling over) both branches are bare. Unbundling the indicator from
   the geometry is what lets a caller REPLACE the geometry (passing `iconbtn-xs`
   to a shell whose default is `iconbtn-sm` is deliberate) and still be
   guaranteed the ring.
-  The members today: `<Button>`, `<PopoutButton>`, `<AiRequestCheckbox>`,
+  The members today: `<Button>`, `<AiRequestCheckbox>`,
   `<AnchoredMenu>`'s trigger (task 507 — the element that KEEPS DOM focus while
   the menu is open, so it hosts `aria-activedescendant`, and five of its eight
   consumers spelled no indicator at all), `<OpenEntryLink>`, `HexColorField`'s

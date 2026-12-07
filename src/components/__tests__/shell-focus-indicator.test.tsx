@@ -52,8 +52,6 @@ import {
   Button,
   CARD_THEMES,
   PanelCard,
-  PopoutButton,
-  POPOUT_BUTTON_CLASS,
 } from "../panel-primitives";
 import { Input, Select, Textarea, fieldChrome } from "../field-primitives";
 import { HexColorField } from "../HexColorField";
@@ -92,41 +90,6 @@ describe("withFocusIndicator — append, never replace", () => {
 });
 
 /* ── The `??` members: a caller's class must not delete the indicator ── */
-
-describe("PopoutButton (task 554 — the `??` shape whose default IS the ring)", () => {
-  const props = { isPoppedOut: false, onClick: () => {} };
-
-  it("keeps the indicator for a caller that spells NO class", () => {
-    const { container } = render(<PopoutButton {...props} />);
-    const btn = container.querySelector("button")!;
-    tabTo(btn);
-    // The default geometry AND the indicator — `iconbtn-sm` bakes the same
-    // ring in, and the census pins that composing the two is ONE ring.
-    expect(classes(btn)).toContain(POPOUT_BUTTON_CLASS);
-    expect(classes(btn)).toContain(FOCUS_RING_CLASS);
-  });
-
-  it("keeps it for a caller that REPLACES the geometry (the live caller's shape)", () => {
-    // `FloatChrome` passes `iconbtn-xs`. Pre-554 `className ?? DEFAULT` handed
-    // the whole class over, so the shell's own default — which was the only
-    // thing carrying an indicator — was dropped; this caller survived only
-    // because the class it happened to pass bakes one in too. A caller passing
-    // a class with NO indicator (the shape below) had none at all.
-    const { container } = render(<PopoutButton {...props} className="iconbtn-xs" />);
-    const btn = container.querySelector("button")!;
-    tabTo(btn);
-    expect(classes(btn)).toContain("iconbtn-xs");
-    expect(classes(btn)).not.toContain(POPOUT_BUTTON_CLASS); // geometry REPLACED …
-    expect(classes(btn)).toContain(FOCUS_RING_CLASS); // … indicator KEPT
-  });
-
-  it("keeps it for a caller whose class carries no indicator of its own", () => {
-    const { container } = render(<PopoutButton {...props} className="px-1 opacity-70" />);
-    const btn = container.querySelector("button")!;
-    tabTo(btn);
-    expect(classes(btn)).toEqual(["px-1", "opacity-70", FOCUS_RING_CLASS]);
-  });
-});
 
 describe("OpenEntryLink (task 554 — the `??` shape whose default had none either)", () => {
   it("supplies one where BOTH branches used to be bare", () => {

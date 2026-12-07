@@ -35,7 +35,7 @@ import type { Floatable } from "./types";
  * it operates only on the `Floatable` contract (formerly `FloatCard`/`FloatingCards`).
  *
  * `FloatingPanel` portals to `document.body`, so floats stay above every layout
- * layer. A `bareWindow` floatable (today `bib`/`ai`, pending Stage-6 chrome
+ * layer. A `bareWindow` floatable (today only `bib`, pending Stage-6 chrome
  * migration) renders its own header inside the body — FloatChrome is skipped.
  *
  * `windowKey` is the key under which this float is stored in

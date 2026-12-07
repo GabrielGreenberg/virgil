@@ -544,7 +544,7 @@ export function LiftedTextOverlay({
         aria-hidden="true"
         // A PREVIEW takes nothing from the user: `inert` is the subtree claim
         // (unfocusable AND unclickable), which `pointer-events: none` alone is
-        // not — the shared row's close button is a `PopoutButton`, whose API has
+        // not — the shared row's close button is a `CardCloseButton`, whose API has
         // no `tabIndex` seam, so before this it was a tab stop inside an
         // `aria-hidden` subtree (task 437).
         inert

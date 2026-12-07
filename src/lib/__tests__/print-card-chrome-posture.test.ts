@@ -15,8 +15,8 @@
  * control is DEFINED — not a second marker and not a mechanism-keyed hand rule
  * (`[data-card-header] button` would also hide the kind label, which is
  * content). This census asks the question of the population: **every
- * chrome-SHAPED element a card primitive renders — a `<button>`, a
- * `PopoutButton`, `role="button"`, a hover hint (`data-hint` / `iconHint(` / `describedHint(`) —
+ * chrome-SHAPED element a card primitive renders — a `<button>`,
+ * `role="button"`, a hover hint (`data-hint` / `iconHint(` / `describedHint(`) —
  * is stamped `chromeOnly(…)` on its own tag, or sits on the reviewed
  * allowlist below that states why it is document content.**
  *
@@ -72,7 +72,7 @@ function chromeShapedTags(body: string): [string, string][] {
     if (close < 0) continue;
     const tag = body.slice(m.index, close + 1);
     const name = m[1];
-    if (name === "button" || name === "PopoutButton" || CHROME_SHAPED.test(tag)) out.push([name, tag]);
+    if (name === "button" || CHROME_SHAPED.test(tag)) out.push([name, tag]);
     open.lastIndex = close;
   }
   return out;
@@ -103,7 +103,7 @@ describe("print card-chrome posture (task 1114)", () => {
       "CardDragHandle",
       "CardDropButton",
       "CardJumpChevron",
-      "CardPopoutButton",
+      "CardCloseButton",
       "CardTrashButton",
       "CardArchiveButton",
       "CardRestoreButton",

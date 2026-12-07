@@ -14,7 +14,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// FloatChrome imports PopoutButton from panel-primitives, which
+// FloatChrome imports CardCloseButton from panel-primitives, which
 // transitively pulls `@/lib/storage` (the known barrel/storage gotcha).
 vi.mock("@/lib/storage", async () =>
   (await import("@/lib/__tests__/_mock-storage")).mockStorageModule(),
@@ -249,10 +249,10 @@ describe("FloatChrome (re)anchor drop button (chip D)", () => {
     const dropIdx = buttons.findIndex(
       (b) => b.getAttribute("aria-label") === DROP_LABEL,
     );
-    // The close X is a `PopoutButton isPoppedOut variant="x"` → aria-label
-    // `Dock ${labelNoun}` (labelNoun is the lowercased title, "note").
+    // The close X is the one float close door (`CardCloseButton`) →
+    // aria-label `Close ${labelNoun}` (labelNoun is the lowercased title).
     const closeIdx = buttons.findIndex(
-      (b) => b.getAttribute("aria-label") === "Dock note",
+      (b) => b.getAttribute("aria-label") === "Close note",
     );
     expect(dropIdx).toBeGreaterThanOrEqual(0);
     expect(closeIdx).toBeGreaterThanOrEqual(0);

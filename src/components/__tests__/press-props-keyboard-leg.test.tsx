@@ -35,7 +35,7 @@ vi.mock("@tiptap/react", async (importOriginal) => {
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import RichTextField from "@/components/RichTextField";
 import NodeEditPopover from "@/components/NodeEditPopover";
-import { PopoutButton, createPopoutButtonEl } from "@/components/panel-primitives";
+import { CardCloseButton } from "@/components/panel-primitives";
 import { bindPress, pressProps } from "@/lib/press-props";
 
 afterEach(() => {
@@ -184,23 +184,15 @@ describe("member 1 — the card rich-text toolbar", () => {
   });
 });
 
-describe("member 2 — Pop-out / Dock", () => {
-  it("PopoutButton: a keyboard click pops out once; a pointer press once", () => {
-    const onClick = vi.fn();
-    render(<PopoutButton isPoppedOut={false} onClick={onClick} />);
-    const btn = screen.getByRole("button");
+describe("member 2 — the float close X (task 1719: was Pop-out / Dock)", () => {
+  it("CardCloseButton: a keyboard click closes once; a pointer press once", () => {
+    const onClose = vi.fn();
+    render(<CardCloseButton onClose={onClose} labelNoun="note" />);
+    const btn = screen.getByRole("button", { name: "Close note" });
     keyboardPress(btn);
-    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
     pointerPress(btn);
-    expect(onClick).toHaveBeenCalledTimes(2);
-  });
-
-  it("createPopoutButtonEl: the imperative twin answers the keyboard too", () => {
-    const onClick = vi.fn();
-    const btn = createPopoutButtonEl({ isPoppedOut: true, onClick });
-    keyboardPress(btn);
-    pointerPress(btn);
-    expect(onClick).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
 

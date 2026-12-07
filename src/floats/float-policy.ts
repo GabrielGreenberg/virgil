@@ -394,7 +394,7 @@ export interface LiftSourceRect {
  * path's one-shot expand-to-content grows it, capped by
  * {@link capPopoutHeight}.
  *
- * Known 1px carve-out: `bareWindow` floats (bib/ai, pre-Stage-6) render no
+ * Known 1px carve-out: `bareWindow` floats (today only bib, pre-Stage-6) render no
  * FloatChrome - their real chrome above the body is 1px on both sides, so
  * the +1/-1 compensation is 1px off for them. Accepted until the Stage-6
  * chrome migration makes the formula exact for every kind.

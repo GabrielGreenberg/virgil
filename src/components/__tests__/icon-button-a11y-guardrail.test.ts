@@ -1446,7 +1446,7 @@ describe("a focus indicator has ONE mechanism", () => {
  * sweep that followed found six more members it was structurally blind to.
  * So the population is now DISCOVERED FROM THE SHELLS: every className-ish
  * prop that reaches a `className={…}` on a FOCUSABLE element the shell renders
- * ITSELF. Ten members fall out (`Button`, `PopoutButton`, `AiRequestCheckbox`,
+ * ITSELF. The members fall out (`Button`, `AiRequestCheckbox`,
  * `PanelCard`, `AnchoredMenu`'s trigger, `OpenEntryLink`, `HexColorField`'s
  * swatch, `Input`/`Textarea`/`Select`), and a new shell joins by existing.
  *
@@ -1463,8 +1463,9 @@ describe("a focus indicator has ONE mechanism", () => {
  *
  * The THIRD is what the sweep's own members needed. `className ?? DEFAULT`
  * type-checks, renders, and DELETES the indicator for any caller that passes a
- * class: `PopoutButton`'s default IS `iconbtn-sm`, so its one live caller
- * (`FloatChrome`, passing `iconbtn-xs`) was safe by luck, and `OpenEntryLink`'s
+ * class: the retired `PopoutButton`'s default WAS `iconbtn-sm`, so its one live
+ * caller (`FloatChrome`, passing `iconbtn-xs`) was safe by luck (task 1719
+ * replaced it with a class-less `CardCloseButton`), and `OpenEntryLink`'s
  * default carried none either, so BOTH its branches were bare. A default
  * PARAMETER is the same shape one spelling over (`HexColorField`'s swatch).
  * No behavioural test of any of them can see it — each renders perfectly for
@@ -1801,7 +1802,6 @@ describe("a SHELL that owns a focusable element supplies its indicator", () => {
     const named = new Set(MEMBERS.map((m) => `${m.shell}(${m.prop})`));
     for (const key of [
       "Button(className)",
-      "PopoutButton(className)",
       "AiRequestCheckbox(className)",
       "PanelCard(className)",
       "AnchoredMenu(triggerClassName)",
@@ -1879,7 +1879,7 @@ describe("a SHELL that owns a focusable element supplies its indicator", () => {
   });
 
   it("the RING composes with an iconbtn-* rather than double-painting", () => {
-    // Three `AnchoredMenu` triggers and `PopoutButton`'s default already carry
+    // Three `AnchoredMenu` triggers already carry
     // an `iconbtn-*`, so the append gives them BOTH class names. That is ONE
     // indicator because the two selectors share ONE declaration block in
     // `globals.css` — a fact about the stylesheet no jsdom render can observe.
@@ -2069,7 +2069,7 @@ describe("a SHELL that owns a focusable element supplies its indicator", () => {
 
     // Leg 3's own shape, isolated, and BOTH halves synthetic — the rule is not
     // "no `??`" (a shell may legitimately fall back to a default GEOMETRY,
-    // which is `PopoutButton`'s live shape) but "the indicator is applied
+    // which was the retired `PopoutButton`'s shape) but "the indicator is applied
     // OUTSIDE the fallback". Keying either half on a live member would make
     // the canary stand on that member's current spelling.
     const outside = found.find((m) => m.shell === "Replacing")!;
