@@ -183,6 +183,35 @@ export function collectAtomIds(doc: PMNode): Set<string> {
 }
 
 /**
+ * THE one door that mints a fresh Card-bearing atom id (a new `footnoteId` /
+ * `citationId`). Card ids are ONE namespace across kinds (task 1112 — the skill
+ * executors resolve a card by id alone, and `card_by_id.py` refuses an
+ * ambiguous id), so every mint seeds from the cross-kind union
+ * `collectAtomIds` — footnote ids, citation ids AND cites nested in footnote
+ * bodies (task 1074) — over every doc in `scope`. Before task 1720 six mints
+ * hand-walked their own kind (or seeded from nothing); the negative census
+ * `card-atom-id-namespace.test.ts` now forbids any mint that bypasses this.
+ *
+ * `scope` takes several docs for a create whose owner is not the main editor
+ * (a cite typed into a footnote card is checked against the card body AND the
+ * main doc). `generate` is the extensions' `idGenerator` option seam; it
+ * defaults to `generateShortId`. O(doc) — call per gesture, never per keystroke.
+ *
+ * Known residual: a mint inside a card-BODY editor that is not handed the main
+ * doc seeds from that body only; the true namespace spans the main doc and
+ * every sidecar.
+ */
+export function mintCardAtomId(
+  scope: PMNode | ReadonlyArray<PMNode | null | undefined>,
+  generate: (existing: Set<string>) => string = generateShortId,
+): string {
+  const docs = Array.isArray(scope) ? scope : [scope as PMNode];
+  const ids = new Set<string>();
+  for (const doc of docs) if (doc) forEachAtomId(doc, (id) => ids.add(id));
+  return generate(ids);
+}
+
+/**
  * THE one reading of "which Card-bearing atom ids does this node carry?" —
  * every reader that asks it (`collectAtomIds`, the move pre-check `collides`)
  * calls this, so a third reader cannot diverge again (task 1647: `collides`

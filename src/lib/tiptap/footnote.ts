@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { richJsonToPlainText, normalizeRichContent } from "@/lib/footnote-content";
 import { generateShortId } from "@/lib/uuid";
+import { mintCardAtomId } from "@/lib/tiptap/node-identity";
 import { footnoteLabel, writeFootnoteNumbers } from "@/lib/footnote-numbering";
 import { readDocStructure, readDiffFor } from "@/lib/tiptap/doc-structure";
 import {
@@ -218,14 +219,8 @@ export const Footnote = Node.create<FootnoteOptions>({
             const match = matchTypedLatexRule("footnote", subject);
             if (!match) return false;
             const content = normalizeRichContent(match[1]);
-            const existing = new Set<string>();
-            state.doc.descendants((node) => {
-              if (node.type.name === "footnote" && node.attrs.footnoteId) {
-                existing.add(node.attrs.footnoteId as string);
-              }
-              return true;
-            });
-            const footnoteId = idGenerator(existing);
+            // ONE cross-kind id namespace (task 1720 → `mintCardAtomId`).
+            const footnoteId = mintCardAtomId(state.doc, idGenerator);
             const start = from + 1 - match[0].length;
             // Task 578: the typed `\footnote{…` must be text end to end — an
             // inline atom inside the match window would be swallowed.
