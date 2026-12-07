@@ -98,25 +98,30 @@ export function strandedCards(
   anchorPidsOf: (link: Link) => string[],
 ): StrandedCard[] {
   const lostPids = new Set(req.loss.blocks.map((b) => b.uuid));
-  const byCard = new Map<string, string[]>();
-  for (const a of req.loss.anchors) {
-    if (!a.linkCard) continue;
-    const list = byCard.get(a.linkCard) ?? [];
-    list.push(a.id);
-    byCard.set(a.linkCard, list);
-  }
+  // Mode B joins by IDENTITY (task 2026-12-07-1707): a lost mark's `id` IS its
+  // `anchorId`, and a span card's link records that same id at
+  // `anchor.textRange.anchorId`. Never by the mark's `linkCard` attr — that is
+  // a DISPLAY key ("<cardKind>:<cardId>", not a bare card id) and the load path
+  // re-stamps it EMPTY, so a join on it named no span card, ever.
+  const lostAnchorIds = new Set(req.loss.anchors.map((a) => a.id));
   const out: StrandedCard[] = [];
   for (const kind of Object.keys(handlers) as MarginItemKind[]) {
     for (const card of handlers[kind].cards) {
       const pids: string[] = [];
-      if (lostPids.size > 0) {
-        for (const link of withoutDormantLinks(card).links ?? []) {
+      const anchorIds: string[] = [];
+      if (lostPids.size === 0 && lostAnchorIds.size === 0) continue;
+      for (const link of withoutDormantLinks(card).links ?? []) {
+        if (lostPids.size > 0) {
           for (const pid of anchorPidsOf(link)) {
             if (lostPids.has(pid) && !pids.includes(pid)) pids.push(pid);
           }
         }
+        const anchorId =
+          link.anchor.type === "textObject" ? link.anchor.textRange?.anchorId : undefined;
+        if (anchorId && lostAnchorIds.has(anchorId) && !anchorIds.includes(anchorId)) {
+          anchorIds.push(anchorId);
+        }
       }
-      const anchorIds = byCard.get(card.id) ?? [];
       if (pids.length === 0 && anchorIds.length === 0) continue;
       out.push({ kind, card, pids, anchorIds });
     }

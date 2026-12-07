@@ -84,6 +84,10 @@ export interface LostAnchor {
   id: string;
   /** Legacy `kind` attr — for display copy only. */
   kind: string;
+  /** The mark's `linkCard` attr — DISPLAY-ONLY, like `kind`: a
+   *  `"<cardKind>:<cardId>"` key in-session and EMPTY after a load. A host
+   *  names the card by `id` against its links' `textRange.anchorId`
+   *  (task 2026-12-07-1707), never by this. */
   linkCard: string;
 }
 

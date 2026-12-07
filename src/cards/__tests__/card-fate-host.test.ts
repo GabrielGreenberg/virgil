@@ -22,6 +22,7 @@ import {
   buildCardFateHandler,
   cardFateDialog,
   CHOICE_FATE,
+  strandedCards,
 } from "@/cards/card-fate-host";
 // The pane's stable door wraps these two (`useAnchorRetargetApi`); a test
 // may build the same wrapper over its fake bundle.
@@ -86,7 +87,11 @@ function modeA(pid: string): Link {
   } as unknown as Link;
 }
 function pidsOfLink(l: Link): string[] {
-  return l.anchor.type === "textObject" ? [...l.anchor.textObjectIds] : [];
+  if (l.anchor.type !== "textObject") return [];
+  // A span (Mode-B) link is NOT a paragraph anchor — the authority's
+  // `anchorPidsOf` never names its containing block as one.
+  if (l.anchor.targetKind === "linkedRange") return [];
+  return [...l.anchor.textObjectIds];
 }
 
 /** A fake `notes` bundle over Mode-A paragraph links. */
@@ -345,5 +350,129 @@ describe("1699 — the host's card writes follow only a LANDED delete", () => {
     expect(log).toEqual([]);
     (plan as { apply: () => void }).apply();
     expect(log).toEqual(["unanchor n1 bbbb", "reanchor n1 aaaa"]);
+  });
+});
+
+// TASK 2026-12-07-1707 — the host's Mode-B join runs for REAL. A span card is
+// named by IDENTITY (its link's `textRange.anchorId` = the lost mark's id),
+// never by the mark's `linkCard` attr: in-session that is a "<kind>:<id>" KEY
+// (never equal to a bare card id), and after a load it is EMPTY. Before the fix
+// a span-only card was never stranded — Backspace silently unanchored it and the
+// grab Delete fell back to its old per-kind confirm.
+describe("1707 — span-anchored (Mode-B) cards are named by identity", () => {
+  beforeEach(() => {
+    ANCHORED.clear();
+    fateRef.current = null;
+  });
+
+  function spanLink(anchorId: string, pid: string): Link {
+    return {
+      id: `l${++linkSeq}`,
+      kind: "anchor",
+      anchor: {
+        type: "textObject",
+        targetKind: "linkedRange",
+        textObjectIds: [pid],
+        textRange: { anchorId, textSnapshot: "Beta" },
+      },
+      target: { type: "card", ref: { kind: "note", id: "n1" } },
+      createdAt: "",
+    } as unknown as Link;
+  }
+  function spanCard(id: string, anchorId: string): CardWithLinks {
+    return { id, kind: "note", links: [spanLink(anchorId, "bbbb")] } as unknown as CardWithLinks;
+  }
+  /** Block 1's "Beta" carries the span card's mark; `linkCard` is the
+   *  in-session key or "" (the shape every reopened paper has). */
+  const SPAN_DOC = (linkCard: string) => [
+    P("aaaa", "Alpha one."),
+    {
+      type: "paragraph",
+      attrs: { uuid: "bbbb" },
+      content: [
+        {
+          type: "text",
+          text: "Beta",
+          marks: [
+            { type: "linkedAnchor", attrs: { anchorId: "an1", linkId: "an1", kind: "note", linkCard } },
+          ],
+        },
+        { type: "text", text: " two." },
+      ],
+    } as JSONContent,
+    P("cccc", "Gamma three."),
+  ];
+
+  for (const linkCard of ["note:n1", ""]) {
+    it(`strandedCards names the span card (linkCard ${JSON.stringify(linkCard)}); count is 1`, () => {
+      const { bundle } = notesBundle([spanCard("n1", "an1"), spanCard("n2", "an-other")]);
+      const handlers = { note: bundle } as never;
+      const req = {
+        loss: { blocks: [], anchors: [{ id: "an1", kind: "note", linkCard }] },
+      } as never;
+      const out = strandedCards(req, handlers, pidsOfLink);
+      expect(out.map((s) => [s.card.id, s.pids, s.anchorIds])).toEqual([["n1", [], ["an1"]]]);
+      let ed!: Editor;
+      expect(deps(() => ed, handlers, "cancel").h.count(req)).toBe(1);
+    });
+  }
+
+  for (const linkCard of ["note:n1", ""]) {
+    it(`Backspace over a span card's whole text ASKS (linkCard ${JSON.stringify(linkCard)})`, async () => {
+      const { bundle, log } = notesBundle([spanCard("n1", "an1")]);
+      let ed!: Editor;
+      const { h, chosen } = deps(() => ed, { note: bundle } as never, "secondary");
+      fateRef.current = h;
+      ed = mount(SPAN_DOC(linkCard));
+      selectAcross(ed);
+      backspace(ed);
+      await tick();
+      expect(chosen).toEqual(["Delete text with a card?"]);
+      expect(texts(ed)).toEqual(["Almma three."]);
+      // unanchor writes nothing — the orphan guards park the departure.
+      expect(log).toEqual([]);
+    });
+  }
+
+  it("attach-previous: the span card gets a paragraph anchor on the kept block; Undo takes it off", async () => {
+    const n = spanCard("n1", "an1");
+    const { bundle, log } = notesBundle([n]);
+    let ed!: Editor;
+    fateRef.current = deps(() => ed, { note: bundle } as never, "confirm").h;
+    ed = mount(SPAN_DOC(""));
+    selectAcross(ed);
+    backspace(ed);
+    await tick();
+    expect(texts(ed)).toEqual(["Almma three."]);
+    expect(log).toEqual(["reanchor n1 aaaa"]);
+    expect(n.links!.flatMap(pidsOfLink)).toEqual(["aaaa"]);
+
+    log.length = 0;
+    undo(ed.state, ed.view.dispatch);
+    expect(texts(ed)).toEqual(["Alpha one.", "Beta two.", "Gamma three."]);
+    expect(log).toEqual(["unanchor n1 aaaa"]);
+    expect(n.links!.flatMap(pidsOfLink)).toEqual([]);
+  });
+
+  it("delete: the span card is carried into the `deleted:` holding by its anchor id", async () => {
+    const { bundle } = notesBundle([spanCard("n1", "an1")]);
+    const carried: Array<{ id: string; holding: string; anchorIds: string[] }> = [];
+    const lifecycle: CardLifecycleApi = {
+      get: () =>
+        ({
+          clone: () => null,
+          delete: () => {},
+          carry: (id: string, holding: string, keys: { anchorIds?: ReadonlySet<string> }) =>
+            carried.push({ id, holding, anchorIds: [...(keys.anchorIds ?? [])] }),
+        }) as never,
+    };
+    let ed!: Editor;
+    fateRef.current = deps(() => ed, { note: bundle } as never, "tertiary", lifecycle).h;
+    ed = mount(SPAN_DOC(""));
+    selectAcross(ed);
+    backspace(ed);
+    await tick();
+    expect(texts(ed)).toEqual(["Almma three."]);
+    expect(carried).toEqual([{ id: "n1", holding: expect.stringMatching(/^deleted:/), anchorIds: ["an1"] }]);
   });
 });
