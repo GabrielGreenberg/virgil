@@ -737,3 +737,145 @@ describe("census — the dead bib-state chip cluster stays dead", () => {
     ).toEqual([]);
   });
 });
+
+// ── Task 1708 — the WORDS, one table ────────────────────────────────────────
+//
+// Task 500 left each surface its own label dialect, and the dialects drifted on
+// the nouns themselves: the gutter's open view revived "Verified" (retired by
+// STYLE_GUIDE, F#2) one click from BibEntryCard's "✓ Authenticated", and
+// `canonical` read "Pre-digital classic" on one surface of four. The dialects
+// are now COLUMNS of `bib-auth-copy.ts`; this census fails on a second
+// per-state label table anywhere else.
+//
+// Keyed on the axis's DISTINCTIVE members only (not `none` / `failed`, which
+// the tier axis and ordinary code share), and only on tables that yield a
+// STRING — a rank table (`{ authenticated: 0, unverified: 1 }`) is a sort
+// order, not copy.
+
+const COPY_LEAF = "src/lib/library/bib-auth-copy.ts";
+const DISTINCTIVE_BIB = [
+  "unverified",
+  "authenticated",
+  "manuscript",
+  "canonical",
+  "needs-reauth",
+];
+
+/** Object-literal spans keyed by ≥2 distinctive bib members whose values
+ *  include a quoted string that is not itself a state or tone name. */
+function bibLabelTables(region: string): string[] {
+  const out: string[] = [];
+  const KEY = /^\s*(?:["'`]([\w-]+)["'`]|([A-Za-z_$][\w$]*))\s*:/;
+  for (let i = 0; i < region.length; i++) {
+    if (region[i] !== "{") continue;
+    const span = balancedSpan(region, i);
+    let depth = 0;
+    let j = 0;
+    const keys = new Set<string>();
+    while (j < span.length) {
+      const c = span[j];
+      if (c === "{" || c === "[") { depth++; j++; continue; }
+      if (c === "}" || c === "]") { depth--; j++; continue; }
+      if (depth === 1) {
+        const m = KEY.exec(span.slice(j));
+        if (m) {
+          const k = m[1] ?? m[2];
+          if (k && DISTINCTIVE_BIB.includes(k)) keys.add(k);
+          j += m[0].length;
+          continue;
+        }
+      }
+      j++;
+    }
+    if (keys.size < 2) continue;
+    const words = [...span.matchAll(/["'`]([^"'`\n]+)["'`]/g)]
+      .map((m) => m[1])
+      .filter((w) => !isAxisMember(w) && !TONES.includes(w as Tone));
+    if (words.length > 0) out.push(span);
+  }
+  return out;
+}
+
+function copyOffenders(sources: Array<{ rel: string; src: string }>): string[] {
+  const hits: string[] = [];
+  for (const { rel, src } of sources) {
+    if (rel === COPY_LEAF) continue;
+    const scanned = commentsStripped(src);
+    for (const region of declarationRegions(scanned)) {
+      if (bibLabelTables(region).length > 0) {
+        hits.push(`${rel} — ${region.split("\n")[0].trim().slice(0, 90)}`);
+        break;
+      }
+    }
+  }
+  return hits.sort();
+}
+
+describe("census — one copy table for the bib-auth axis (task 1708)", () => {
+  it("no per-state bib-auth label table outside the copy leaf", () => {
+    expect(
+      copyOffenders(productionSources()),
+      `A bib-auth state's words are stated once, in ${COPY_LEAF}. Read the ` +
+        "register you need as a COLUMN of BIB_STATE_COPY (glyph / tag / label " +
+        "/ chip / hint / aria); add a column there if none fits. Do not add an " +
+        "allowlist entry.",
+    ).toEqual([]);
+  });
+
+  it("the detector sees a label table and ignores a rank table (synthetic canary)", () => {
+    const labelTable = [
+      "const WORD: Record<LibraryBibState, string | null> = {",
+      "  none: null,",
+      '  authenticated: "Verified",',
+      '  canonical: "Canonical",',
+      "};",
+    ].join("\n");
+    const rankTable = [
+      "const RANK: Record<BibAuthState, number> = {",
+      "  authenticated: 0,",
+      "  unverified: 1,",
+      "  canonical: 2,",
+      "};",
+    ].join("\n");
+    expect(bibLabelTables(labelTable).length).toBe(1);
+    expect(bibLabelTables(rankTable)).toEqual([]);
+    expect(copyOffenders([{ rel: "src/x.tsx", src: labelTable }])).toHaveLength(1);
+  });
+
+  it("the leaf it exempts is real and covers every state", async () => {
+    expect(fs.existsSync(path.join(REPO_ROOT, COPY_LEAF))).toBe(true);
+    const { BIB_STATE_COPY } = await import("@/lib/library/bib-auth-copy");
+    expect(Object.keys(BIB_STATE_COPY).sort()).toEqual([...BIB_STATES].sort());
+  });
+
+  it("every surface prints the SAME noun for a state — and none says \"Verified\"", () => {
+    for (const s of BIB_STATES) {
+      // PaperHeader's long register is the canonical noun.
+      const { container } = render(<BibPill state={s} long />);
+      const listNoun = container.textContent ?? "";
+      cleanup();
+      const picker = pickerAuthChip(s);
+      expect(picker?.textContent, `picker noun for ${s}`).toBe(listNoun);
+      cleanup();
+      if (s !== "none") {
+        const chip = paperAuthChip(s);
+        expect(chip?.textContent ?? "", `card chip for ${s}`).toContain(listNoun);
+        cleanup();
+      }
+    }
+    const { container } = render(<BibPill state="authenticated" long />);
+    expect(container.textContent).toBe("Authenticated");
+    cleanup();
+    const { container: c2 } = render(<BibPill state="canonical" long />);
+    expect(c2.textContent).toBe("Canonical");
+  });
+
+  it("\"Verified\" appears nowhere in production code as a bib-auth word", () => {
+    const hits: string[] = [];
+    for (const { rel, src } of productionSources()) {
+      const code = commentsStripped(src);
+      if (/["'`>]\s*(?:[✓●]\s*)?Verified\b/.test(code)) hits.push(rel);
+    }
+    expect(hits, "STYLE_GUIDE retired \"Verified\" (F#2); the noun is \"Authenticated\".").toEqual([]);
+  });
+});

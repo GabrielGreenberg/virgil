@@ -18,15 +18,18 @@
  * through `@/lib/library/status-tone`, the one table the Library list's
  * `StatusPill`s read too — the two surfaces describe the same catalog row one
  * tab apart, so a private palette here is a second answer to one question.
- * What this file DOES own is its label/tooltip dialect: sentence-case phrases
- * where the list is glyph-dense.
+ * Nor are the bib-auth WORDS (task 1708): the chip's label, tooltip and
+ * accessible name are columns of `@/lib/library/bib-auth-copy`, the one copy
+ * table the list, the picker and the gutter read too. What this file owns is
+ * WHETHER a state shows (nothing for `none`) and the processing-tier copy.
  */
 
 import type {
   LibraryBibState,
   LibraryIndexTier,
 } from "@/lib/library/library-types";
-import { bibStateTone, indexTierTone, type Tone } from "@/lib/library/status-tone";
+import { bibStateTone, indexTierTone, pillToneStyle } from "@/lib/library/status-tone";
+import { bibStateCopy } from "@/lib/library/bib-auth-copy";
 import { OpenEntryLink } from "./open-library-entry";
 import { describedHint } from "@/components/Hint";
 
@@ -36,112 +39,41 @@ import { describedHint } from "@/components/Hint";
 const CHIP_BASE =
   "inline-flex items-center gap-0.5 text-2xs tracking-wide px-1.5 py-0.5 rounded-pill whitespace-nowrap border";
 
-/** Paint a chip from a resolved {@link Tone}. The runtime-built token name is
- *  the same shape `StatusPill`'s `Pill` uses, so the two surfaces read the
- *  identical `--pill-<tone>-*` triple. */
-function toneStyle(tone: Tone): React.CSSProperties {
-  return {
-    color: `var(--pill-${tone}-fg)`,
-    backgroundColor: `var(--pill-${tone}-bg)`,
-    borderColor: `var(--pill-${tone}-edge)`,
-  };
-}
-
-/** One row of this surface's bib-auth dialect. `null` = render nothing. */
-interface BibChipCopy {
-  label: string;
-  hint: string;
-  aria: string;
-}
-
-/**
- * The paper-side label/tooltip dialect, as an EXHAUSTIVE record rather than a
- * switch — which is the structural half of the M1 fix. The pre-500 renderer
- * collapsed `unverified` and `failed` into one `case` with one label, and a
- * fall-through `case` is exactly the shape that makes two states silently one.
- * A record cannot fall through: every state states its own copy, and a new
- * member of the union is a compile error here.
- */
-const BIB_CHIP_COPY: Readonly<Record<LibraryBibState, BibChipCopy | null>> = {
-  none: null,
-  authenticated: {
-    label: "✓ Authenticated",
-    hint: "Authenticated against authoritative sources (Crossref / OpenAlex / …)",
-    aria: "Authenticated bibliography entry",
-  },
-  unverified: {
-    label: "Unverified",
-    hint: "Best-effort fields — not yet authenticated against an authoritative source",
-    aria: "Unverified bibliography entry",
-  },
-  // The state the pre-500 renderer printed as "Unverified" in amber. It is a
-  // different fact — an attempt was made and it FAILED — and it is the only
-  // one on this axis that is an alarm rather than a caution.
-  failed: {
-    label: "! Auth failed",
-    hint: "Authentication was attempted and failed — this entry couldn't be matched against external sources. Try again or fill the fields by hand.",
-    aria: "Bibliography authentication failed",
-  },
-  "needs-reauth": {
-    label: "↻ Needs re-auth",
-    hint: "Metadata rewritten from the file — run /library/authenticate-bib to re-verify",
-    aria: "Needs re-authentication",
-  },
-  manuscript: {
-    label: "Manuscript",
-    hint: "Unpublished or forthcoming — no external source applies",
-    aria: "Manuscript",
-  },
-  canonical: {
-    label: "Canonical",
-    hint: "Pre-digital classic — no DOI/ISBN registry will ever index it",
-    aria: "Canonical work",
-  },
-};
-
-/** Authentication badge from the bib-auth axis. `none`/undefined → nothing. */
+/** Authentication badge from the bib-auth axis. `none`/undefined → nothing
+ *  (this surface's whether-to-show call; the words are the copy table's). The
+ *  visible text is the chip column; the accessible NAME is the fuller `aria`
+ *  ("Authenticated bibliography entry") and the tooltip a DESCRIPTION, through
+ *  the one hint protocol (task 1438). */
 function verifiedChip(state: LibraryBibState | undefined) {
-  if (!state) return null;
-  const copy = BIB_CHIP_COPY[state];
-  if (!copy) return null;
+  if (!state || state === "none") return null;
+  const copy = bibStateCopy(state);
   return (
     <span
       className={CHIP_BASE}
-      style={toneStyle(bibStateTone(state))}
-      data-hint={copy.hint}
+      style={pillToneStyle(bibStateTone(state))}
       aria-label={copy.aria}
+      {...describedHint(copy.hint)}
     >
-      {copy.label}
+      {copy.chip}
     </span>
   );
 }
 
-/** The bib-auth state as ONE coloured dot and a word ("● Verified") — the
- *  compact form for a tight line (the tool gutter's bibliography view). Same
- *  tone and tooltip as the chip; nothing for `none`/undefined. */
-const STATUS_WORD: Readonly<Record<LibraryBibState, string | null>> = {
-  none: null,
-  authenticated: "Verified",
-  unverified: "Unverified",
-  failed: "Auth failed",
-  "needs-reauth": "Needs re-auth",
-  manuscript: "Manuscript",
-  canonical: "Canonical",
-};
-
+/** The bib-auth state as ONE coloured dot and its noun ("● Authenticated") —
+ *  the compact form for a tight line (the tool gutter's bibliography view).
+ *  Same tone, noun and tooltip as every other bib-auth surface; nothing for
+ *  `none`/undefined. */
 export function LibraryStatusWord({ state }: { state: LibraryBibState | undefined }) {
-  if (!state) return null;
-  const word = STATUS_WORD[state];
-  const copy = BIB_CHIP_COPY[state];
-  if (!word || !copy) return null;
+  if (!state || state === "none") return null;
+  const copy = bibStateCopy(state);
   return (
     <span
       className="library-status-word"
-      style={{ color: `var(--pill-${bibStateTone(state)}-fg)` }}
-      data-hint={copy.hint}
+      style={{ color: pillToneStyle(bibStateTone(state)).color }}
       aria-label={copy.aria}
+      {...describedHint(copy.hint)}
     >
-      <span aria-hidden="true">●</span> {word}
+      <span aria-hidden="true">●</span> {copy.label}
     </span>
   );
 }
@@ -174,7 +106,7 @@ function indexTierChip(tier: LibraryIndexTier) {
   return (
     <span
       className={CHIP_BASE}
-      style={toneStyle(indexTierTone(tier))}
+      style={pillToneStyle(indexTierTone(tier))}
       {...describedHint(TIER_HINT[tier])}
     >
       {indexTierLabel(tier)}

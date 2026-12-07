@@ -108,6 +108,25 @@ export function bibStateTone(state: LibraryBibState): Tone {
   return BIB_STATE_TONE[state] ?? "gray";
 }
 
+/** The painted triple for a {@link Tone} — the `--pill-<tone>-{fg,bg,edge}`
+ *  tokens as inline-style longhands. The ONE place a tone becomes paint: the
+ *  Library list's `Pill`, the Bibliography card's status chips and the picker's
+ *  pill each hand-built this object before task 1708, three spellings of one
+ *  token family. A surface that draws no border simply ignores `borderColor`
+ *  (it has no border style to colour). Plain object, not `CSSProperties`, so
+ *  this leaf stays import-free. */
+export function pillToneStyle(tone: Tone): {
+  color: string;
+  backgroundColor: string;
+  borderColor: string;
+} {
+  return {
+    color: `var(--pill-${tone}-fg)`,
+    backgroundColor: `var(--pill-${tone}-bg)`,
+    borderColor: `var(--pill-${tone}-edge)`,
+  };
+}
+
 /** Runtime vocabulary of the bib-auth axis, DERIVED from the tone table — so a
  *  new state member is a compile error there and joins every sweep and census
  *  that reads this by declaration alone. */

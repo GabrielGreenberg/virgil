@@ -64,7 +64,8 @@ import type {
   LibraryBibState,
   LibraryIndexItem,
 } from "@/lib/library/library-types";
-import { bibStateTone } from "@/lib/library/status-tone";
+import { bibStateTone, pillToneStyle } from "@/lib/library/status-tone";
+import { bibStateCopy } from "@/lib/library/bib-auth-copy";
 import { LibraryMembershipChips } from "@/components/library/provenance-chips";
 import { MenuProvider } from "@/components/menu/MenuProvider";
 import type { LiveAnchor } from "@/components/menu/live-anchor";
@@ -733,10 +734,10 @@ function BibEntryPickerRow({
 
 /**
  * The picker's bib-auth dialect: the 9px lowercase "location tag" register the
- * membership chips beside it wear. It carries its own words and NOT its own
- * colour — the tone comes from `@/lib/library/status-tone`, the one table the
- * Library list's pills and the Bibliography panel's status chips read (task
- * 500).
+ * membership chips beside it wear. It carries neither its own colour nor its
+ * own words: the tone comes from `@/lib/library/status-tone` (task 500) and
+ * the noun + tooltip from `@/lib/library/bib-auth-copy` (task 1708) — the
+ * tables the Library list's pills and the Bibliography panel's chips read.
  *
  * This surface was the FOURTH renderer of the axis, and its census found it
  * rather than the audit: its colour was a two-way `verified ? emerald : amber`
@@ -746,65 +747,21 @@ function BibEntryPickerRow({
  * no tooltip branch at all and fell through to "has not been authenticated",
  * which is the one thing it is not.
  *
- * An exhaustive record, so a fall-through can never make two states one again
- * and a new union member is a compile error here.
+ * The copy table is an exhaustive record, so a fall-through can never make two
+ * states one again. Unlike the Bibliography panel, this pill renders `none`
+ * too ("Not authenticated"): its whole job is to say something about every
+ * library-backed row.
  */
-const PICKER_BIB_COPY: Readonly<
-  Record<LibraryBibState, { text: string; tooltip: string }>
-> = {
-  // `none` gets its OWN word. Pre-500 it shared "unverified" with the state of
-  // that name, which was survivable only while both painted the same amber;
-  // under the shared tone table `none` is GRAY and `unverified` is AMBER, so
-  // one word in two colours would be the reported defect wearing a fix's
-  // clothes. The Bibliography panel dodges it by rendering nothing for `none`;
-  // this surface cannot, because its pill's whole job is to say something
-  // about every library-backed row.
-  none: {
-    text: "Not authenticated",
-    tooltip: "Library entry has not been authenticated",
-  },
-  unverified: {
-    text: "Unverified",
-    tooltip: "Library entry partially matched a source — fields are best-effort",
-  },
-  authenticated: {
-    text: "Authenticated",
-    tooltip:
-      "Library entry authenticated against authoritative sources (Crossref / OpenAlex / etc.)",
-  },
-  manuscript: {
-    text: "Manuscript",
-    tooltip: "Manuscript / forthcoming — no external source applies",
-  },
-  canonical: {
-    text: "Canonical",
-    tooltip: "Pre-digital classic — no DOI/ISBN registry will ever index it",
-  },
-  failed: {
-    text: "Auth failed",
-    tooltip: "Library entry couldn't be authenticated against external sources",
-  },
-  "needs-reauth": {
-    text: "Needs re-auth",
-    tooltip:
-      "Metadata rewritten from the file — run /library/authenticate-bib to re-verify",
-  },
-};
-
 function VerifiedPill({ bibState }: { bibState: LibraryBibState | undefined }) {
   const state = bibState ?? "none";
-  const { text, tooltip } = PICKER_BIB_COPY[state] ?? PICKER_BIB_COPY.none;
+  const { label, hint } = bibStateCopy(state);
   return (
     <span
       className="text-2xs px-1 py-0.5 rounded whitespace-nowrap border"
-      style={{
-        color: `var(--pill-${bibStateTone(state)}-fg)`,
-        backgroundColor: `var(--pill-${bibStateTone(state)}-bg)`,
-        borderColor: `var(--pill-${bibStateTone(state)}-edge)`,
-      }}
-      {...describedHint(tooltip)}
+      style={pillToneStyle(bibStateTone(state))}
+      {...describedHint(hint)}
     >
-      {text}
+      {label}
     </span>
   );
 }

@@ -6,8 +6,10 @@ import {
   bibStateTone,
   indexStateTier,
   indexTierTone,
+  pillToneStyle,
   type Tone,
 } from "@/lib/library/status-tone";
+import { bibStateCopy } from "@/lib/library/bib-auth-copy";
 import { iconHint } from "@/components/Hint";
 
 // COLOUR is not this file's decision (task 500). Both status axes resolve
@@ -15,7 +17,10 @@ import { iconHint } from "@/components/Hint";
 // side's Bibliography-panel chips read too, because the two surfaces describe
 // the SAME catalog row one tab apart. What this file owns is its four LABEL
 // dialects (glyph / short / full-phrase / tooltip), which are genuinely
-// per-surface; what it may not own is a private palette.
+// per-surface; what it may not own is a private palette. Nor, since task 1708,
+// private WORDS for the bib-auth axis: its glyph / tag / noun / tooltip are
+// columns of `@/lib/library/bib-auth-copy`, the one copy table every bib-auth
+// renderer reads.
 
 interface PillProps {
   label: string;
@@ -24,8 +29,6 @@ interface PillProps {
 }
 
 function Pill({ label, tone, title }: PillProps) {
-  const bg = `var(--pill-${tone}-bg)`;
-  const fg = `var(--pill-${tone}-fg)`;
   return (
     <span
       data-hint={title}
@@ -35,8 +38,7 @@ function Pill({ label, tone, title }: PillProps) {
       style={{
         display: "inline-flex",
         alignItems: "center",
-        background: bg,
-        color: fg,
+        ...pillToneStyle(tone),
         fontSize: 11,
         lineHeight: "16px",
         padding: "1px 6px",
@@ -106,51 +108,6 @@ export function IndexedPill({
   );
 }
 
-const bibLabel: Record<BibAuthState, string> = {
-  none: "— bib",
-  unverified: "⋯ bib",
-  authenticated: "✓ bib",
-  manuscript: "MS",
-  canonical: "≈ bib",
-  failed: "! bib",
-  "needs-reauth": "↻ bib",
-};
-
-/** Glyph-only labels for the compact grid (the header labels the facet). */
-const bibGlyph: Record<BibAuthState, string> = {
-  none: "—",
-  unverified: "⋯",
-  authenticated: "✓",
-  manuscript: "MS",
-  canonical: "≈",
-  failed: "!",
-  "needs-reauth": "↻",
-};
-
-const bibTitle: Record<BibAuthState, string> = {
-  none: "Bib auth: not yet attempted",
-  unverified: "Bib auth: unverified — manual review recommended",
-  authenticated: "Bib auth: authenticated",
-  manuscript: "Bib auth: manuscript (forthcoming / unpublished)",
-  canonical:
-    "Bib auth: canonical (pre-digital classic; no external registry expected)",
-  failed: "Bib auth: failed — try again or fill by hand",
-  "needs-reauth":
-    "Bib auth: needs re-auth — metadata rewritten from the file; run /library/authenticate-bib",
-};
-
-/** Full-phrase bib-auth labels for the PaperHeader's stacked STATUS column
- *  (`long` mode). */
-const bibLong: Record<BibAuthState, string> = {
-  none: "Not authenticated",
-  unverified: "Unverified",
-  authenticated: "Authenticated",
-  manuscript: "Manuscript",
-  canonical: "Pre-digital classic",
-  failed: "Auth failed",
-  "needs-reauth": "Needs re-auth",
-};
-
 export function BibPill({
   state,
   compact = false,
@@ -161,8 +118,9 @@ export function BibPill({
   /** Full-phrase label (PaperHeader stacked column). Wins over `compact`. */
   long?: boolean;
 }) {
-  const label = long ? bibLong[state] : compact ? bibGlyph[state] : bibLabel[state];
-  return <Pill label={label} tone={bibStateTone(state)} title={bibTitle[state]} />;
+  const copy = bibStateCopy(state);
+  const label = long ? copy.label : compact ? copy.glyph : copy.tag;
+  return <Pill label={label} tone={bibStateTone(state)} title={`Bib auth: ${copy.hint}`} />;
 }
 
 /** Blue "imported" pill — shown in the paper-header pill group when this

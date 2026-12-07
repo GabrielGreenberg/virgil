@@ -6,6 +6,7 @@ import type { BibEntry } from "@library/lib/types";
 import { computeCatalogStats, type CatalogStats } from "@library/lib/catalog-stats";
 import { searchCatalogFuzzy } from "@library/lib/catalog-search";
 import { bibFieldDisplay } from "@/lib/bib-parser";
+import { BIB_STATE_COPY } from "@/lib/library/bib-auth-copy";
 import { IndexedPill, BibPill } from "./StatusPill";
 import LibrarySearchInput from "./LibrarySearchInput";
 
@@ -140,7 +141,7 @@ function StatsGrid({ stats }: { stats: CatalogStats }) {
       <Section title="Bibliography">
         <StatCard
           value={stats.authenticated}
-          label="Authenticated"
+          label={BIB_STATE_COPY.authenticated.label}
           sub="checked against sources"
         />
         <StatCard
