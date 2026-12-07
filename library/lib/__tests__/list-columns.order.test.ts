@@ -128,6 +128,28 @@ describe("fitColumns — a column that does not fit steps aside whole", () => {
     const mine: ReorderableColId[] = ["title", "citekey", "author", "status", "year"];
     expect(fitColumns(mine, W, 1)).toEqual(["title", "author"]);
   });
+
+  it("never gives up the column the list is sorted by — the next yielder goes instead", () => {
+    // A width that would yield the citekey alone yields the status instead
+    // when the list is sorted by citekey.
+    expect(fitColumns(order, W, need(order) - 1, { keep: "citekey" })).toEqual(
+      without("status"),
+    );
+    // A width that would yield citekey + status + year keeps the year when
+    // it is the sort column.
+    expect(
+      fitColumns(order, W, need(without("citekey", "status")) - 1, { keep: "year" }),
+    ).toEqual(without("citekey", "status"));
+    // Even at no width at all, the sorted column stays.
+    expect(fitColumns(order, W, 1, { keep: "status" })).toEqual(without("citekey", "year"));
+  });
+
+  it("a keep on a column that never yields changes nothing", () => {
+    expect(fitColumns(order, W, need(order) - 1, { keep: "title" })).toEqual(
+      fitColumns(order, W, need(order) - 1),
+    );
+    expect(fitColumns(order, W, 2000, { keep: "author" })).toBe(order);
+  });
 });
 
 describe("resizeNeighborsForBoundary — asymmetric title-1fr split (F#13)", () => {

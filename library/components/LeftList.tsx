@@ -192,12 +192,15 @@ export default function LeftList({
     [layout.colOrder],
   );
   // The columns this width can show. A pick from `fullOrder`, so the user's
-  // order and widths survive a narrow list untouched.
+  // order and widths survive a narrow list untouched. The SORTED column never
+  // yields: it carries the sort arrow and the control that flips it, so a
+  // narrow list still says why its rows are in this order.
   const colOrder = useFittedColumns(
     listRootRef,
     fullOrder,
     widths,
     STATUS_DOT_COL_WIDTH + OPEN_COL_WIDTH + ACTION_COL_WIDTH,
+    sort.col,
   );
 
   const template = useMemo(

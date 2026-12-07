@@ -17,13 +17,17 @@ const sameColumns = (a: readonly ReorderableColId[], b: readonly ReorderableColI
  * a measurement: state changes only when the SET of columns does, and a pane
  * drag parks the read to its end edge, so a whole resize costs one settle.
  *
- * `reservedPx` is the row's fixed chrome outside the column grid.
+ * `reservedPx` is the row's fixed chrome outside the column grid. `keep` is the
+ * column the list is sorted by — it never yields (see `fitColumns`), so the
+ * header always shows the sort arrow and the control that flips it. A change of
+ * `keep` re-runs the verdict once (a sort click, never a per-frame read).
  */
 export function useFittedColumns(
   rootRef: RefObject<HTMLElement | null>,
   order: readonly ReorderableColId[],
   widths: Record<ResizableColId, number>,
   reservedPx: number,
+  keep?: ReorderableColId,
 ): readonly ReorderableColId[] {
   const [fitted, setFitted] = useState(order);
   const latest = useRef({ order, widths });
@@ -38,6 +42,7 @@ export function useFittedColumns(
         latest.current.order,
         latest.current.widths,
         measured > 0 ? measured - reservedPx : 0,
+        { keep },
       );
       setFitted((prev) => (sameColumns(prev, next) ? prev : next));
     };
@@ -50,7 +55,7 @@ export function useFittedColumns(
       ro.disconnect();
       park.dispose();
     };
-  }, [rootRef, order, widths, reservedPx]);
+  }, [rootRef, order, widths, reservedPx, keep]);
 
   return fitted;
 }

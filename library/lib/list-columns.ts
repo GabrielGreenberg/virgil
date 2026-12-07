@@ -185,15 +185,26 @@ function columnsWidth(
  * clipping one to a letter. `availablePx <= 0` means unmeasured and keeps
  * everything. Returns `order` itself when nothing yields, so a caller can
  * compare by identity.
+ *
+ * `keep` names a column that may NOT yield — the column the list is sorted
+ * by. It carries the only arrow saying the rows are ordered and the only
+ * control that flips that order, so it outranks what is merely informational
+ * (the bar-occupancy shape: what the user is acting on ranks above the rest).
+ * The walk skips it and the next yielder gives way instead; if nothing else
+ * can, the title track ellipsizes (its `minmax(0, 1fr)`). A `keep` that is not
+ * in `YIELD_ORDER` changes nothing.
  */
 export function fitColumns(
   order: readonly ReorderableColId[],
   widths: Record<ResizableColId, number>,
   availablePx: number,
+  options?: { keep?: ReorderableColId },
 ): readonly ReorderableColId[] {
   if (availablePx <= 0) return order;
+  const keep = options?.keep;
   let cols = order;
   for (const col of YIELD_ORDER) {
+    if (col === keep) continue;
     if (columnsWidth(cols, widths) <= availablePx) break;
     cols = cols.filter((c) => c !== col);
   }
