@@ -1,7 +1,12 @@
 "use client";
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { CardDropButton, CardJumpChevron, PopoutButton } from "@/components/panel-primitives";
+import {
+  CardCloseButton,
+  CardDropButton,
+  CardJumpChevron,
+  GripGlyph,
+} from "@/components/panel-primitives";
 import { FONT_SANS } from "@/lib/font-stacks";
 import { iconHint } from "@/components/Hint";
 
@@ -65,22 +70,19 @@ const FLOAT_HEADER_FONT_FAMILY = FONT_SANS;
 export const FLOAT_CHROME_CONTAINER_CLASS =
   "flex items-center gap-1 px-2 h-6 shrink-0 border-b border-edge-subtle";
 
-/** Decorative 6-dot grip (mirrors `CardDragHandle`). The whole header strip is
- *  the drag surface (FloatingPanel `onHeaderMouseDown`); this just signals it. */
+/** Decorative move grip. The whole header strip is the drag surface
+ *  (FloatingPanel `onHeaderMouseDown`); this just signals it. It draws THE
+ *  grip mark (`GripGlyph`, shared with the docked `CardDragHandle`) in the same
+ *  `--ink-subtle` ink, but is not that component: a float's drag MOVES the
+ *  window rather than lifting a card out, so it carries neither the
+ *  "Drag to pop out" hint nor the `canLift` gate (task 1719). */
 function FloatGrip() {
   return (
     <div
-      className="cursor-grab active:cursor-grabbing p-0.5 -ml-1 rounded text-ink-faint shrink-0"
+      className="cursor-grab active:cursor-grabbing p-0.5 -ml-1 rounded text-ink-subtle shrink-0"
       aria-hidden="true"
     >
-      <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
-        <circle cx="3" cy="2" r="1.2" />
-        <circle cx="7" cy="2" r="1.2" />
-        <circle cx="3" cy="7" r="1.2" />
-        <circle cx="7" cy="7" r="1.2" />
-        <circle cx="3" cy="12" r="1.2" />
-        <circle cx="7" cy="12" r="1.2" />
-      </svg>
+      <GripGlyph />
     </div>
   );
 }
@@ -128,8 +130,8 @@ interface FloatChromeHandlers {
  * `inert: true` is the preview: no handler is attached and none may be passed
  * (the union forbids it), because a preview has nothing to call. Focusability
  * is the CONTAINER's job — the ghost's header carries the HTML `inert`
- * attribute, which is a subtree claim and so covers `PopoutButton`, whose API
- * has no `tabIndex` seam of its own.
+ * attribute, which is a subtree claim and so covers `CardCloseButton`, whose
+ * API has no `tabIndex` seam of its own.
  */
 export type FloatChromeContentProps = FloatChromeShape &
   (
@@ -142,7 +144,7 @@ export type FloatChromeContentProps = FloatChromeShape &
       }
   );
 
-/** Inert stand-in for `PopoutButton`'s required `onClick` in preview mode. The
+/** Inert stand-in for `CardCloseButton`'s required `onClose` in preview mode. The
  *  ghost's container is `inert` + `pointer-events: none`, so it never fires. */
 const NOOP = () => {};
 
@@ -188,12 +190,9 @@ export function FloatChromeContent(props: FloatChromeContentProps) {
           title={`Drop ${labelNoun} into text`}
         />
       )}
-      <PopoutButton
-        isPoppedOut
-        variant="x"
+      <CardCloseButton
         labelNoun={labelNoun}
-        className="iconbtn-xs"
-        onClick={preview ? NOOP : props.onClose}
+        onClose={preview ? NOOP : props.onClose}
       />
     </>
   );

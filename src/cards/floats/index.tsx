@@ -69,7 +69,7 @@ import { CardKindHeader } from "@/components/panel-primitives";
  *  `title` defaults to the kind label. `renderBody()` is **headerless** — the
  *  card passes `chromeless` so its in-card header is suppressed and AF's
  *  `FloatChrome` (in `FloatWindow`) owns it; `chromeSlots.trailing` carries the
- *  collab pill / per-card slot up into that chrome. `bareWindow` cards (bib/ai)
+ *  collab pill / per-card slot up into that chrome. `bareWindow` cards (today bib)
  *  keep a bespoke in-body header for now (Stage 6 migrates them).
  *
  *  Collab trailing is KIND-DRIVEN here (R28/D-2): every claim-bearing kind
@@ -152,7 +152,7 @@ function cardFloatable(
     // `droppable` facet here — the ONE place the card-side registry meets the
     // neutral `Floatable`. FloatChrome stays card-blind: it only sees the
     // resulting boolean + the `key` string (its `dropCardKey`). `bareWindow`
-    // floats (bib/ai) are `droppable:false`, so no button there regardless.
+    // floats (bib) are `droppable:false`, so no button there regardless.
     canDrop: CARD_REGISTRY[kind].droppable,
     chromeSlots,
     bareWindow: opts.bareWindow,

@@ -10,8 +10,8 @@
  *  1. No `2.5` stroke literal outside `icon-stroke.ts` — JSX string or
  *     number, or the vanilla `stroke-width="2.5"` attribute. A site on the rung
  *     imports it; a new weight is a STYLE_GUIDE decision, not a literal.
- *  2. The popout glyph declares its weight once, on the outer svg: no child
- *     line carries a `stroke-width` of its own.
+ *  2. The float close "×" is the `CloseIcon` leaf, which declares its weight
+ *     once on its svg (the string-built popout glyph is retired, task 1719).
  *  3. The menu-trigger caret polyline has ONE speller, the `MenuCaret` leaf.
  *  4. What reaches the screen is one line weight, set in the stylesheet; a glyph
  *     opts out only by name.
@@ -71,14 +71,18 @@ describe("ICON STROKE RUNG CENSUS", () => {
     expect(hits, "import ICON_STROKE_SMALL from src/components/icons/icon-stroke").toEqual([]);
   });
 
-  it("the popout glyph's lines inherit the svg's one stroke weight", () => {
+  it("the float close glyph is the CloseIcon leaf (the popout string glyph is retired)", () => {
+    // Task 1719 retired the string-built popout glyph whose lines once carried
+    // their own `stroke-width`: the float close is `CardCloseButton` drawing
+    // THE `CloseIcon`, which declares its weight once on its svg. Pin the
+    // retirement so a string-built glyph can't return to re-open the question.
     const src = commentsStripped(read("src/components/panel-primitives.tsx"));
-    const inner = src.slice(
-      src.indexOf("function popoutSvgInner"),
-      src.indexOf("function popoutStroke"),
-    );
-    expect(inner.length).toBeGreaterThan(0);
-    expect(inner).not.toMatch(/stroke-width/);
+    expect(src).not.toMatch(/['"`]<(?:svg|line|rect|polyline)\b/);
+    const close = src.slice(src.indexOf("export function CardCloseButton"));
+    expect(close.length).toBeGreaterThan(0);
+    expect(close.slice(0, close.indexOf("\n}\n"))).toMatch(/<CloseIcon\b/);
+    const leaf = commentsStripped(read("src/components/icons/CloseIcon.tsx"));
+    expect(leaf.match(/strokeWidth=/g)).toHaveLength(1);
   });
 
   it("the menu caret polyline has one speller (MenuCaret)", () => {

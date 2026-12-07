@@ -74,7 +74,7 @@ function signature(header: Element): string[] {
     if (aria) {
       if (aria.startsWith("Jump to ")) return "jump";
       if (aria.startsWith("Drop ")) return "drop";
-      if (aria.startsWith("Dock ")) return "close";
+      if (aria.startsWith("Close ")) return "close";
       return `aria:${aria}`;
     }
     if (el.getAttribute("aria-hidden") === "true" && el.querySelector("svg")) {
@@ -161,7 +161,7 @@ describe("lift ghost header ≡ the header it releases into (task 437)", () => {
   it("every control in the ghost is a PREVIEW — inert and unfocusable", () => {
     const ghost = renderGhostHeader();
     // `inert` is a SUBTREE claim, which is what the close button needs:
-    // `PopoutButton` has no `tabIndex` seam of its own, so before task 437 it
+    // `CardCloseButton` has no `tabIndex` seam of its own, so before task 437 it
     // was a tab stop inside an `aria-hidden` subtree.
     expect(ghost.hasAttribute("inert")).toBe(true);
     expect(ghost.getAttribute("aria-hidden")).toBe("true");

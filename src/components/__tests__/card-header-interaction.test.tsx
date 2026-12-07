@@ -13,7 +13,7 @@
 //      (`useTrailingClickGuard`) — and only it: the guard disarms on the
 //      gesture's end edge (task 1152).
 //   5. No docked pop-out button — drag-lift is the only pop-out path; the
-//      popped-state re-dock X remains.
+//      popped-state close X remains.
 //   6. EditableCard: a collapsed card renders its bodyTitle (static title
 //      dialect); a collapsed titleless card renders NO title row; an
 //      expanded titleless card keeps the compact hover +T.
@@ -132,9 +132,9 @@ describe("no docked pop-out button — drag-lift only (backlog #18)", () => {
     expect(screen.queryByLabelText("Pop out card")).toBeNull();
   });
 
-  it("popped: keeps the re-dock X", () => {
+  it("popped: keeps the close X (task 1719: named Close, not Dock)", () => {
     renderPanelCard({ isPoppedOut: true, onTogglePopout: vi.fn() });
-    expect(screen.getByLabelText("Dock card")).toBeTruthy();
+    expect(screen.getByLabelText("Close card")).toBeTruthy();
   });
 });
 
