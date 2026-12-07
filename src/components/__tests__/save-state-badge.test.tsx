@@ -143,8 +143,12 @@ describe("SaveStateBadge · the tiers", () => {
     act(() => noteUnsavedEdit(DOC, Date.now() - (UNSAVED_WARN_MS + 5_000)));
     renderSettled(<BarStatusAnnouncer><SaveStateBadge docId={DOC} /></BarStatusAnnouncer>);
     expect(pill()?.getAttribute("data-save-state")).toBe("unsaved");
-    // Spoken through the bar's one announcer (task 1390).
-    expect(screen.getByRole("status").textContent).toMatch(/Unsaved · /);
+    // The visible label carries the age (task 391)…
+    expect(pill()?.textContent).toMatch(/Unsaved · /);
+    // …but the bar's one announcer (task 1390) speaks the EVENT without its
+    // clock, so it does not re-announce every minute (task 1711).
+    expect(screen.getByRole("status").textContent).toMatch(/Unsaved changes/);
+    expect(screen.getByRole("status").textContent).not.toMatch(/·/);
     expect(saveBtn()).not.toBeNull();
   });
 

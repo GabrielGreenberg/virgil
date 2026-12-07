@@ -19,6 +19,16 @@
  * that key: paper A's settled dwell is not paper B's, so B starts a fresh
  * window — on the very render of the switch, not one effect later.
  *
+ * A STANDING PILL IS THE SAME EVENT (task 1711). The settle rule keeps a state
+ * that has JUST become must-see from flashing; it was never meant to hide one
+ * that is already on screen. So the hook remembers, per scope, whether the item
+ * was VISIBLE on the previous render, and a move `now → settle` (a de-escalation
+ * within the must-see family — "Not saving" → "Unsaved", an at-risk disk change
+ * → a plain one) while visible CARRIES the visibility instead of starting a
+ * fresh dwell. A carried pill keeps showing for as long as it stays must-see;
+ * leaving must-see, or a scope change (task 1389), ends the carry, so a re-entry
+ * or a paper switch still waits its own window.
+ *
  * KEYSTROKE SANCTITY: no editor subscription. The hook re-runs its effect only
  * when the VERDICT changes (`hidden` / `now` / `settle`), and every item's
  * state is already edge-driven (`useSaveState` notifies on tier changes, the
@@ -65,6 +75,14 @@ export function useBarStatusVisible<K extends BarStatusItemId>(
   const [settledFor, setSettledFor] = useState<
     string | null | typeof NOT_SETTLED
   >(NOT_SETTLED);
+  // WHICH scope the item was VISIBLE for on the previous render — the
+  // continuity the settle rule must not break (task 1711). Adjusted during
+  // render (React's "store information from previous renders" pattern), so
+  // the carry holds on the very render of the de-escalation, not one effect
+  // later — the same reason `settledFor` is scope-keyed.
+  const [shownFor, setShownFor] = useState<
+    string | null | typeof NOT_SETTLED
+  >(NOT_SETTLED);
   useEffect(() => {
     if (!waiting) return;
     const handle = lifetime.setTimeout(() => setSettledFor(scope), settleMs);
@@ -75,5 +93,10 @@ export function useBarStatusVisible<K extends BarStatusItemId>(
       setSettledFor(NOT_SETTLED);
     };
   }, [waiting, settleMs, scope, lifetime]);
-  return verdict === "now" || (waiting && settledFor === scope);
+  const visible =
+    verdict === "now" ||
+    (waiting && (settledFor === scope || shownFor === scope));
+  const nextShown = visible ? scope : NOT_SETTLED;
+  if (nextShown !== shownFor) setShownFor(nextShown);
+  return visible;
 }

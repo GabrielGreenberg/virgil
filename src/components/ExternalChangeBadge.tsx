@@ -352,6 +352,12 @@ function ExternalChangeBadge() {
   }
 
   const copy = deriveCopy(state, unsavedAge, view);
+  // Task 1711: the SPOKEN sentence names the event, never its clock. The
+  // label carries the unsaved age (task 391) at minute granularity, and the
+  // pill re-speaks whenever its sentence changes — so announcing the label
+  // would re-alert every minute. The same copy without the age changes only
+  // when the event does (a conflict → a plain change, a new writer).
+  const spoken = deriveCopy(state, null, view).label;
   const writer =
     view && (view.kind === "conflict" || view.kind === "disk-change")
       ? view.writer
@@ -375,6 +381,7 @@ function ExternalChangeBadge() {
       glyph={isConflict ? <ConflictIcon /> : <ReloadIcon />}
       label={copy.label}
       ariaLabel={copy.label}
+      announce={spoken}
       hint="Changed outside Virgil"
       data={{
         "data-external-change-badge": state.severity,
