@@ -184,6 +184,14 @@ describe("the sink's FLOAT half (task 789 — a deleted card's popped window clo
     expect(floats.state.poppedOutCards.at(-1)).toBe(cardPopKey("report", "r0"));
   });
 
+  it("card-archived closes the float too (task 1718 — an in-app archive still RESOLVES, so only the gesture can)", () => {
+    const floats = makeFloats([cardPopKey("note", "n1"), cardPopKey("todo", "t1")]);
+    const sink = makeCardLifecycleSink(createCardStore(), () => floats);
+    sink({ type: "card-archived", kind: "note", id: "n1" });
+    expect(floats.state.poppedOutCards).toEqual([cardPopKey("todo", "t1")]);
+    expect(floats.state.cardFloatPositions[cardPopKey("note", "n1")]).toBeUndefined();
+  });
+
   it("card-morphed remaps the float key in lockstep (rect follows)", () => {
     const floats = makeFloats([cardPopKey("report", "r1")]);
     const sink = makeCardLifecycleSink(createCardStore(), () => floats);

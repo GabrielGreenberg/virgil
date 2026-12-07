@@ -28,11 +28,14 @@
  *      leaves a stale halo on an unrelated card or an id-reuse mis-paint window.
  *
  *  (c) poppedOutCards PRUNE / re-point. A popped float of a removed atom is
- *      CLOSED — unless the footnote has a recoverable orphan record, in which
- *      case the float is LEFT OPEN so it re-renders the orphan body rather than
- *      blanking (the orphan card renders from the durable sidecar). Citations
- *      have no orphan model here (W2b owns the remove-prune; T5/C17 owns the
- *      citation add-resync), so a removed citation's float always closes.
+ *      CLOSED — recoverable orphan or not. An ORPHANED footnote is deliberately
+ *      not poppable (task 277: the footnote float builder resolves anchored +
+ *      unanchored only), so leaving its float open "to render the orphan body"
+ *      left an INVISIBLE float holding a key (task 1718). The pane's resolution
+ *      scrub (`useFloatLivenessScrub`, `src/floats/useFloatLivenessScrub.ts`) closes such a key on every route anyway;
+ *      this is the same answer, given at the event. Citations have no orphan
+ *      model here (W2b owns the remove-prune; T5/C17 owns the citation
+ *      add-resync).
  *
  *  (d) selection / float RE-POINT on the regen remap. This policy also exposes
  *      the `inlineAtom`/`regenIds` migrator (`makeInlineAtomRegenMigrator`) the
@@ -228,12 +231,10 @@ export function makeInlineAtomLifecyclePolicy(
       // cardStore prune (b) — always, for the genuinely-gone footnote.
       pruneCardStoreFor(store, "footnote", id);
 
-      // Float prune/re-point (c): close the float UNLESS the footnote is now a
-      // recoverable orphan (then leave it open to render the orphan body).
+      // Float prune (c): close — an orphan body is not poppable (task 277),
+      // so a float left open for it would render nothing (task 1718).
       const floatKey = cardKeyForEntity({ kind: "footnote", id });
-      if (floatKey && deps.isFloatOpen?.(floatKey)) {
-        if (!recoverable) deps.closeFloat?.(floatKey);
-      }
+      if (floatKey && deps.isFloatOpen?.(floatKey)) deps.closeFloat?.(floatKey);
     }
 
     for (const removed of diff.removedCitations) {

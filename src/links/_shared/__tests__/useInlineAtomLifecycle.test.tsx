@@ -264,7 +264,7 @@ describe("popped float close / re-point on atom delete", () => {
     editor.destroy();
   });
 
-  it("leaves the float open for a recoverable orphaned footnote", async () => {
+  it("closes the float of a recoverable orphaned footnote too (task 1718 — an orphan is not poppable)", async () => {
     const editor = mountEditor({
       type: "doc",
       content: [para("Body ", [footnoteNode("f1", "recoverable text")])],
@@ -277,7 +277,7 @@ describe("popped float close / re-point on atom delete", () => {
       editor.commands.setContent({ type: "doc", content: [para("Body ")] });
       await Promise.resolve();
     });
-    expect(floats._open).toContain("float:card:footnote:f1"); // re-point, not close
+    expect(floats._open).not.toContain("float:card:footnote:f1"); // closed — the builder cannot render an orphan (task 277)
     expect(orphans.orphans).toHaveLength(1);
     unmount();
     editor.destroy();

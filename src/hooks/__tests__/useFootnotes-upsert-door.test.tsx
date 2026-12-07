@@ -229,6 +229,27 @@ describe("useFootnotes — the upsert door (task 703)", () => {
     ]);
   });
 
+  // Task 1718: a closing float's trailing flush lands AFTER the footnote's
+  // atom + ref were removed. The resolver says the atom is gone, so the edit
+  // must not mint a marker-less ref (resurrection).
+  it("a late body flush for a footnote whose atom is GONE mints nothing", async () => {
+    beginDocPipeline(DOC);
+    const { result } = renderHook(() => useFootnotes(DOC, undefined, undefined, liveBody));
+    await flushLoad();
+    const edited = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "late" }] }],
+    };
+    act(() => { result.current.updateFootnoteContent("fn-removed", edited); });
+    expect(writes.filter((w) => w.file === "footnotes.json")).toHaveLength(0);
+    expect(result.current.footnoteRefs.find((f) => f.id === "fn-removed")).toBeUndefined();
+    // …while the same edit on a LIVE atom still seeds its ref (task 703).
+    act(() => { result.current.updateFootnoteContent("fn-live", edited); });
+    expect(lastFootnotes()?.footnotes).toEqual([
+      expect.objectContaining({ id: "fn-live", content: edited }),
+    ]);
+  });
+
   // Task 947: the capture takes the atom's MARKUP with its body, so the
   // archived ref can rebuild `\thanks` / `\footnote[3]` rather than a plain
   // `\footnote`.

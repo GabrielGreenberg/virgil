@@ -76,13 +76,21 @@ export function reconcileCardStore(
 }
 
 /** Reconcile the pane's popped-float keys against a lifecycle signal: close on
- *  delete (key + saved rect), lockstep-remap on morph (task 789). */
+ *  delete AND on archive (key + saved rect), lockstep-remap on morph (task 789).
+ *
+ *  Archive closes (task 1718): an in-app archive flips the record's flag and
+ *  keeps it in its collection, so it still RESOLVES — the resolution scrub
+ *  (`useFloatLivenessScrub`) cannot see it, and the float stayed open and
+ *  editable over a set-aside card. An archived record stays poppable on
+ *  purpose (a panel's "View archived" mode lists it with its lift), so the
+ *  rule is the GESTURE's, not the record's: setting a card aside puts its
+ *  float away. Delete is kept here too even though the scrub would catch it —
+ *  closing at the event is immediate, and both are idempotent. */
 export function reconcileCardFloat(
   floats: CardLifecycleFloatOps,
   signal: CardLifecycleSignal,
 ): void {
-  if (signal.type === "card-archived") return;
-  if (signal.type === "card-deleted") {
+  if (signal.type === "card-deleted" || signal.type === "card-archived") {
     floats.closeCardPopout(cardPopKey(signal.kind, signal.id));
   } else {
     floats.remapCardPopKey(
