@@ -181,6 +181,54 @@ describe("MenuRegistry — active id + navigation + activation", () => {
     expect(r.activeId()).toBeNull();
     expect(r.items()).toHaveLength(0);
   });
+
+  // Task 1721: the registry owns "the active row left the menu".
+  it("a KEYBOARD cursor whose row unmounts steps to the next row (else previous, no wrap)", () => {
+    const r = new MenuRegistry("m", "list");
+    ["a", "b", "c"].forEach((id) => r.register(reg({ id })));
+    r.move("down"); // a — keyboard mode
+    r.move("down"); // b
+    expect(r.activeId()).toBe("b");
+    r.unregister("b"); // e.g. Enter ran a remove-on-activate row
+    expect(r.activeId()).toBe("c");
+    r.unregister("c"); // the last row → previous, never a wrap to the top
+    expect(r.activeId()).toBe("a");
+    r.unregister("a");
+    expect(r.activeId()).toBeNull();
+  });
+
+  it("the hand-off skips disabled rows and never leaves the row's region", () => {
+    const r = new MenuRegistry("m", "list");
+    r.register(reg({ id: "a" }));
+    r.register(reg({ id: "b" }));
+    r.register(reg({ id: "c", disabled: true }));
+    r.register(reg({ id: "g", region: "grid" }));
+    r.move("down");
+    r.move("down");
+    expect(r.activeId()).toBe("b");
+    r.unregister("b");
+    expect(r.activeId()).toBe("a");
+  });
+
+  it("a POINTER-set cursor whose row unmounts still drops to null", () => {
+    const r = new MenuRegistry("m", "list");
+    ["a", "b"].forEach((id) => r.register(reg({ id })));
+    r.pointerAt("a", 1, 1); // first sighting records the position
+    r.pointerAt("a", 2, 2);
+    expect(r.activeId()).toBe("a");
+    r.unregister("a");
+    expect(r.activeId()).toBeNull();
+  });
+
+  it("a menu closing (every row unmounting) ends with no active row", () => {
+    const r = new MenuRegistry("m", "list");
+    ["a", "b", "c", "d"].forEach((id) => r.register(reg({ id })));
+    r.move("down");
+    r.move("down"); // b
+    ["a", "b", "c", "d"].forEach((id) => r.unregister(id));
+    expect(r.activeId()).toBeNull();
+    expect(r.items()).toHaveLength(0);
+  });
 });
 
 describe("MenuRegistry — setOrder (combobox re-rank: snapshot follows live VISUAL order)", () => {
