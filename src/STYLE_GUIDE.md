@@ -1009,7 +1009,7 @@ drift:
 | Dialect | Spec | Use |
 |---|---|---|
 | **Membership chip** | 11px / sentence-case | "location tags" — which library an entry lives in (Local / Central / a custom library). `provenance-chips.tsx`. |
-| **Status badge** | 11px / sentence-case / colored | the entry's *state* — `✓ Authenticated` (bib-auth; "Verified" is retired — F#2) and the processing tier (`Bib only` / `Indexed PDF` / `Deep-indexed PDF`). `library-entry-status.tsx`. |
+| **Status badge** | 11px / sentence-case / colored | the entry's *state* — `✓ Authenticated` (bib-auth; "Verified" is retired — F#2) and the processing tier (`Bib only` / `Indexed PDF` / `Deep-indexed PDF`). `library-entry-status.tsx`. Every bib-auth WORD (glyph / tag / noun / chip / tooltip / aria) is a column of `src/lib/library/bib-auth-copy.ts` (`BIB_STATE_COPY`), its colour `status-tone.ts`, its paint `pillToneStyle` — never a per-surface table (census in `bib-state-tone.test.tsx`, task 1708). |
 
 The two dialects are told apart by colour and position, not by capitals.
 

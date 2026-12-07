@@ -5,7 +5,7 @@
 //   1. <OpenEntryLink> dispatches `virgil-open-library` with target "tab".
 //   2. useLibraryBridge routes target "tab" → openPaperTab(citekey), and the
 //      default/"library" target → activateLibraryOuterPane (legacy reveal).
-//   3. <LibraryStatusRow> renders the Verified badge + the readable index
+//   3. <LibraryStatusRow> renders the Authenticated badge + the readable index
 //      tier + the Open link, gated on inLibrary.
 //   4. indexTierLabel covers every LibraryIndexTier.
 

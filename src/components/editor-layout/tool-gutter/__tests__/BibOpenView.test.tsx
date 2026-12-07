@@ -155,7 +155,8 @@ describe("BibOpenView", () => {
     libraryItems.items = [{ id: "x", status: "ready", citekey: "jackson2001", indexTier: "indexed", hasPdf: true, bibState: "authenticated" }];
     openLibraryPdf.mockResolvedValue("missing");
     mount();
-    expect(screen.getByText(/Verified/)).not.toBeNull();
+    expect(screen.getByText(/Authenticated/)).not.toBeNull();
+    expect(screen.queryByText(/Verified/)).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByText("PDF ↗"));
     });
