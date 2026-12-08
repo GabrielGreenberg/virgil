@@ -128,15 +128,17 @@ every other pending drop too):
   ```bash
   claim=$(python3 .virgil/scripts/library/queue_slot.py claim --kind triage --file "<filename>")
   echo "$claim"
-  python3 .virgil/scripts/library/queue_slot.py retire --kind triage --file "<filename>" --requested-at "<requestedAt from the claim, or empty>"
+  python3 .virgil/scripts/library/queue_slot.py retire --kind triage --file "<filename>" --requested-at "<requestedAt from the claim, or empty>" --claim-id "<claimId from the claim, or empty>"
   ```
-  (`{"result": "nothing-claimable"}` means nothing was queued: pass `""`.)
+  Keep BOTH `requestedAt` and `claimId` from the printed claim for the
+  settle (the `claimId` makes it act on YOUR claim only — task 1622);
+  `{"result": "nothing-claimable"}` means nothing was queued: pass `""` for both.
 - **A stop before step 3** (task 1575) — the source is present but step 1
   refuses it, or anything else ends the run: report first, then claim the
   same way and RELEASE it, so the next drain retries it (`poisoned` after
   three failures) instead of it sitting `running` for an hour:
   ```bash
-  python3 .virgil/scripts/library/queue_slot.py release --kind triage --file "<filename>" --requested-at "<requestedAt from the claim, or empty>" --error "<one line: why you stopped>"
+  python3 .virgil/scripts/library/queue_slot.py release --kind triage --file "<filename>" --requested-at "<requestedAt from the claim, or empty>" --claim-id "<claimId from the claim, or empty>" --error "<one line: why you stopped>"
   ```
 
 1. **Propose — run the engine on THIS file alone.** The rows outlive this call

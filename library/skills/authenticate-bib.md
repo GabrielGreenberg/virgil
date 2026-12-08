@@ -90,15 +90,17 @@ not retired unworked (task 1431):
 ```bash
 python3 .virgil/scripts/library/queue_slot.py claim --kind authenticate --citekey <citekey>
 ```
-It prints `{"result": "claimed", "requestedAt": …}` — keep that
-`requestedAt` for step 9 — or `{"result": "nothing-claimable"}` (run
+It prints `{"result": "claimed", "requestedAt": …, "claimId": …}` — keep
+BOTH for every settle below (the `claimId` makes a settle act on YOUR
+claim only, never on a re-claim another worker took after yours
+lapsed — task 1622), through step 9 — or `{"result": "nothing-claimable"}` (run
 directly with nothing queued, or another worker holds it: carry on, and
 pass `""` there, which retires nothing).
 
 **Every STOP after this claim RELEASES it** (task 1575) — every "stop"
 below means: report, then
 ```bash
-python3 .virgil/scripts/library/queue_slot.py release --kind authenticate --citekey <citekey> --requested-at "<requestedAt from the claim, or empty>" --error "<one line: why you stopped>"
+python3 .virgil/scripts/library/queue_slot.py release --kind authenticate --citekey <citekey> --requested-at "<requestedAt from the claim, or empty>" --claim-id "<claimId from the claim, or empty>" --error "<one line: why you stopped>"
 ```
 then stop. A claim left behind stays `running` for an hour: the app
 refuses the user's re-file as "already being processed" and merge-bibs
@@ -700,7 +702,7 @@ review-manifest row in place: the request is still live.
    Never edit that manifest by hand; this door is the only writer on the
    skill side (task 1041):
    ```bash
-   python3 .virgil/scripts/library/queue_slot.py retire --kind authenticate --citekey <citekey> --requested-at "<requestedAt from the claim, or empty>"
+   python3 .virgil/scripts/library/queue_slot.py retire --kind authenticate --citekey <citekey> --requested-at "<requestedAt from the claim, or empty>" --claim-id "<claimId from the claim, or empty>"
    rm -rf <runDir>
    ```
 

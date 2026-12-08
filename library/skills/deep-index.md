@@ -136,16 +136,21 @@ on a re-claim another worker took — task 1622) — or `{"result": "nothing-cla
 directly with nothing queued, or another worker holds it: carry on, and
 pass `""` there, which retires nothing).
 If a coexisting `paper-review` request will be incorporated in this pass
-(§2), claim it the same way (`--kind paper-review`) and keep its
-`requestedAt` too.
+(§2), claim it the same way and keep ITS `requestedAt` and `claimId` too —
+it is a second claim, settled by its own token everywhere below:
+```bash
+python3 .virgil/scripts/library/queue_slot.py claim --kind paper-review --citekey $ARGUMENTS
+```
 
 **Renew the claim at the start of EVERY convergence pass** (task 1622).
 The loop has no cap, and a claim not renewed for an hour reads as
-abandoned — another worker may re-claim the paper and run beside you:
+abandoned — another worker may re-claim the paper and run beside you.
+Renew EVERY claim you hold — the `paper-review` one too, when you took it:
 ```bash
 python3 .virgil/scripts/library/queue_slot.py renew --kind deepIndex --citekey $ARGUMENTS --requested-at "<requestedAt from §Claim, or empty>" --claim-id "<claimId from §Claim, or empty>"
+python3 .virgil/scripts/library/queue_slot.py renew --kind paper-review --citekey $ARGUMENTS --requested-at "<paper-review requestedAt, or empty>" --claim-id "<paper-review claimId, or empty>"
 ```
-`{"result": "renewed"}` — carry on. `"lost"` — the claim is no longer
+`{"result": "renewed"}` — carry on. `"lost"` — that claim is no longer
 yours (the user re-filed, or it lapsed and was re-claimed): finish the
 pass you are in, then stop without retiring. (`"not-claimed"` — you
 claimed nothing; carry on.)
@@ -156,8 +161,11 @@ pass, any error that ends the run before §7. Report first, then:
 ```bash
 python3 .virgil/scripts/library/queue_slot.py release --kind deepIndex --citekey $ARGUMENTS --requested-at "<requestedAt from §Claim, or empty>" --claim-id "<claimId from §Claim, or empty>" --error "<one line: the stall reason or error>"
 ```
-(and the same for a claimed `paper-review`, `--kind paper-review` with its
-own `requestedAt`). A claim left behind stays `running` for an hour — the
+and the same for a claimed `paper-review`, with ITS token:
+```bash
+python3 .virgil/scripts/library/queue_slot.py release --kind paper-review --citekey $ARGUMENTS --requested-at "<paper-review requestedAt, or empty>" --claim-id "<paper-review claimId, or empty>" --error "<one line: the stall reason or error>"
+```
+A claim left behind stays `running` for an hour — the
 app refuses the user's re-file as "already being processed" and merge-bibs
 refuses to start. Released, the request is `failed`: re-fileable at once,
 re-dispatched by the next `/library/index-pending`, `poisoned` after three
@@ -655,8 +663,12 @@ It finds the request in `<citekey>-deepindex.json` or the legacy
 `<citekey>-richindex.json`, leaves a `<slot>.done` marker and removes the
 entry — only if it is still the request you claimed (one re-filed mid-run
 stays queued: `"superseded"`). If a coexisting `paper-review` request was
-also claimed and processed in this pass, retire it the same way
-(`--kind paper-review --requested-at` its own claim). `{"result":
+also claimed and processed in this pass, retire it the same way, with ITS
+token:
+```bash
+python3 .virgil/scripts/library/queue_slot.py retire --kind paper-review --citekey $ARGUMENTS --requested-at "<paper-review requestedAt, or empty>" --claim-id "<paper-review claimId, or empty>"
+```
+`{"result":
 "nothing-queued"}` / `"not-claimed"` is fine — a deep index run directly,
 not from the queue, has nothing to retire.
 
