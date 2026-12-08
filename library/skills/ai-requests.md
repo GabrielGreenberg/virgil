@@ -120,15 +120,17 @@ A queue entry is an AI request when **any** of these is true:
    ```bash
    python3 .virgil/scripts/library/queue_slot.py claim --kind <kind> --citekey <citekey>
    ```
-   It prints `{"result": "claimed", "requestedAt": …}` — keep that
-   `requestedAt` for step 3 — or `{"result": "nothing-claimable"}`
+   It prints `{"result": "claimed", "requestedAt": …, "claimId": …}` — keep
+   BOTH for every settle below (the `claimId` makes a settle act on YOUR
+   claim only, never on a re-claim another worker took after yours
+   lapsed — task 1622), through step 3 — or `{"result": "nothing-claimable"}`
    (another worker holds it: skip this request).
 
    **A claimed request you cannot finish is RELEASED, never left
    claimed** (task 1575) — every "do not retire" below means: report,
    then
    ```bash
-   python3 .virgil/scripts/library/queue_slot.py release --kind <kind> --citekey <citekey> --requested-at "<requestedAt from the step-2 claim>" --error "<one line: why it stopped>"
+   python3 .virgil/scripts/library/queue_slot.py release --kind <kind> --citekey <citekey> --requested-at "<requestedAt from the step-2 claim>" --claim-id "<claimId from the step-2 claim>" --error "<one line: why it stopped>"
    ```
    and go on to the next request. A claim left behind stays `running` for
    an hour (the app refuses the user's re-file as "already being
@@ -251,7 +253,7 @@ A queue entry is an AI request when **any** of these is true:
    matching row from `.virgil/queue/pending-reviews.json` (never edit that
    manifest by hand):
    ```bash
-   python3 .virgil/scripts/library/queue_slot.py retire --kind <kind> --citekey <citekey> --requested-at "<requestedAt from the step-2 claim>"
+   python3 .virgil/scripts/library/queue_slot.py retire --kind <kind> --citekey <citekey> --requested-at "<requestedAt from the step-2 claim>" --claim-id "<claimId from the step-2 claim>"
    ```
 
 4. **Report.** Print a final summary of what you did per request:

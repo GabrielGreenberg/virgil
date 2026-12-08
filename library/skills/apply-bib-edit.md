@@ -82,15 +82,17 @@ All paths below are relative to the library root.
    ```bash
    python3 .virgil/scripts/library/queue_slot.py claim --kind bib-edit --citekey <citekey>
    ```
-   It prints `{"result": "claimed", "requestedAt": …}` — keep that
-   `requestedAt` for step 7 — or `{"result": "nothing-claimable"}` (run
+   It prints `{"result": "claimed", "requestedAt": …, "claimId": …}` — keep
+   BOTH for every settle below (the `claimId` makes a settle act on YOUR
+   claim only, never on a re-claim another worker took after yours
+   lapsed — task 1622), through step 7 — or `{"result": "nothing-claimable"}` (run
    directly with nothing queued, or another worker holds it: carry on, and
    pass `""` there, which retires nothing).
 
    **Every STOP after this claim RELEASES it** (task 1575) — report first,
    then:
    ```bash
-   python3 .virgil/scripts/library/queue_slot.py release --kind bib-edit --citekey <citekey> --requested-at "<requestedAt from step 1>" --error "<one line: why you stopped>"
+   python3 .virgil/scripts/library/queue_slot.py release --kind bib-edit --citekey <citekey> --requested-at "<requestedAt from step 1>" --claim-id "<claimId from step 1>" --error "<one line: why you stopped>"
    ```
    A claim left behind stays `running` for an hour: the app refuses the
    user's re-save as "already being processed" and merge-bibs refuses to
@@ -317,7 +319,7 @@ All paths below are relative to the library root.
 
 7. **Mark the queue entry done** through the queue-slot door:
    ```bash
-   python3 .virgil/scripts/library/queue_slot.py retire --kind bib-edit --citekey <citekey> --requested-at "<requestedAt from step 1>"
+   python3 .virgil/scripts/library/queue_slot.py retire --kind bib-edit --citekey <citekey> --requested-at "<requestedAt from step 1>" --claim-id "<claimId from step 1>"
    ```
    (It moves `<citekey>-bibedit.json` → `<citekey>-bibedit.done`, rotating an
    older `.done` out of the way first — only if it is still the request you

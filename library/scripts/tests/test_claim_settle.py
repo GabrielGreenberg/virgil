@@ -18,6 +18,7 @@ Run: python3 library/scripts/tests/test_claim_settle.py
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -254,6 +255,115 @@ def test_cli_claim_id_round_trip(tmp_path, capsys):
     assert _read(path)["claimId"] == b["claimId"]
     assert _cli(capsys, "renew", *common, "--claim-id", b["claimId"])["result"] == "renewed"
     assert _cli(capsys, "retire", *common, "--claim-id", b["claimId"])["result"] == "retired"
+
+
+
+def test_a_second_claim_held_by_one_run_is_settled_by_its_own_token(tmp_path, capsys):
+    """deep-index holds TWO claims for its uncapped loop — deepIndex and a
+    coexisting paper-review (task 1724). The paper-review claim is renewed
+    and settled by ITS token: once it lapses and another worker re-claims
+    it, the first run's settles are refused, while renewing it in time
+    keeps it the run's own."""
+    lib = str(_lib(tmp_path))
+    for kind in ("deepIndex", "paper-review"):
+        _cli(capsys, "write", "--kind", kind, "--citekey", "a", "--library", lib)
+    di = _cli(capsys, "claim", "--kind", "deepIndex", "--citekey", "a", "--library", lib)
+    pr = _cli(capsys, "claim", "--kind", "paper-review", "--citekey", "a", "--library", lib)
+    assert di["result"] == pr["result"] == "claimed" and di["claimId"] != pr["claimId"]
+    pr_path = queue_slot.request_path(Path(lib), "paper-review", citekey="a")
+    pr_args = ["--kind", "paper-review", "--citekey", "a", "--library", lib,
+               "--requested-at", pr["requestedAt"]]
+
+    _lapse(pr_path)  # renewed in time: still the run's own
+    assert _cli(capsys, "renew", *pr_args, "--claim-id", pr["claimId"])["result"] == "renewed"
+    assert queue_slot.claim_request(pr_path) is None
+
+    _lapse(pr_path)  # NOT renewed: abandoned, and another worker re-claims it
+    other = _cli(capsys, "claim", "--kind", "paper-review", "--citekey", "a", "--library", lib)
+    assert other["result"] == "claimed" and other["claimId"] != pr["claimId"]
+    assert _cli(capsys, "renew", *pr_args, "--claim-id", pr["claimId"])["result"] == "lost"
+    assert _cli(capsys, "release", *pr_args, "--claim-id", pr["claimId"],
+                "--error", "stalled")["result"] == "superseded"
+    assert _cli(capsys, "retire", *pr_args, "--claim-id", pr["claimId"])["result"] == "superseded"
+    cur = _read(pr_path)
+    assert cur["status"] == "running" and cur["claimId"] == other["claimId"]
+    assert cur.get("attempts", 0) == 0  # the stale release charged no failure
+
+    # the deepIndex claim, untouched by any of that, still settles normally
+    di_args = ["--kind", "deepIndex", "--citekey", "a", "--library", lib,
+               "--requested-at", di["requestedAt"], "--claim-id", di["claimId"]]
+    assert _cli(capsys, "retire", *di_args)["result"] == "retired"
+
+
+# ── census: every claiming skill settles by its claim's token ──────────
+
+SKILL_ROOTS = (ROOT / "library", ROOT / "editor")
+_CLAIM = re.compile(r"queue_slot\.py\"?\s+claim(\s|$)")
+_SETTLE = re.compile(r"queue_slot\.py\"?\s+(release|retire|renew)(\s|$)")
+
+
+def _skill_markdown(roots) -> list[Path]:
+    out = []
+    for root in roots:
+        for p in sorted(root.rglob("*.md")):
+            if any(part in ("node_modules", "__tests__") for part in p.parts):
+                continue
+            out.append(p)
+    return out
+
+
+def _logical_lines(text: str):
+    """(first line number, joined line) — shell `\\` continuations folded,
+    so a settle split over lines is checked as one command."""
+    buf, start = "", None
+    for n, line in enumerate(text.splitlines(), 1):
+        if start is None:
+            start = n
+        if line.rstrip().endswith("\\"):
+            buf += line.rstrip()[:-1] + " "
+            continue
+        yield start, buf + line
+        buf, start = "", None
+    if start is not None:
+        yield start, buf
+
+
+def claim_settle_violations(base: Path = ROOT, roots=SKILL_ROOTS) -> tuple[list[Path], list[str]]:
+    """The claiming skills (DERIVED: every skill markdown that runs
+    `queue_slot.py claim`) and every `release`/`retire`/`renew` line in
+    them that omits `--claim-id` (task 1724 — task 1622's token is the
+    skill base's one ownership contract, not a deep-index special)."""
+    claimers, bad = [], []
+    for p in _skill_markdown(roots):
+        text = p.read_text(encoding="utf-8")
+        if not _CLAIM.search(text):
+            continue
+        claimers.append(p)
+        for n, line in _logical_lines(text):
+            if _SETTLE.search(line) and "--claim-id" not in line:
+                bad.append(f"{p.relative_to(base)}:{n}: settles a claim without --claim-id")
+    return claimers, bad
+
+
+def test_every_settle_in_a_claiming_skill_names_its_claim():
+    claimers, bad = claim_settle_violations()
+    names = {p.name for p in claimers}
+    assert "deep-index.md" in names and "index-paper.md" in names, names  # derivation alive
+    assert not bad, "\n".join(bad)
+
+
+def test_the_census_catches_a_missing_claim_id(tmp_path):
+    skills = tmp_path / "library" / "skills"
+    skills.mkdir(parents=True)
+    (skills / "x.md").write_text(
+        "python3 queue_slot.py claim --kind index --citekey k\n"
+        "python3 queue_slot.py retire --kind index --citekey k \\\n"
+        "  --requested-at \"$REQ\" --claim-id \"$CID\"\n"
+        "python3 queue_slot.py release --kind index --citekey k --requested-at \"$REQ\"\n")
+    (skills / "unclaiming.md").write_text("python3 queue_slot.py retire --kind index\n")
+    claimers, bad = claim_settle_violations(tmp_path, (tmp_path / "library",))
+    assert [p.name for p in claimers] == ["x.md"]
+    assert bad == ["library/skills/x.md:4: settles a claim without --claim-id"]
 
 
 if __name__ == "__main__":
