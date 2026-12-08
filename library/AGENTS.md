@@ -570,7 +570,8 @@ never asks it is, and `e.get("citekey") == citekey` type-checks perfectly.
 Three rules it earned (task 371):
 
 - **A rename planner asks it too.** `fuzzy_citekey_disambiguate` compares a
-  freshly built candidate against the STORED key. Raw, a candidate that
+  freshly built candidate against the STORED keys (since task 1737 through
+  `_citekey_mint.normalize_key`, the same NFC form, over the file's taken set). Raw, a candidate that
   differs only by form reads as new, and the planner schedules a rename that
   renormalizes the `.bib` while leaving the catalog on the old spelling —
   *manufacturing* the drift the predicate defangs.

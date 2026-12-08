@@ -284,13 +284,19 @@ Citekey rules (matches the project convention from
   `\cite{graffara2002shifting}` resolves cleanly.
 - **Same surname, different person** (David K. Lewis vs. Karen S.
   Lewis): year alone disambiguates if the years differ. Use plain
-  `lewis1979scorekeeping`, `lewis2020speaker` — no alphabetic suffix
-  needed. Reserve `a`/`b`/`c` for genuinely-same-author same-year
-  collisions.
+  `lewis1979scorekeeping`, `lewis2020speaker` — no suffix needed. The
+  same holds within one year: `lewis1979scorekeeping` and
+  `lewis1979attitudes` differ by title word and do not collide.
 - "Same author dash" entries (`———. 1969.`): reuse the previous entry's
   last name with the new year + titleword, e.g. `burge1977belief`.
-- Collisions (two distinct works → same key): append `a`, `b`, `c` in
-  source order, e.g. `bach2002a`, `bach2002b`.
+- Collisions (two distinct works → the SAME key): the first in source
+  order keeps it; do not hand-mint the other. Emit it under the same key
+  and let §Disambiguate re-key it — it runs the ONE collision ladder
+  (`_citekey_mint.mint_distinct_key`, shared with the populate script):
+  the later work's next title word, then journal initials, then publisher
+  initials, then the natural key plus `b`, `c`, … — the title word is kept,
+  e.g. `bach2002giorgione`, `bach2002giorgioneb`. A hand-minted variant
+  would disagree with what the scripts mint for the same pair of works.
 - **Pre-existing alphabetic disambiguators take precedence.** If the
   printed bibliography itself already disambiguates two same-year
   entries with `(2018a)` / `(2018b)` (or `(2018a)` cited inline as
@@ -405,9 +411,12 @@ Field rules:
 Order entries to match the order of the body's itemize bibliography
 (which already mirrors the printed paper).
 
-This file is **self-contained** — do not look up or merge entries from
-`master.bib`. Each paper's `references.bib` is its own namespace; cross-
-paper deduplication is a future feature.
+Each paper's `references.bib` is its own **namespace**: its citekeys are
+this paper's (never re-keyed to `master.bib`'s), and there is no cross-paper
+deduplication here. That is about KEYS, not about where an entry's
+CONTENT comes from — a work the itemized References cannot supply is found
+Library-first, per §Bibliography synthesis (a covering `master.bib` entry
+wins and is copied verbatim) and `_find-or-surface.md`.
 
 ### Populate from itemized References (script path)
 
@@ -424,21 +433,29 @@ in `references.bib` — matched by first-author surname + year + first
 significant title word, under whatever citekey it carries — and reports
 them as `dupes`. So a re-run adds nothing, and on a bib that came with
 the source (or was partly hand-built) it tops up only the missing works.
-Two genuinely distinct works that share surname/year/title-word still
-get `<key>-2`.
+Two genuinely distinct works that share surname/year/title-word are
+keyed by the same collision ladder §Disambiguate runs (the later one
+gets its next title word, e.g. `burge1973proper`) — never a numeric
+suffix.
 
 ### Disambiguate colliding citekeys
 
-When emitted citekeys collide on same-surname-same-year-same-titleword
-patterns (kehler-style author-heavy bibliographies):
+When two distinct entries carry the same natural key — an exact
+duplicate (hand-built or merged), or a legacy numeric-suffixed twin from
+an older populate run (kehler-style author-heavy bibliographies):
 
 ```bash
 python3 .virgil/scripts/library/fuzzy_citekey_disambiguate.py papers/$ARGUMENTS
 ```
 
-The disambiguator uses title second-word / journal-initials /
-publisher-initials before falling back to year-letter suffixes;
-rewrites every `\cite{}`-family call in `main.tex` accordingly.
+The first comer keeps the natural key; every later twin is re-keyed by
+the ONE collision ladder (`_citekey_mint.py`, see §Build the citekey
+table → Collisions). Entries that only share author and year
+(`lewis1979scorekeeping` / `lewis1979attitudes`) are left alone, and a
+re-run is a no-op. A legacy twin's `\cite{}`-family calls in `main.tex`
+follow its rename; an exact duplicate's cites cannot be told apart, so
+the script reports the re-keyed twin (`note: … retarget by hand`) —
+retarget those cites yourself.
 
 ## Step 3g — Rewrite inline citations
 
