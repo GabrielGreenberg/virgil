@@ -8,9 +8,10 @@ the `_doctrine.md` §0 Automatic decisions section for the contract.
 Policy (post-2026-05 rewrite):
 
 - **`metadataLock: true` on the catalog row** is the **only**
-  refusal condition. The caller signals `DEEP_INDEX_STALLED` and
-  appends a `deep-index-blocked` notification (same channel as the
-  three-iteration validator abort). `metadataLock` (camelCase) is the
+  refusal condition. The caller (di-preflight) reports
+  `PREFLIGHT_BLOCKED reason=metadata-lock`; deep-index's one stall exit
+  emits `DEEP_INDEX_STALLED` and appends the `deep-index-blocked`
+  notification (same door as the three-iteration validator abort). `metadataLock` (camelCase) is the
   exact catalog key this script reads; `metadata-lock` is the kebab
   *reason token* the STALLED banner prints, and the two are not
   interchangeable. See `_doctrine.md` §4 for the set-it recipe.
@@ -341,8 +342,9 @@ def _apply(
         }
 
     # The only block: an explicit metadata lock on the catalog row.
-    # Caller maps this to DEEP_INDEX_STALLED (reason token
-    # `metadata-lock`) + a deep-index-blocked notification.
+    # di-preflight maps this to PREFLIGHT_BLOCKED reason=metadata-lock;
+    # deep-index's stall exit turns that into DEEP_INDEX_STALLED + one
+    # deep-index-blocked notification.
     # See _doctrine.md §4.
     #
     # ORDERING IS DELIBERATE: the lock is checked AFTER the kind and

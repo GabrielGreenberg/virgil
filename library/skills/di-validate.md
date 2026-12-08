@@ -84,6 +84,22 @@ empty-state template — lives HERE, in Step 9.5 below.
 runs it (every pass, after steps 1–9) and points here for everything
 else.
 
+## Verdict (Step 3i emits exactly one, on its own line)
+
+The orchestrator reads this, so it is greppable and terminal:
+
+- `VALIDATE_OK` — the gate cleared (no scope violations, no **new**
+  continuity findings); the pass may continue.
+- `VALIDATE_BLOCKED reason=<token>` — the gate refused the pass. Print the
+  remaining blockers above the keyword line. `<token>` is one of the
+  STALLED reason tokens in [_doctrine.md](_doctrine.md) §0; this skill's
+  one producer is the three-iteration abort → `reason=validator-abort`.
+
+This skill **never prints a `DEEP_INDEX_*` keyword** and never appends
+the `deep-index-blocked` notification — both belong to the orchestrator,
+which acts on this verdict once ([deep-index.md](deep-index.md) §Stall
+exit). Invoked standalone, the verdict is the whole report.
+
 ## Step 3i — Pgmark validation (hard gate)
 
 ```bash
@@ -231,10 +247,10 @@ free pass-2 win.
 ### Three-iteration abort
 
 If three iterations fail to clear all blockers, **abort**: leave
-`indexed.state` unchanged (do not write `deepIndexed`), append a
-notification with `kind: "deep-index-blocked"` (see the
-orchestrator's step 6 for shape, swap the kind), and signal the
-orchestrator to emit `DEEP_INDEX_STALLED` (see `_doctrine.md` §0).
+`indexed.state` unchanged (do not write `deepIndexed`), print the
+remaining blockers, and emit `VALIDATE_BLOCKED reason=validator-abort`
+(§Verdict) and stop. The notification, the stalled banner and the claim
+release are the orchestrator's ([deep-index.md](deep-index.md) §Stall exit).
 Do not silently downgrade the validator severity to `warn` — that
 is the failure mode this skill exists to prevent.
 

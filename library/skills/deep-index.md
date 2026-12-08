@@ -187,6 +187,47 @@ converged-resume short-circuit below — a converged paper is a successful
 completion, never a release (released, a re-request of a finished paper
 would be charged as a failure and `poisoned` on the third).
 
+### Stall exit — the one door (task 1726)
+
+Every `DEEP_INDEX_STALLED` this pass emits leaves through THIS paragraph,
+whichever step found the stall. A subskill never stalls the pass itself:
+it prints one verdict line and stops, and this orchestrator acts on it —
+so each stall yields exactly one notification, one banner and one release.
+
+**Subskill verdict contract.** A subskill that can end the pass prints,
+as its final line, exactly one of `<SKILL>_OK` /
+`<SKILL>_BLOCKED reason=<token>`, where `<token>` is one of the STALLED
+reason tokens in [_doctrine.md](_doctrine.md) §0. It never prints a
+`DEEP_INDEX_*` keyword and never appends the `deep-index-blocked`
+notification — both are this door's. The producers, stated once:
+
+| Producer | Verdict keyword | Tokens | Acted on at |
+|---|---|---|---|
+| [di-preflight.md](di-preflight.md) | `PREFLIGHT_BLOCKED` | `extraction-empty-body`, `metadata-lock` | §Step 0 |
+| [di-clean-prose.md](di-clean-prose.md) | `CLEAN_PROSE_BLOCKED` | `metadata-lock` | §Steps 3a / 3b / 3c |
+| [di-validate.md](di-validate.md) | `VALIDATE_BLOCKED` | `validator-abort` | §Step 3i |
+| this orchestrator (convergence loop) | — | `pathological-loop` | [_doctrine.md](_doctrine.md) §Convergence |
+
+A dispatched subskill in this table whose output carries neither its
+`_OK` nor its `_BLOCKED` keyword has violated the contract: treat it as a
+block (copy the closest token, or `validator-abort` if none fits), never
+as OK.
+
+**On a stall, in this order:**
+
+1. Leave `indexed.state` untouched — never write `deepIndexed`.
+2. Append ONE `deep-index-blocked` notification through the §6 door
+   (`append_inbox_item.py --item-file`), with §6's shape and two changes:
+   `"kind": "deep-index-blocked"` and
+   `"summary": "Deep-index stalled on $ARGUMENTS: <token> — <the cause line the subskill printed above its verdict>"`.
+3. Write the §Output-format stalled banner with `Reason: <token>` copied
+   verbatim, and persist `DEEP_INDEX_STALLED` as the summary log's last line.
+4. Release the claim(s) per §Claim with `--error "<token>"`.
+
+Run nothing after the stalling step: a later subskill over a locked row
+reaches the very rewrite the lock forbids, and over an aborted validator
+writes a pass the gate refused.
+
 ### Preflight: Resume vs. fresh
 
 **Default is resume.** Before doing anything else, check the catalog
@@ -307,10 +348,7 @@ branch dispatches no subskills at all, re-emits the prior keyword and
 retires its claim (§7).
 
 **If di-preflight reports `PREFLIGHT_BLOCKED reason=<token>`**, stop the
-pass: leave `indexed.state` untouched, append ONE `deep-index-blocked`
-notification (this orchestrator is its only appender for a Step 0 block),
-emit the §Output-format stalled banner with `Reason: <token>` copied
-verbatim, and release the claim (§Claim) with `--error "<token>"`. The tokens are the STALLED vocabulary in
+pass through §Stall exit, with `Reason: <token>` copied verbatim. The tokens are the STALLED vocabulary in
 [_doctrine.md](_doctrine.md) §0; di-preflight's producers today are Step
 0.0 (`extraction-empty-body`) and Step 0.2 (`metadata-lock`). Do not run
 §1 — a preprocessing pass over an empty body produces a clean-looking log
@@ -462,6 +500,9 @@ each subskill writing its own audit trail to the run summary.
 Run `/library/di-clean-prose $ARGUMENTS`. Covers header / `\maketitle`
 cleanup (3a), heading hierarchy (3b), and `\pgmark` alignment (3c).
 See [di-clean-prose.md](di-clean-prose.md) for full narrative.
+**If di-clean-prose reports `CLEAN_PROSE_BLOCKED reason=<token>`** (the
+metadata lock held a pinned field its §3a cover-page correction would
+rewrite), stop the pass through §Stall exit — do not run §3d onward.
 
 #### Step 3d — Footnote recovery (Tier 0 → Tier 4) → `/library/recover-footnotes`
 
@@ -489,9 +530,9 @@ See [di-examples.md](di-examples.md) for full narrative.
 Run `/library/di-validate $ARGUMENTS`. Hard validator gate: scope
 violations are always blockers; continuity findings block only when
 "new vs. baseline." See [di-validate.md](di-validate.md) for full
-narrative. Three iterations failing → abort (leave `indexed.state`
-untouched, append `deep-index-blocked` notification, emit
-`DEEP_INDEX_STALLED` per §Output format, release the claim per §Claim).
+narrative. **If di-validate reports `VALIDATE_BLOCKED reason=<token>`**
+(three iterations failed to clear the blockers → `validator-abort`), stop
+the pass through §Stall exit.
 
 ### 4. Write output
 
@@ -845,10 +886,9 @@ contains only narrow out-of-scope items — `source-missing`,
 DEEP_INDEX_NARROW_RESIDUAL
 ```
 
-**Stalled** (pathological-loop guard fired, OR three-iteration
-validator abort, OR Step 0 reported `PREFLIGHT_BLOCKED reason=<token>` —
-`extraction-empty-body`, or `metadata-lock` (`metadataLock: true` on the
-catalog row with a rewrite pending)):
+**Stalled** (any producer in §Stall exit — the pathological-loop guard,
+or a subskill's `<SKILL>_BLOCKED reason=<token>` verdict; written by that
+door only):
 
 ```
 ⚠ Deep indexing stalled: $ARGUMENTS

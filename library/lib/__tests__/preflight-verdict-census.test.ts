@@ -16,7 +16,8 @@
 // `PREFLIGHT_BLOCKED reason=<token>`, where every token is one of the
 // STALLED reason tokens `_doctrine.md` §0 lists (the orchestrator copies it
 // verbatim into its banner's `Reason:` line). A subskill never prints a
-// `DEEP_INDEX_*` keyword itself — it SIGNALS the orchestrator to.
+// `DEEP_INDEX_*` keyword itself — since task 1726 the whole family reports
+// by verdict (subskill-verdict-census.test.ts).
 //
 // Prose: library/skills/di-preflight.md §Verdict, deep-index.md §Step 0.
 import { readFileSync, readdirSync } from "node:fs";
@@ -89,15 +90,13 @@ describe("preflight verdict: one blocked keyword, one reason vocabulary", () => 
     const offenders: string[] = [];
     for (const rel of subs) {
       const src = read(rel).replace(/\s+/g, " ");
-      const hasVerdict = /^## Verdict/m.test(read(rel));
       for (const m of src.matchAll(/`DEEP_INDEX_[A-Z_]+`/g)) {
         const before = src.slice(Math.max(0, m.index! - 40), m.index!);
-        // A subskill with its own verdict contract names no concrete
-        // orchestrator keyword at all; any other subskill may only ask the
-        // orchestrator to emit one.
-        if (hasVerdict || !/orchestrator to emit $/.test(before)) {
-          offenders.push(`${rel}: …${before}${m[0]}`);
-        }
+        // Since task 1726 no subskill names a concrete orchestrator keyword
+        // at all — not even "signal the orchestrator to emit X": a stall is
+        // a `<SKILL>_BLOCKED` verdict, acted on by deep-index §Stall exit
+        // (subskill-verdict-census.test.ts).
+        offenders.push(`${rel}: …${before}${m[0]}`);
       }
     }
     expect(offenders).toEqual([]);
