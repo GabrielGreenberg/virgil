@@ -209,17 +209,22 @@ gate the pass.
 > has no baseline to compare against and will mark **every**
 > continuity gap as "new". To handle this:
 >
-> 1. **Before** running the preprocessor in [deep-index.md](deep-index.md) §1, copy
->    `papers/$ARGUMENTS/main.tex` to
->    `.virgil/baselines/$ARGUMENTS-pre-deepindex.tex` (`mkdir -p`
->    the dir if missing). This is the snapshot of pre-deep-index
->    state.
+> 1. **The baseline file** is `.virgil/baselines/$ARGUMENTS-pre-deepindex.tex`.
+>    This skill does not take it: when it is missing, deep-index takes it
+>    once, at the time stated in [deep-index.md](deep-index.md) §No prior
+>    baseline — that section is the one owner of *when* the snapshot is
+>    made; never restate it here.
 > 2. **In §3i**, if the catalog row's `warnings` is empty, run the
 >    validator a **second time** against the baseline file:
->    `python3 .virgil/scripts/library/pgmark_validate.py .virgil/baselines/$ARGUMENTS-pre-deepindex.tex --baseline-from-catalog`
->    The script doesn't need a special flag for this — the file
->    path is the only required positional. The output is its own
->    gap set (call it `B`).
+>    `python3 .virgil/scripts/library/pgmark_validate.py .virgil/baselines/$ARGUMENTS-pre-deepindex.tex --citekey "$ARGUMENTS" --baseline-from-catalog`
+>    `--citekey` is **required** here: the baseline does not sit at
+>    `papers/<citekey>/main.tex`, so the path cannot name its paper,
+>    and without the flag the validator refuses (exit 2) rather than
+>    read the catalog row of the directory name `baselines`. With it,
+>    the run reads THIS paper's catalog suppressions and checks
+>    against `papers/$ARGUMENTS/$ARGUMENTS.pdf` — the same subject as
+>    the `C` run below, so the two gap sets are comparable. The output
+>    is its own gap set (call it `B`).
 > 3. Re-run on the current `main.tex` to get its gap set (call
 >    it `C`).
 > 4. **Match gaps by `(prev_pgmark, next_pgmark)` pair**, not by
