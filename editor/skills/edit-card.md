@@ -102,7 +102,10 @@ is **mechanical**: the new body/value is supplied by you/chat, not composed here
   **and** `references.bib`; change a cite via [`find-citation`](find-citation.md),
   or rename its citekey via the `renameCitekey` contract op —
   [`sync-bib-to-library`](sync-bib-to-library.md)), `example` (lives in the
-  `.tex`, not a card),
+  `.tex`, not a card), an **archived** card in either form — a snippet in
+  `archive.json` or a card archived in place by the app's Archive button
+  (`archiveForm`, [_card-resolve.md](_card-resolve.md)); restore it first
+  (task 2026-12-08-1733) —
   `bib`/`ai`/`error` (system/derived). The op refuses these rather than desync —
   a **blanket** citation refusal, `--field` included, since "which fields are
   coupled?" is its own drift.

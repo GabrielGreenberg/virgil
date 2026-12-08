@@ -8,10 +8,26 @@ it was handed:
 python3 editor/scripts/card_by_id.py <docPath> <cardId> [--panel <panel>]
 ```
 
-It prints `{found, cardId, panel, filename, listKey, archived, archivedWith,
-cardKind, card}` (exit 0) — `archivedWith` names the archive snippet a card
+It prints `{found, cardId, panel, filename, listKey, archived, archiveForm,
+archivedWith, cardKind, card}` (exit 0) — `archivedWith` names the archive snippet a card
 was archived WITH its text (task 1193), else null — or
 `{found: false, cardId}` (exit 1) when no sidecar holds the id.
+
+**`archived` means archived in EITHER form** (task 2026-12-08-1733), and
+`archiveForm` says which:
+
+- `"snippet"` — the card lives in `archive.json` (set aside by
+  [`archive-card`](archive-card.md)).
+- `"in-place"` — the card carries `archived: true` inside its OWN panel sidecar.
+  This is what the app's per-card **Archive** button writes; the panel lists it
+  under its Archives view. A card archived WITH its text (`archivedWith`) is this
+  form too.
+- `null` — live.
+
+Every op asks the same predicate (`apply_response.archive_form`), so they agree
+with the app: `restore` un-archives either form; `archive` refuses either
+("already archived"); `update` / `move` / `link` refuse either ("restore it
+first").
 
 **An id resolves to ONE card or the script REFUSES** (task 1112). Two panels
 can hold cards sharing an id — a footnote and the citation minted beside it are
