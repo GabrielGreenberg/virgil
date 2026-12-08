@@ -47,6 +47,7 @@ import { textObjectSideReanchorSpec } from "../util/text-object-side-reanchor";
 import { releaseModeB } from "../util/mode-b-release";
 import { buildFloatKey } from "@/floats/float-key";
 import type { DropCtx, ParagraphAnchorApi, Placement } from "../types";
+import { cardRecordDoorOver } from "@/lib/tiptap/card-history-event";
 import type { OriginalAnchor } from "@/lib/types";
 
 function mainCtx(): EditorExtensionsCtx {
@@ -98,6 +99,13 @@ function noteApi(
   editor: Editor,
 ): ParagraphAnchorApi {
   return {
+    record: cardRecordDoorOver(
+      () => [cardRef.card],
+      (step) => {
+        const next = step([cardRef.card]);
+        if (next[0]) cardRef.card = next[0];
+      },
+    ),
     exists: (id) => cardRef.card.id === id,
     getCard: (id) =>
       cardRef.card.id === id ? cardRef.card : undefined,
@@ -310,6 +318,15 @@ describe("task 698 — a dragged cutter card releases its old Mode-B anchor; a h
       },
       modeB,
       ...extra,
+      record:
+        extra.record ??
+        cardRecordDoorOver(
+          () => [cardRef.card],
+          (step) => {
+            const next = step([cardRef.card]);
+            if (next[0]) cardRef.card = next[0];
+          },
+        ),
     };
   }
 

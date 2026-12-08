@@ -254,6 +254,7 @@ describe("task 1506 — 4. drop-mode asks where the card is NOW", () => {
   function ctx(editor: Editor): DropCtx {
     const highlight = { id: "c1", links: [rangeLink("P1", "a1")] };
     const api: ParagraphAnchorApi = {
+      record: { read: () => null, put: () => {} },
       exists: (id) => id === "c1",
       getCard: (id) => (id === "c1" ? (highlight as never) : undefined),
       addTextObjectLink: () => {},

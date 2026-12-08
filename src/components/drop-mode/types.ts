@@ -17,6 +17,7 @@ import type { FootnoteMarkupAttrs } from "@/lib/footnote-source-attrs";
 import type { ReactNode } from "react";
 import type { TextObjectKind } from "@/text-objects/types";
 import type { CardWithLinks } from "@/links/links";
+import type { CardRecordDoor } from "@/lib/tiptap/card-history-event";
 import type {
   ArchivedSnippet,
   BibEntry,
@@ -171,6 +172,14 @@ export interface ParagraphAnchorApi {
     paragraphSnapshot?: string | null,
   ) => void;
   removeTextObjectLink: (id: string, paragraphId: string) => void;
+  /**
+   * The card RECORD door of the store that holds this kind's cards (task
+   * 1722): what makes a re-anchor an event on the undo timeline
+   * (`recordCardEdit`). REQUIRED, so a re-anchorable kind cannot ship
+   * un-undoable — pre-1722 the door came from a pane-level hand-list of the
+   * five carrying stores, which the archive kind was not in.
+   */
+  record: CardRecordDoor;
   /**
    * Phase 4 sidecar capture. If the entity carries a Mode B textRange
    * anchor, persist that anchor's data onto `card.originalAnchor` so

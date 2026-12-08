@@ -70,7 +70,10 @@ export function textObjectSideReanchorSpec(
       // UNDO (task 1677): the move is an event on the one undo timeline. Record
       // it BEFORE the edit — the event holds the card as it is now, and the
       // old mark's strip below joins it, so one Cmd-Z puts card and mark back.
-      recordCardEdit(ctx.mainEditor, id);
+      // Through the adapter's OWN record door (required — task 1722), so every
+      // re-anchorable kind is recorded by construction; a record that fails
+      // forgets the fresh event, so the strip joins nothing unrelated.
+      recordCardEdit(ctx.mainEditor, api.record, id);
       // Phase 4: if the card carries a Mode B textRange anchor, snapshot
       // it onto `card.originalAnchor` BEFORE remove+add wipes the link
       // (note/highlight only — the kinds whose type records one).

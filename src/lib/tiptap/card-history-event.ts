@@ -147,6 +147,18 @@ export function joinFreshCardEvent(editor: EditorLike, tr: Transaction): boolean
   return true;
 }
 
+/**
+ * Forget `editor`'s fresh card event, so nothing joins it any more. For a
+ * gesture that recorded NO event of its own but is about to strip a mark
+ * (task 1722): without this, the strip would join whatever card event an
+ * EARLIER gesture recorded moments ago, and undoing that one would bring back
+ * a mark this gesture had released.
+ */
+export function forgetFreshCardEvent(editor: EditorLike): void {
+  const key = keyOf(editor);
+  if (key) FRESH.delete(key);
+}
+
 /** One store's record door — what a card event needs to swap a card. */
 export interface CardRecordDoor {
   /** The record stored under `id` now (with its list position), or null. */
@@ -159,6 +171,44 @@ export interface CardRecordDoor {
 export interface CardImage {
   record: unknown;
   index: number;
+}
+
+/**
+ * The ONE record door over a card list (task 1722): every store that holds
+ * cards by id — the five carrying stores (`useDormantRevival`) and the archive's
+ * snippets (`useArchive`) — builds its door from this, so "read a card with its
+ * list position" and "make the store hold exactly this image" mean the same
+ * thing everywhere. `writeCards` applies `step` to the store's current list; a
+ * step that changes nothing returns the SAME array, and the writer must then
+ * leave the store untouched.
+ */
+export function cardRecordDoorOver<C extends { id: string }>(
+  getCards: () => readonly C[],
+  writeCards: (step: (cur: readonly C[]) => readonly C[]) => void,
+): CardRecordDoor {
+  return {
+    read(id) {
+      const cards = getCards();
+      const index = cards.findIndex((c) => c.id === id);
+      return index < 0 ? null : { record: cards[index], index };
+    },
+    put(id, image) {
+      writeCards((cur) => {
+        const at = cur.findIndex((c) => c.id === id);
+        if (!image) return at < 0 ? cur : cur.filter((c) => c.id !== id);
+        const record = image.record as C;
+        if (at >= 0) {
+          if (cur[at] === record) return cur;
+          const next = cur.slice();
+          next[at] = record;
+          return next;
+        }
+        const next = cur.slice();
+        next.splice(Math.min(Math.max(image.index, 0), next.length), 0, record);
+        return next;
+      });
+    },
+  };
 }
 
 /** One slot a card event swaps: a store, a card id, and the image the action

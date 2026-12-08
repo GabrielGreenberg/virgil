@@ -30,6 +30,7 @@ import type { PullSeed } from "@/lib/stack/pull-seed";
 import { carryUnknownKeys, loadedCreatedAt, withSidecarEnvelope } from "@/lib/sidecar-migrate";
 import { archiveOriginOf, type ArchiveOrigin, type ArchiveOriginPanel } from "@/lib/archive-origin";
 import type { ReinstateOutcome, RestoreOutcome } from "@/lib/archive-restore-outcome";
+import { cardRecordDoorOver } from "@/lib/tiptap/card-history-event";
 import { usePersistentState } from "./usePersistentState";
 import { useReconcileModeAAnchors } from "./useReconcileModeAAnchors";
 import {
@@ -502,9 +503,26 @@ export function useArchive(docId: string | null) {
   // render-derived consumers keep reading `snippets`.
   const getSnippets = useCallback(() => stateRef.current.snippets, [stateRef]);
 
+  // The RECORD door (task 1722): what a card event on the undo timeline swaps
+  // when an archived snippet is MOVED to another paragraph (a drop). Built by
+  // the one door-over-a-card-list the carrying stores use, through `update`.
+  const record = useMemo(
+    () =>
+      cardRecordDoorOver(
+        () => stateRef.current.snippets,
+        (step) =>
+          update((prev) => {
+            const next = step(prev.snippets);
+            return next === prev.snippets ? prev : { ...prev, snippets: next as ArchivedSnippet[] };
+          }),
+      ),
+    [stateRef, update],
+  );
+
   return useMemo(
     () => ({
       getSnippets,
+      record,
       snippets: state.snippets,
       archiveContent,
       archiveFromSeed,
@@ -524,6 +542,7 @@ export function useArchive(docId: string | null) {
     }),
     [
       getSnippets,
+      record,
       state.snippets,
       archiveContent,
       archiveFromSeed,
