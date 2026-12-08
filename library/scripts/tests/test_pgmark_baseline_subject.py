@@ -24,7 +24,7 @@ Contracts pinned:
      (citekey, library, PDF `papers/<ck>/<ck>.pdf`).
   4. A non-canonical path without `--baseline-from-catalog` still validates.
 
-Run:  python3 test_pgmark_baseline_subject.py
+Run:  python3 tests/test_pgmark_baseline_subject.py
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent  # library/scripts
 sys.path.insert(0, str(HERE))
 
 import pgmark_validate  # noqa: E402

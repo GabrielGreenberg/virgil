@@ -72,7 +72,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _tools import citekey_matches, suppression_categories_from_catalog  # noqa: E402
+from _tools import (  # noqa: E402
+    UnsafeCitekey,
+    citekey_matches,
+    paper_folder,
+    suppression_categories_from_catalog,
+)
 from _library_root import LibraryNotFound, resolve_library_root  # noqa: E402
 
 
@@ -629,10 +634,10 @@ def _resolve_subject(
             lib = resolve_library_root(None)
         except LibraryNotFound:
             lib = None
-    if canonical and tex_path.parent.name == citekey and library is None:
+    if canonical and library is None and citekey_matches(tex_path.parent.name, citekey):
         paper_dir: Path | None = tex_path.parent
     else:
-        paper_dir = lib / "papers" / citekey if lib is not None else None
+        paper_dir = paper_folder(lib, citekey) if lib is not None else None
     pdf = paper_dir / f"{citekey}.pdf" if paper_dir is not None else None
     return Subject(citekey=citekey, library=lib, pdf=pdf)
 
@@ -913,7 +918,7 @@ def main() -> int:
 
     try:
         subject: Subject | None = _resolve_subject(tex_path, args.citekey, args.library)
-    except LibraryNotFound as e:
+    except (LibraryNotFound, UnsafeCitekey) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     except SubjectUnresolved as e:
