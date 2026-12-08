@@ -844,6 +844,7 @@
 
   /* Interaction */
   --ring-drag-target: #fcd34d; /* drop-target highlight ring (≈ amber-300) */
+  --fill-drag-target: color-mix(in srgb, var(--ring-drag-target) 12%, transparent); /* drop-target wash — src/lib/drop-target-style.ts */
 
   /* Library-wide editing fonts. Pinned to the Virgil editor display fonts
      so every indexed paper renders in one consistent face regardless of

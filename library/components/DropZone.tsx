@@ -1,6 +1,7 @@
 "use client";
 
 import { FONT_SERIF } from "@/lib/font-stacks";
+import { DROP_TARGET_FILL, dropTargetOutline } from "@/lib/drop-target-style";
 
 interface Props {
   dragActive: boolean;
@@ -21,8 +22,8 @@ export default function DropZone({ dragActive, children }: Props) {
         // force the page to scroll instead of the right detail pane.
         flex: 1,
         minHeight: 0,
-        outline: dragActive ? "3px dashed var(--accent)" : "none",
-        outlineOffset: -8,
+        outline: "none",
+        ...dropTargetOutline(dragActive, { dashed: true, width: 3, offset: -8, fill: false }),
         borderRadius: "var(--radius-sm)",
       }}
     >
@@ -32,7 +33,9 @@ export default function DropZone({ dragActive, children }: Props) {
           style={{
             position: "absolute",
             inset: 0,
-            background: "color-mix(in oklab, var(--accent) 6%, transparent)",
+            // The wash lives on this overlay (it carries the label), so the
+            // ring above paints with `fill: false`.
+            background: DROP_TARGET_FILL,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",

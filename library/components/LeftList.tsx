@@ -52,6 +52,7 @@ import { useFittedColumns } from "@library/hooks/useFittedColumns";
 import LibrarySearchInput from "./LibrarySearchInput";
 import { iconHint } from "@/components/Hint";
 import type { RowDotTone } from "@library/hooks/useRowDotState";
+import { dropTargetOutline } from "@/lib/drop-target-style";
 
 // The header grid and every row consume ONE inherited template var
 // (COL_TEMPLATE_VAR / COL_TEMPLATE_REF from list-columns.ts), defined on the
@@ -618,8 +619,9 @@ export default function LeftList({
         className="panel-scroll"
         style={{
           flex: 1,
-          outline: dropHighlight ? "2px solid var(--accent)" : "none",
+          outline: "none",
           outlineOffset: -2,
+          ...dropTargetOutline(dropHighlight),
         }}
       >
         {filtered.length === 0 ? (

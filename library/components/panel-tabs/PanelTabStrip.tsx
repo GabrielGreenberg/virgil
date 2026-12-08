@@ -37,6 +37,7 @@ import { ANCHORED_MENU_PLACEMENTS } from "@/components/menu/AnchoredMenu";
 import { MenuActionRow } from "@/components/menu/MenuActionRow";
 import { MenuSectionLabel, MenuSeparator } from "@/components/menu/MenuChrome";
 import { iconHint } from "@/components/Hint";
+import { dropTargetOutline } from "@/lib/drop-target-style";
 
 // F#15 — the occupancy ladder this strip pioneered (inactive tabs absorb the
 // squeeze first and ellipsize their names to a floor; the active tab resists;
@@ -619,14 +620,11 @@ export function PanelTabStrip({
                   ...dragProps,
                   style: {
                     opacity: isDragging ? 0.5 : 1,
-                    outline: isDropTarget
-                      ? "2px solid var(--accent)"
-                      : undefined,
-                    outlineOffset: isDropTarget ? -2 : undefined,
                     borderRadius: isDropTarget ? "var(--pod-radius)" : undefined,
-                    // Shaded fill so the drop-ready target reads as a box, not
-                    // just a ring (the affordance Gabriel named, task 089).
-                    background: isDropTarget ? "var(--accent-light)" : undefined,
+                    // Ring + shaded fill so the drop-ready target reads as a
+                    // box, not just a ring (the affordance Gabriel named, task
+                    // 089) — the ONE drop-target spelling (task 2026-12-08-1731).
+                    ...dropTargetOutline(isDropTarget),
                   },
                 }}
               >
@@ -803,7 +801,7 @@ const BackgroundTab = forwardRef<
       // resting on the pod/header bg (task 1381 — this and the three icon
       // buttons below were imperative `style.background` writes at three
       // different alphas). Withheld while a drag-drop target, so the
-      // accent-light highlight isn't overwritten; the inline `background` is
+      // drop-target fill isn't overwritten; the inline `background` is
       // left unset otherwise, because an inline value would beat `:hover`.
       className={isDropTarget ? undefined : "hover-on-dark"}
       style={{
@@ -823,10 +821,10 @@ const BackgroundTab = forwardRef<
         height: 32,
         opacity: isDragging ? 0.5 : 1,
         cursor: dragProps.draggable ? "grab" : "default",
-        outline: isDropTarget ? "2px solid var(--accent)" : "none",
-        outlineOffset: isDropTarget ? -2 : 0,
+        outline: "none",
+        outlineOffset: 0,
         borderRadius: "var(--radius-md)",
-        background: isDropTarget ? "var(--accent-light)" : undefined,
+        ...dropTargetOutline(isDropTarget),
         paddingLeft: hasPin ? 4 : 0,
         paddingRight: hasTrailing ? 4 : 0,
       }}

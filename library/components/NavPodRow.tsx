@@ -3,6 +3,7 @@
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import { activatableProps } from "@/lib/activatable-props";
 import { withFocusIndicator } from "@/components/focus-indicator";
+import { dropTargetOutline } from "@/lib/drop-target-style";
 
 /**
  * THE row of a `NavPod` — and its empty hint. Both stacked pods of the
@@ -75,11 +76,7 @@ export function NavPodRow({
         // inline `transparent` would pin the background and kill the
         // class hover.
         ...(dropOver
-          ? {
-              background: "var(--accent-light)",
-              outline: "2px solid var(--accent)",
-              outlineOffset: -2,
-            }
+          ? dropTargetOutline(true)
           : active
             ? { background: "var(--segment-track)" }
             : null),
