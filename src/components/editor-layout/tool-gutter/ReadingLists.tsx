@@ -33,6 +33,7 @@ import { startBibEntryDrag } from "@/components/bib-entry-drag";
 import { isCancelEscape, swallowRepeatsUntilKeyup } from "@/lib/key-intent";
 import { Button, ItemMenu } from "@/components/panel-primitives";
 import { MenuActionRow } from "@/components/menu/MenuActionRow";
+import { GUTTER_MENU_CLASS, GutterEmpty, GutterHeading } from "./gutter-chrome";
 import { SegmentedToggle } from "@/components/SegmentedToggle";
 import { iconHint } from "@/components/Hint";
 import { CardViewModeMenuItems } from "@/panels/_shared/CardViewModeMenu";
@@ -326,12 +327,7 @@ export function ReadingList({
 
   return (
     <section className="tool-gutter-section" data-gutter-section={kind}>
-      <div className="tool-gutter-section-head">
-        <h3 className="tool-gutter-heading">
-          {title}
-          {count > 0 && <span className="tool-gutter-count">{count}</span>}
-        </h3>
-        <span className="flex-1" />
+      <GutterHeading title={title} count={count}>
         {kind === "bibliography" && (
           <BibControls
             mode={bibMode}
@@ -353,7 +349,7 @@ export function ReadingList({
           />
         )}
         {kind === "footnotes" && <FootnoteControls />}
-      </div>
+      </GutterHeading>
       {kind === "bibliography" && query !== null && (
         <div className="gutter-list-searchbar">
           <input
@@ -418,7 +414,7 @@ export function ReadingList({
           const entry = rowEntry(row);
           if (entry) startBibEntryDrag(e, entry, data.bibEntries);
         }}
-        empty={kind === "bibliography" && query ? "Nothing matches" : "None yet"}
+        empty={kind === "bibliography" && query ? "Nothing matches" : undefined}
       />
       )}
       {kind === "bibliography" && data.bibActions && (
@@ -464,8 +460,8 @@ function LibraryResults({
   results: readonly BibEntry[];
   flow: BibLibraryFlow;
 }) {
-  if (!query.trim()) return <p className="tool-gutter-empty">Type to search the library</p>;
-  if (results.length === 0) return <p className="tool-gutter-empty">Nothing in the library matches</p>;
+  if (!query.trim()) return <GutterEmpty>Type to search the library</GutterEmpty>;
+  if (results.length === 0) return <GutterEmpty>Nothing in the library matches</GutterEmpty>;
   return (
     <ul className="gutter-library-results">
       {results.map((e) => {
@@ -598,7 +594,7 @@ function BibControls(p: {
           triggerClassName="iconbtn-sm"
           wrapperClassName="relative"
           align="end"
-          menuClassName="flex flex-col w-max min-w-[160px] whitespace-nowrap"
+          menuClassName={GUTTER_MENU_CLASS}
           trigger={() => (
             <PlusIcon />
           )}

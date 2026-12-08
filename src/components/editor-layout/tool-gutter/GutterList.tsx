@@ -36,6 +36,7 @@ import {
   type GutterSnippet,
 } from "./gutter-lists";
 import { exampleBodyText, oneLine } from "./gutter-rows";
+import { GutterEmpty } from "./gutter-chrome";
 import type { BibEntry } from "@/lib/types";
 
 export interface GutterListProps {
@@ -148,7 +149,7 @@ export function GutterList(p: GutterListProps) {
   };
 
   if (rows.length === 0) {
-    return <p className="tool-gutter-empty">{p.empty ?? "None yet"}</p>;
+    return <GutterEmpty>{p.empty}</GutterEmpty>;
   }
 
   return (
