@@ -20,7 +20,7 @@ card-hosting sidecars that are intentionally writeback-exempt (so they have no
 CLI:
   card_by_id.py <docPath> <cardId> [--panel <panel>]
     → prints {"found": bool, "cardId", "panel", "filename", "listKey",
-              "archived", "archivedWith", "cardKind", "card"} as JSON (exit 0 if
+              "archived", "archiveForm", "archivedWith", "cardKind", "card"} as JSON (exit 0 if
     found, 1 if not). `archivedWith` names the archive snippet a card was
     archived WITH its text (task 1193), else null.
     An id that names cards in more than one sidecar (a footnote and a citation
@@ -56,6 +56,7 @@ from _common import MARKER_ANCHORED_PANELS, card_archived_with, die, read_json, 
 # names — this module remains where you *read* the search order.
 from apply_response import (  # noqa: F401  (re-exported)
     ALL_CARD_SIDECARS,
+    archive_form,
     EXTRA_CARD_SIDECARS,
     PANEL_TO_SIDECAR,
 )
@@ -84,8 +85,15 @@ class CardHit:
     index: int          # position in that array
 
     @property
+    def archive_form(self) -> str | None:
+        """"snippet" (in archive.json), "in-place" (`archived: true` in its own
+        panel — the app's Archive button), or None (live). The ONE predicate,
+        `apply_response.archive_form` (task 2026-12-08-1733)."""
+        return archive_form(self.panel, self.card)
+
+    @property
     def archived(self) -> bool:
-        return self.panel == "archive"
+        return self.archive_form is not None
 
 
 # The marker-anchored panel table lives beside its one reader,
@@ -197,6 +205,9 @@ def main(argv: list[str]) -> int:
             "filename": hit.filename,
             "listKey": hit.list_key,
             "archived": hit.archived,
+            # WHICH archived form (task 2026-12-08-1733): "snippet" (archive.json)
+            # | "in-place" (archived: true in its own panel) | null (live).
+            "archiveForm": hit.archive_form,
             # Archived WITH its text (task 1193): the snippet whose restore
             # brings this card back. Null for every other card.
             "archivedWith": card_archived_with(hit.card),

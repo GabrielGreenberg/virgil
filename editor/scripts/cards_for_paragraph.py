@@ -25,8 +25,11 @@ Filters (each narrows; combine freely):
   --kind <k>      on-disk `kind` OR registry `cardKind` equals <k>
                   (e.g. `suggestion`, `note`, `revision-suggestion`)
   --status <s>    the row's `status` equals <s> (e.g. `pending`, `open`)
-  --archived      only archived snippets (what `restore-card` takes)
-  --live          only non-archived cards
+  --archived      only archived cards, in EITHER form (what `restore-card`
+                  takes): a snippet in archive.json, or a card archived IN
+                  PLACE (`archived: true` in its own panel — the app's
+                  per-card Archive button)
+  --live          only non-archived cards (neither form)
 
 Emits one JSON line per matched card:
   { "panel": <ALL_CARD_SIDECARS key — "notes" | "todos" | "cutter" |
@@ -40,7 +43,8 @@ Emits one JSON line per matched card:
     "cardKind": <registry CardKind — card_by_id.card_kind>,
     "summary": <short text of the card body>,
     "aiRequest": <bool — false when unflagged>,
-    "archived": <bool — true for an archived snippet>,
+    "archived": <bool — true for an archived card in either form>,
+    "archiveForm": <"snippet" | "in-place" | null>,
     "status": <todos: "done" | "open"; suggestions: their status>?,
     "paragraphs": <--doc only: the paragraph uuid(s) the card sits on>
   }
@@ -105,6 +109,7 @@ def walk(doc, uuid: str | None, kind: str | None = None, status: str | None = No
             "summary": summarize(card),
             "aiRequest": bool(card.get("aiRequest")),
             "archived": hit.archived,
+            "archiveForm": hit.archive_form,
         }
         if hit.panel == "todos":
             row["status"] = "done" if card.get("done") else "open"

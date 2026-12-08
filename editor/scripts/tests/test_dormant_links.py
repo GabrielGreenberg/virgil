@@ -125,15 +125,36 @@ r = subprocess.run([sys.executable, CBID, str(sb), TODO], capture_output=True, t
 out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
 check(out.get("archivedWith") == "snip-1", "card_by_id surfaces the snippet id")
 
-print("\n=== archive → restore round-trips the dormant fields untouched ===")
+print("\n=== archive refuses a card archived with its text (it is already archived) ===")
+# Task 2026-12-08-1733: `archived: true` in its own panel IS archived — the app
+# lists it under the panel's Archives — so archive-card refuses rather than
+# duplicate it into archive.json, and names the snippet that is its way back.
 sb = sandbox()
 before = make_dormant(sb)
+r = op(sb, "archive", {"cardId": TODO})
+check(r.returncode != 0 and "already archived" in r.stderr and "snip-1" in r.stderr,
+      f"archive refuses, naming the snippet (stderr={r.stderr.strip()[:160]})")
+check(by_id(sb, "todos.json", "items", TODO) == before, "the dormant card is untouched")
+
+print("\n=== archive → restore round-trips dormant LINKS untouched (a parked card) ===")
+# A PARKED card (unarchived by hand while its passage stays archived — the app's
+# setArchivedFlag: archived false, card-level archivedWith dropped, dormant links
+# kept) is live, so it is archivable, and the round-trip keeps every link's
+# archivedWith.
+sb = sandbox()
+st = load(sb, "todos.json")
+for c in st["items"]:
+    if c["id"] == TODO:
+        for l in c["links"]:
+            l["archivedWith"] = "snip-1"
+save(sb, "todos.json", st)
+before = by_id(sb, "todos.json", "items", TODO)
 r = op(sb, "archive", {"cardId": TODO})
 check(r.returncode == 0, f"archive exited 0 (stderr={r.stderr.strip()[:120]})")
 r = op(sb, "restore", {"cardId": TODO})
 check(r.returncode == 0, f"restore exited 0 (stderr={r.stderr.strip()[:120]})")
 check(by_id(sb, "todos.json", "items", TODO) == before,
-      "restored card keeps archivedWith on the card and on every link")
+      "restored card keeps archivedWith on every link")
 
 print(f"\n===== {PASS} passed, {FAIL} failed =====")
 sys.exit(1 if FAIL else 0)

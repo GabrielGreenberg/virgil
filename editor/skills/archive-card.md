@@ -82,7 +82,12 @@ pen**, with the audit notification + version bump. Fully reversible by
   would leave an orphaned tint in the prose — the app's `isArchivable` excludes
   it; delete the highlight instead); `footnote`/`citation` (atom-bearing: the id *is* a `.tex \v*id`
   marker, so archiving would orphan the atom — delete the atom in-document
-  instead); `example` (lives in the `.tex`); an already-archived snippet;
+  instead); `example` (lives in the `.tex`); an **already-archived** card in
+  either form — a snippet in `archive.json`, or a card the user archived IN
+  PLACE with the app's Archive button (`archived: true` in its own panel,
+  `archiveForm: "in-place"`; a card archived WITH its text is one too).
+  Archiving it again would duplicate it into `archive.json`; it is already
+  archived, and [`restore-card`](restore-card.md) un-archives it.
   `bib`/`ai`/`error` (system/derived). The op refuses these with a clear reason.
 
 > **Enforcement (task 156).** The panel side of that list lives in
@@ -96,7 +101,9 @@ pen**, with the audit notification + version bump. Fully reversible by
 > that is itself inside an archive snippet ("archived with its text"); a card all
 > of whose links are dormant also carries `archivedWith` + `archived: true`. Never
 > treat such a link as orphaned or rebind it — it revives when the snippet is
-> restored. Scripts round-trip both fields untouched. **Scripts never delete an
+> restored. Scripts round-trip dormant links untouched; a card that is itself
+> archived with its text is already archived, so this op refuses it (task
+> 2026-12-08-1733) and names the snippet that is its way back. **Scripts never delete an
 > excerpt (passage) snippet** — `restore` removes only a snippet carrying an
 > origin record (a whole card set aside by this op). Deleting a passage is the
 > app's alone, because it must first RELEASE the cards archived with it (drop

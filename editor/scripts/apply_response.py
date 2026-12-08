@@ -182,6 +182,7 @@ from _common import (
     footnote_body_span,
     is_ai_request_kind,
     is_dormant_link,
+    card_archived_with,
     is_terminal_status,
     CLOSED_BY_LEAVE,
     is_finalizable_by_proposal,
@@ -387,6 +388,54 @@ _NOT_ARCHIVABLE_REASON = {
 
 _NOT_ARCHIVED = "card $cardId is not archived (it's in $panel) — nothing to restore"
 
+
+# --- "Is this card archived?" — the ONE predicate (task 2026-12-08-1733) -------
+#
+# Archived has TWO on-disk forms, and the scripts used to know only one:
+#
+#   "snippet"  — the card lives in archive.json (`archive-card`'s move; the
+#                origin record lets `restore` put it back in its panel).
+#   "in-place" — the card carries `archived: true` inside its OWN panel sidecar.
+#                This is what the APP's per-card Archive button writes
+#                (EditorPane `archiveCard` → `setArchivedForKind` → each hook's
+#                `setArchived` / `setArchivedFlag`), and the panel lists it under
+#                its Archives view.
+#
+# Before this predicate, `CardHit.archived` was `panel == "archive"` and every
+# op's policy keyed on the panel alone, so a card the USER archived in the app
+# read as live: restore refused it as "not archived", archive moved it AGAIN
+# into archive.json, and update/move/link bypassed their own "restore it first"
+# refusals. Every reader asks THIS function (card_by_id's `CardHit.archived` /
+# `archive_form`, `_guard_panel`, `cmd_restore`) — never `panel == "archive"`.
+ARCHIVE_FORM_SNIPPET = "snippet"
+ARCHIVE_FORM_IN_PLACE = "in-place"
+
+
+def archive_form(panel: str, card) -> str | None:
+    """Which archived form a card is in — "snippet", "in-place", or None (live).
+    An archive.json row is a snippet whatever its own `archived` flag says (that
+    flag is the Archive panel's set-aside axis, orthogonal to being archived)."""
+    if panel == "archive":
+        return ARCHIVE_FORM_SNIPPET
+    if isinstance(card, dict) and card.get("archived") is True:
+        return ARCHIVE_FORM_IN_PLACE
+    return None
+
+
+# What each panel-gated op does with an IN-PLACE archived card whose panel the
+# op otherwise admits. `None` = admitted (restore's whole job); a string = the
+# refusal, worded as the op's own archive-panel refusal so the two forms read
+# the same to an agent. Asserted exhaustive over MUTATION_PANEL_POLICY below.
+IN_PLACE_ARCHIVED_POLICY: dict[str, str | None] = {
+    "update": "card $cardId is archived (in place, in $panel) — restore it before editing",
+    "archive": ("card $cardId is already archived (in place, in $panel — the app's Archive "
+                "button); archiving it again would duplicate it into archive.json"),
+    "restore": None,
+    "move": ("card $cardId is archived (in place, in $panel) — restore it before moving it"),
+    "link": ("link refuses an archived card ($cardId, archived in place in $panel): restore "
+             "it first, then link."),
+}
+
 # The two refusals that are ABOUT the atom-bearing set rather than about one panel,
 # so they are written once and spread over `ATOM_BEARING_PANELS` — a third
 # atom-bearing store then inherits the right *message*, not just the allow-list's
@@ -522,7 +571,27 @@ def _guard_panel(op_name: str, hit, kind: str) -> None:
     The ONE door for "may <op> touch a card living in <panel>?" — every mutation
     handler calls it right after resolving the card."""
     policy = MUTATION_PANEL_POLICY.get(op_name)
-    if policy is None or hit.panel in policy.allow:
+    if policy is None:
+        return
+    card = hit.card if isinstance(hit.card, dict) else {}
+    in_place = archive_form(hit.panel, card) == ARCHIVE_FORM_IN_PLACE
+    if hit.panel in policy.allow:
+        refusal = IN_PLACE_ARCHIVED_POLICY.get(op_name) if in_place else None
+        if refusal is None:
+            return
+        # Archived WITH its text (task 1193): the card's way back is its passage's
+        # snippet — say so, or the agent restores a card whose text stays archived.
+        with_text = card_archived_with(card)
+        if with_text:
+            refusal += (f" — it was archived with its text (snippet {with_text}); restore "
+                        f"that snippet to bring both back")
+        die(refusal.replace("$kind", str(kind))
+                   .replace("$panel", str(hit.panel))
+                   .replace("$cardId", str(card.get("id"))))
+    # The op refuses this panel — unless the op is one that ADMITS an in-place
+    # archived card (restore) and the card is one, in a store we write.
+    if in_place and op_name in IN_PLACE_ARCHIVED_POLICY \
+            and IN_PLACE_ARCHIVED_POLICY[op_name] is None and hit.panel in PANEL_TO_SIDECAR:
         return
     msg = policy.refuse.get(hit.panel) or (
         f"{op_name} does not apply to a $kind: panel $panel is not on {op_name}'s "
@@ -2923,7 +2992,15 @@ def cmd_archive(doc: Path, op: dict) -> dict:
 
 
 def cmd_restore(doc: Path, op: dict) -> dict:
-    """Move a card back from archive.json to the panel it came from."""
+    """Un-archive a card, in whichever form it was archived (`archive_form`):
+
+    - "snippet": move it back from archive.json to the panel it came from.
+    - "in-place" (archived with the app's per-card Archive button): clear the
+      flag where it lies, exactly as the app's unarchive leg does — a plain flag
+      clear (`setArchivedFlag`: `archived: false`, `archivedWith` dropped). It
+      does NOT re-open a resolved AI request, and for an atom-bearing footnote /
+      citation it does NOT re-insert the `.tex` atom (the card returns as an
+      unanchored ref the user re-places), per `archiveCard`'s unarchive branch."""
     from card_by_id import find_card, card_kind
 
     card_id = op.get("cardId")
@@ -2932,7 +3009,22 @@ def cmd_restore(doc: Path, op: dict) -> dict:
     hit = find_card(doc, card_id, op.get("panel"))
     if hit is None:
         die(f"card not found: {card_id}")
-    _guard_panel("restore", hit, card_kind(hit))
+    kind = card_kind(hit)
+    _guard_panel("restore", hit, kind)
+    if archive_form(hit.panel, hit.card) == ARCHIVE_FORM_IN_PLACE:
+        txn = _Txn(doc)
+        card = txn.card_ref(hit.filename, hit.list_key, card_id)
+        if card is None:
+            die(f"card vanished while opening the transaction: {card_id}")
+        card["archived"] = False
+        card.pop("archivedWith", None)
+        txn.mark(sidecar(doc, hit.filename))
+        return _mutation_commit(
+            doc, txn,
+            summary=op.get("summary") or f"Restored {kind} {card_id} (un-archived in {hit.panel})",
+            request_id=op.get("requestId"),
+            extra={"op": "restore", "cardId": card_id, "panel": hit.panel, "archiveForm": "in-place"},
+        )
     snippet = hit.card
     original_panel = snippet.get("originalPanel")
     original_card = snippet.get("originalCard")
@@ -3435,6 +3527,17 @@ for _op, _pol in MUTATION_PANEL_POLICY.items():
     _unknown = (_pol.allow | set(_pol.refuse)) - _ALL_PANELS
     if _unknown:
         raise RuntimeError(f"MUTATION_PANEL_POLICY[{_op!r}] names unknown panel(s) {sorted(_unknown)}")
+
+# The archived-form twin (task 2026-12-08-1733): every panel-gated op says what it
+# does with an IN-PLACE archived card, so a new op cannot silently treat a card the
+# user archived in the app as live.
+if set(IN_PLACE_ARCHIVED_POLICY) != set(MUTATION_PANEL_POLICY):
+    raise RuntimeError(
+        f"IN_PLACE_ARCHIVED_POLICY must classify exactly the MUTATION_PANEL_POLICY ops; "
+        f"missing {sorted(set(MUTATION_PANEL_POLICY) - set(IN_PLACE_ARCHIVED_POLICY))}, "
+        f"extra {sorted(set(IN_PLACE_ARCHIVED_POLICY) - set(MUTATION_PANEL_POLICY))} — "
+        f"task 2026-12-08-1733"
+    )
 
 # The field twin (task 2026-08-25-467) — a callable rather than an inline block so a
 # contract test can drive it with a deliberately broken table. It reads MUTATION_OPS,

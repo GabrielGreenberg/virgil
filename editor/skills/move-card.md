@@ -83,6 +83,10 @@ moving it rewrites `links[*].anchor.textObjectIds`, never the document text.
   - **Dormant links** (`archivedWith` set — "archived with its text", task 1193):
     the link's text sits in an archive snippet and returns when it is restored.
     The op skips them, and refuses a card whose links are all dormant.
+- **Refused** — an **archived** card in either form (`archiveForm`, see
+  [_card-resolve.md](_card-resolve.md)): an `archive.json` snippet, or a card
+  archived in place by the app's Archive button — restore it first (task
+  2026-12-08-1733). A card archived WITH its text is refused naming its snippet.
 
 > **Enforcement (task 156).** The panel side of that list lives in
 > `apply_response.MUTATION_PANEL_POLICY` — one allow-list table per op, exhaustive
