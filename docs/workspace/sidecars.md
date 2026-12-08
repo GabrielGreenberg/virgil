@@ -1,4 +1,4 @@
-<!-- last-verified: 3bc04c3e 2026-12-07 -->
+<!-- last-verified: f343efdc 2026-12-08 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#public-type-registry -->
 <!-- covers-code: src/lib/types.ts, src/lib/storage-fsa.ts, src/hooks/useOrphanedFootnotes.ts -->
 <!-- type-externals: JSONContent (TipTap's editor-document type — the one name below that no registry covers-code source exports) -->

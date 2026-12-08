@@ -1,4 +1,4 @@
-<!-- last-verified: 3bc04c3e 2026-12-07 -->
+<!-- last-verified: f343efdc 2026-12-08 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#ontology, docs/architecture/VIRGIL.md#code-organization -->
 <!-- covers-code: src/panels/panel-registry.ts, src/components/MenuBar.tsx, src/components/EditorLayout.tsx, src/components/panel-primitives.tsx, src/components/menu/, src/components/SkillSyncControls.tsx, src/panels/_shared/card-archive-actions.tsx, src/panels/_shared/card-archive-view.tsx, src/panels/_shared/CardViewModeMenu.tsx, src/cards/predicates.ts -->
 
@@ -175,7 +175,7 @@ Each panel lives in `src/panels/<PanelFolder>/`.
 
 | User term | Code name(s) | Where |
 |---|---|---|
-| **Pop-up button** / **popout button** | `PopoutButton` (generic), `CardPopoutButton` (popped card's re-dock X only — docked cards pop via header drag-lift, no button since 2026-06-11). There is **no** panel-level popout button: panels are always floating, and their header's trailing button is `PanelClose` (an X). | `panel-primitives.tsx` |
+| **Pop-up button** / **popout button** / **float close X** | Retired as a family (task 1719): every popped float closes through `CardCloseButton` (THE `CloseIcon`, `iconbtn-xs`, "Close <noun>"); docked cards pop via header drag-lift, no button since 2026-06-11. There is **no** panel-level popout button: panels are always floating, and their header's trailing button is `PanelClose` (an X). | `panel-primitives.tsx` |
 | **Jump-to button** (canonical `>` chevron glyph, jumps from card to in-text anchor; the pre-SSOT boxed-arrow `TargetIcon` was retired in task 068; shown/enabled per the anchor authority's `cardJumpGate` — docked panels via the required `jumpGate` from `useDockedJumpGate`, task 699) | `CardJumpChevron` (SSOT, wraps `JumpChevron`) | `panel-primitives.tsx`; icon in [src/components/icons/JumpChevron.tsx](../../src/components/icons/JumpChevron.tsx) |
 | **"Can I request" button** / **request button** / **AI-request button** (8-ray star on a card) | `AiRequestCheckbox` — a per-**card** affordance (Notes, Todo, Footnotes, Cutter, Revisions, Reports), **not** a panel-header slot; icon is the 8-ray sun-star (never a 5-point star) | `panel-primitives.tsx` (`AiRequestCheckbox`); icon spec in [src/STYLE_GUIDE.md](../../src/STYLE_GUIDE.md) |
 | **Add button** (+ in panel header) | `onAdd` callback rendered inline in `PanelHeader` | `panel-primitives.tsx` |
