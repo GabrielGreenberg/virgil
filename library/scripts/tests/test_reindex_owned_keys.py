@@ -24,7 +24,9 @@ What these tests pin:
      only the declared warning kinds, and refuses an undeclared fresh head;
   C. end-to-end through `index_paper --re-extract`: the task's own scenario;
   D. the deep-index step-5 vocabulary in `_tools.py` matches the skill's own
-     patch block and `--recompute-warning-kind` flags (so neither drifts).
+     patch block and `--recompute-warning-kind` flags (so neither drifts);
+  E. every deep-index-family skill names only warning kinds step 5 declares
+     (task 1725 — an extended kind made the whole step-5 write refuse).
 
 Run: python3 library/scripts/tests/test_reindex_owned_keys.py
 """
@@ -230,6 +232,57 @@ def test_step5_indexed_keys_match_the_skill_patch_block():
     assert keys - indexer_own == set(DEEP_INDEX_STEP5_INDEXED_KEYS), keys
     # And every key either patch carries is one the indexer clears or sets.
     assert keys <= set(ip.INDEX_PAPER_INDEXED_KEYS), keys
+
+
+# ── E. subskills name only kinds step 5 declares (task 1725) ──────────
+
+#: The deep-index family whose warning lines flow into step 5's patch: the
+#: orchestrator and every subskill it dispatches. Derived by glob so a new
+#: `di-*.md` is covered without editing this list.
+_STEP5_FEEDERS = sorted(
+    {DEEP_INDEX_MD, DEEP_INDEX_MD.parent / "recover-footnotes.md"}
+    | set(DEEP_INDEX_MD.parent.glob("di-*.md"))
+)
+#: The operator-authored suppression family (`add_validator_suppression.py`):
+#: a distinct, append-if-absent family that step 5 preserves, not emits.
+_SUPPRESSION_SUFFIX = "-false-positive"
+
+
+def _kind_heads_in(text: str):
+    """Yield (line, head) for every word in `text` that starts with a step-5
+    kind stem. The head runs to the first character outside `[A-Za-z0-9-]`
+    (so a `:` or whitespace ends it — exactly what `undeclared_warning_heads`
+    splits on). Scanning every occurrence, not just backticked tokens, keeps
+    the census independent of fence/backtick pairing; a prose instruction
+    that would be refused at the catalog write is caught here instead."""
+    stems = "|".join(re.escape(k) for k in DEEP_INDEX_STEP5_WARNING_KINDS)
+    for m in re.finditer(rf"(?<![A-Za-z0-9-])(?:{stems})[A-Za-z0-9-]*", text):
+        yield text.count("\n", 0, m.start()) + 1, m.group(0)
+
+
+def test_step5_feeders_name_only_declared_warning_kinds():
+    assert len(_STEP5_FEEDERS) >= 3, _STEP5_FEEDERS
+    declared = set(DEEP_INDEX_STEP5_WARNING_KINDS)
+    allowed = declared | {k + _SUPPRESSION_SUFFIX for k in declared}
+    bad, seen = [], 0
+    for path in _STEP5_FEEDERS:
+        for line, head in _kind_heads_in(path.read_text()):
+            seen += 1
+            if head not in allowed:
+                bad.append(f"{path.name}:{line}: `{head}`")
+    assert seen, "census matched no warning tokens — the scan is vacuous"
+    assert not bad, (
+        "a deep-index skill tells the agent to emit a warning whose head is "
+        "not a kind step 5 declares, so update_catalog_entry refuses the "
+        "whole step-5 patch. Use `<declared-kind>: <reason>`:\n  "
+        + "\n  ".join(bad)
+    )
+
+
+def test_census_catches_an_extended_kind():
+    hits = [h for _, h in _kind_heads_in(
+        "Defer with `examples-not-converted-due-to-density` warning.")]
+    assert hits == ["examples-not-converted-due-to-density"], hits
 
 
 if __name__ == "__main__":
