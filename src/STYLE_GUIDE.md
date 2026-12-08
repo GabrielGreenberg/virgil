@@ -2748,6 +2748,15 @@ the shared `RadioMark` (`src/components/icons/RadioMark.tsx`, task 1279) — a
 ring that holds a dot for option cards, a check over the chosen colour for
 swatches — and `radio-mark-census.test.ts` fails a consumer that doesn't.
 
+**Virgil-bar tabs** follow the same rule (task 2026-12-08-1732): the active
+tab carries `aria-current="page"` (role=tab/`aria-selected` is ruled out by
+the role-button census), a faded close × lifts its fade on keyboard focus
+(`group-focus-within` / `focus-visible`) as it does on hover, and every
+pointer-only door has a key: F2 renames a tab (`tab-rename-key.ts`), and
+Enter on the already-active tab does the same. A container that needs a key
+beyond Enter/Space adds it through `activatableProps(…, { onOtherKey })`,
+never a second `onKeyDown`.
+
 **Intended exceptions, so the next audit doesn't re-file them.** A
 *chromeless* field is a different control and stays hand-rolled: a bare
 search box inside a container that already paints the border (Search,
