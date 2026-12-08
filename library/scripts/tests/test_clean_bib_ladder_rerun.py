@@ -8,7 +8,8 @@
     share one stash.
   * `populate_references_bib_from_itemize` dedups by WORK identity, not by
     generated key: a second run adds 0 and reports the dupes; two distinct
-    same-identity works still get `-2`, and survive a re-run as two.
+    same-identity works are keyed by the ONE collision ladder (task 1737:
+    the later one's next title word, never `-2`), and survive a re-run as two.
 
 Run: python3 -m pytest library/scripts/tests/test_clean_bib_ladder_rerun.py -v
 """
@@ -150,7 +151,8 @@ def test_distinct_same_identity_works_still_suffixed_and_rerun_stable(tmp_path):
     first = populate.populate(paper)
     assert first["added"] == 3
     keys = _keys((paper / "references.bib").read_text())
-    assert "burge1973reference" in keys and "burge1973reference-2" in keys
+    assert "burge1973reference" in keys and "burge1973proper" in keys
+    assert not any(k.endswith("-2") for k in keys)
 
     second = populate.populate(paper)
     assert second["added"] == 0 and second["skipped_dupes"] == 3

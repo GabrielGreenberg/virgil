@@ -1,22 +1,22 @@
-"""Resolve citekey collisions in references.bib using deeper fields.
+"""Resolve citekey collisions in references.bib — the ONE collision ladder.
 
-When `populate_references_bib_from_itemize.py` (or any other emitter)
-produces multiple entries with the same surname+year+titleword
-citekey, the simple numeric-suffix disambiguator (`-2`, `-3`) drops
-the semantic distinction that distinguishes the entries (different
-title second word, different journal, different publisher).
+A collision is two DISTINCT entries standing for the same natural key
+`<surname><year><titleword>`: an exact duplicate key, or a legacy `<key>-N`
+beside `<key>` (the pre-1737 populate minter). The first comer in source
+order keeps the natural key; every later member is re-keyed through
+`_citekey_mint.mint_distinct_key` (task 1737) — next title words, then journal
+initials, then publisher initials, then `<key>b`, `<key>c`, … — the same ladder
+`populate_references_bib_from_itemize.py` mints with, so a script pass and a
+disambiguation pass agree, and a re-run is a no-op.
 
-This script walks `references.bib`, finds all collision groups
-(entries that share `<surname><year>` prefix), and rewrites their
-citekeys to use:
+Entries that merely share `<surname><year>` (`lewis1979scorekeeping`,
+`lewis1979attitudes`) do NOT collide and are never touched. (Before task 1737
+this script grouped on that prefix, re-keyed EVERY member — the first comer
+included — to its next title word, and so rotated the keys again on each run.)
 
-1. The first distinguishing title-word past the original title-anchor.
-2. Falling back to the journal abbreviation (`jcp`, `cogsci`).
-3. Falling back to the publisher initials.
-4. Falling back to alphabetic year-suffix (`a`, `b`, `c`).
-
-Also rewrites every `\\cite{}`-family command in the paper's
-`main.tex` to point at the new citekey.
+A legacy `-N` key's `\\cite{}` calls in `main.tex` follow its rename. An
+exact-duplicate key's cites cannot be told apart, so they stay on the keeper
+and the renamed twin is REPORTED (`ambiguous_cites`) for a human to retarget.
 
 (kehler memo: linguistics/philosophy papers with 30+ self-citations
 from one author need this disambiguation.)
@@ -29,15 +29,14 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _tools import _atomic_write_text, citekey_matches  # noqa: E402
+from _tools import _atomic_write_text  # noqa: E402
+from _citekey_mint import mint_distinct_key, natural_key, normalize_key  # noqa: E402
 
 
-YEAR_RE = re.compile(r"\b(1[6-9]\d{2}|20\d{2})([a-c]?)\b")
 ENTRY_RE = re.compile(
     r"^(@\w+\{)([^,\s]+)(,[\s\S]*?\n\})",
     re.M,
@@ -45,70 +44,6 @@ ENTRY_RE = re.compile(
 TITLE_RE = re.compile(r"title\s*=\s*\{([^}]+)\}", re.I)
 JOURNAL_RE = re.compile(r"journal\s*=\s*\{([^}]+)\}", re.I)
 PUBLISHER_RE = re.compile(r"publisher\s*=\s*\{([^}]+)\}", re.I)
-
-STOP_WORDS = frozenset({
-    "the", "an", "of", "on", "in", "and", "for", "with", "to", "at",
-    "by", "from", "into", "onto", "is", "as", "a",
-})
-
-
-def _slug(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s)
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    s = s.lower()
-    return re.sub(r"[^a-z]", "", s)
-
-
-def _surname_year_key(citekey: str) -> tuple[str, str] | None:
-    """Return (surname, year) parsed from citekey, or None."""
-    m = re.match(r"^([a-z]+)(\d{4})", citekey)
-    if not m:
-        return None
-    return m.group(1), m.group(2)
-
-
-def _title_significant_words(title: str) -> list[str]:
-    return [
-        _slug(w) for w in re.findall(r"\b([A-Za-z]+)\b", title)
-        if _slug(w) and _slug(w) not in STOP_WORDS and len(_slug(w)) >= 3
-    ]
-
-
-def _journal_initials(journal: str) -> str:
-    return "".join(
-        w[0].lower() for w in journal.split()
-        if w[0].isupper() and w.lower() not in STOP_WORDS
-    )[:6]
-
-
-def _publisher_initials(publisher: str) -> str:
-    return "".join(
-        w[0].lower() for w in publisher.split()
-        if w[0].isupper() and w.lower() not in STOP_WORDS
-    )[:6]
-
-
-def _candidate_suffixes(fields: dict[str, str]) -> list[str]:
-    """In priority order, candidate distinguishing suffixes."""
-    out: list[str] = []
-    title = fields.get("title", "")
-    for w in _title_significant_words(title)[:3]:
-        out.append(w[:8])
-    j = fields.get("journal", "")
-    if j:
-        ji = _journal_initials(j)
-        if ji:
-            out.append(ji)
-    p = fields.get("publisher", "")
-    if p:
-        pi = _publisher_initials(p)
-        if pi:
-            out.append(pi)
-    # Year-suffix fallback (a, b, c, ...).
-    for letter in "abcdefghij":
-        out.append(letter)
-    return out
-
 
 def disambiguate(paper_dir: Path, dry_run: bool = False) -> dict:
     bib_path = paper_dir / "references.bib"
@@ -134,62 +69,39 @@ def disambiguate(paper_dir: Path, dry_run: bool = False) -> dict:
                 fields[name] = fm.group(1).strip()
         entries.append((m.start(), m.end(), prefix, citekey, body, fields))
 
-    # Group by surname+year prefix.
-    groups: dict[tuple[str, str], list[int]] = {}
+    # Group by NATURAL key (exact duplicates + legacy `-N` twins).
+    groups: dict[str, list[int]] = {}
     for idx, e in enumerate(entries):
-        sy = _surname_year_key(e[3])
-        if sy is None:
-            continue
-        groups.setdefault(sy, []).append(idx)
-
+        groups.setdefault(natural_key(e[3]), []).append(idx)
     collisions = {k: v for k, v in groups.items() if len(v) > 1}
     if not collisions:
         return {"renamed": 0, "collisions": 0}
 
-    # Assign new citekeys per collision group.
-    # NFC-insensitive comparison against the STORED key (the `citekey_matches`
-    # SSOT): a freshly built candidate that differs from the stored spelling
-    # only by normalization form is the SAME key, and treating it as new plans
-    # a rename that renormalizes the .bib while leaving the catalog on the old
-    # spelling — manufacturing the very NFC/NFD drift this predicate defangs.
-    renames: dict[str, str] = {}  # old -> new
-    for (surname, year), idxs in collisions.items():
-        # Sort by source position for deterministic year-letter
-        # assignment if all else fails.
-        idxs.sort()
-        used: set[str] = set()
+    # Every key in the file is taken; a renamed legacy key frees its own.
+    taken: set[str] = {normalize_key(e[3]) for e in entries}
+    renames: dict[str, str] = {}  # legacy old -> new (cites follow)
+    ambiguous: list[str] = []      # re-keyed exact twins (cites can't follow)
+    new_keys: dict[int, str] = {}  # entry idx -> new key
+    for base, idxs in collisions.items():
+        keeper = next((i for i in idxs if normalize_key(entries[i][3]) == base), idxs[0])
         for idx in idxs:
-            _, _, _, citekey, _, fields = entries[idx]
-            new_key = citekey
-            for cand in _candidate_suffixes(fields):
-                if not cand:
-                    continue
-                candidate_key = f"{surname}{year}{cand}"
-                if candidate_key not in used and not citekey_matches(candidate_key, citekey):
-                    new_key = candidate_key
-                    used.add(candidate_key)
-                    break
-            if citekey_matches(new_key, citekey):
-                # Fallback: keep original (will collide; report).
-                used.add(citekey)
+            if idx == keeper:
                 continue
-            renames[citekey] = new_key
-            used.add(new_key)
+            old = entries[idx][3]
+            new = mint_distinct_key(base, entries[idx][5], taken)
+            new_keys[idx] = new
+            if normalize_key(old) == base:
+                ambiguous.append(new)
+            else:
+                renames[old] = new
+                taken.discard(normalize_key(old))
 
-    if not renames:
-        return {"renamed": 0, "collisions": len(collisions)}
-
-    # Apply renames in bib_text.
+    # Apply in the bib by POSITION (exact twins share a key, so a by-key
+    # substitution would rename both).
     new_bib = bib_text
-    # Order matters: longest-key-first to avoid prefix overlap.
-    for old in sorted(renames, key=len, reverse=True):
-        new = renames[old]
-        # Replace the citekey declaration (after `@type{`).
-        new_bib = re.sub(
-            rf"(@\w+\{{){re.escape(old)}(,)",
-            rf"\1{new}\2",
-            new_bib,
-        )
+    for idx in sorted(new_keys, reverse=True):
+        start, end, prefix, _, body, _ = entries[idx]
+        new_bib = new_bib[:start] + prefix + new_keys[idx] + body + new_bib[end:]
 
     # Apply renames in tex (every \cite{}-family arg) through the library's ONE
     # cite-key rewriter (task 620): keys are delimited the TeX way, so
@@ -206,9 +118,10 @@ def disambiguate(paper_dir: Path, dry_run: bool = False) -> dict:
             _atomic_write_text(tex_path, new_tex)
 
     return {
-        "renamed": len(renames),
+        "renamed": len(new_keys),
         "collisions": len(collisions),
         "renames": renames,
+        "ambiguous_cites": ambiguous,
     }
 
 
@@ -232,6 +145,11 @@ def main() -> int:
     if args.dry_run and result.get("renames"):
         for old, new in list(result["renames"].items())[:20]:
             print(f"  {old} -> {new}")
+    for new in result.get("ambiguous_cites", []):
+        print(
+            f"  note: {new} was an exact-duplicate key; its \\cite calls "
+            "could not be told apart and stay on the keeper — retarget by hand.",
+        )
     return 0
 
 

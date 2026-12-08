@@ -16,8 +16,10 @@ identity (first-author surname, year, first significant title word),
 under whatever key it carries — so a re-run adds nothing and a top-up
 adds only what is new (task 1039: the old key-collision check was dead,
 because the collision loop had already renamed every repeat to
-`<key>-2`). Two genuinely distinct works that share an identity still
-get `<key>-2`: identities are counted, not just looked up.
+`<key>-2`). Two genuinely distinct works that share an identity are
+counted, not just looked up, and the later one is keyed by the ONE
+collision ladder `_citekey_mint.mint_distinct_key` (task 1737) — the
+same ladder `fuzzy_citekey_disambiguate.py` applies — never `<key>-2`.
 
 Usage:
     python3 populate_references_bib_from_itemize.py <paper-dir> \\
@@ -33,6 +35,7 @@ from collections import Counter
 from pathlib import Path
 from _bib_parse import parse_bib_text
 from _refs_section import references_span
+from _citekey_mint import mint_distinct_key, normalize_key, significant_title_words
 
 from _tools import _atomic_write_text
 
@@ -62,10 +65,6 @@ ITEM_NUMERIC_RE = re.compile(
     r"\\bibitem\{(\d+)\}\s*([^\n]+(?:\n(?!\s*\\bibitem)[^\n]*)*)",
     re.MULTILINE,
 )
-STOP_WORDS = frozenset({
-    "the", "an", "of", "on", "in", "and", "for", "with", "to", "at",
-    "by", "from", "into", "onto", "is", "as",
-})
 
 
 def _normalize_for_citekey(s: str) -> str:
@@ -76,12 +75,8 @@ def _normalize_for_citekey(s: str) -> str:
 
 
 def _first_significant_title_word(title: str) -> str:
-    for w in re.findall(r"\b([A-Za-z]+)\b", title):
-        lw = w.lower()
-        if lw in STOP_WORDS or len(lw) < 3:
-            continue
-        return lw[:10]
-    return ""
+    # The key's title word — the minter's word vocabulary (task 1737).
+    return (significant_title_words(title) or [""])[0]
 
 
 def _identity(surname: str, year: str, title: str) -> tuple[str, str, str]:
@@ -250,22 +245,18 @@ def populate(
     new_entries: list[str] = []
     skipped_dupes = 0
     skipped_unparsable = 0
-    seen_keys: set[str] = set(existing_keys)
+    seen_keys: set[str] = {normalize_key(k) for k in existing_keys}
 
     def _claim_key(surnames: list[str], year: str, fields: dict[str, str]) -> str | None:
         """The key for a new work, or None when this work is already in
-        the bib (a dupe). Same-key distinct works get `-2`, `-3`, …."""
+        the bib (a dupe). A distinct work whose natural key is taken is
+        keyed by the shared collision ladder (task 1737)."""
         ident = _identity(surnames[0], year, fields.get("title", ""))
         if unclaimed[ident] > 0:
             unclaimed[ident] -= 1
             return None
         base = f"{ident[0]}{year}{ident[2]}"
-        citekey, suffix = base, 2
-        while citekey in seen_keys and suffix <= 99:
-            citekey = f"{base}-{suffix}"
-            suffix += 1
-        seen_keys.add(citekey)
-        return citekey
+        return mint_distinct_key(base, fields, seen_keys)
 
     # Style auto-detection: if the section is dominated by `\bibitem{N}`
     # entries (numeric/Vancouver) AND has no `\textbf{}` author carriers,
