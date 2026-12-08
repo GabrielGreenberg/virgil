@@ -247,6 +247,7 @@ import {
 } from "@/lib/doc-index";
 import { useLibraryRegistry } from "@library/hooks/useLibraryRegistry";
 import { iconHint } from "@/components/Hint";
+import { PlusIcon } from "@/components/icons/PlusIcon";
 import { chordPress } from "@/lib/portable-chord";
 import { newWindowChordHandler } from "@/lib/multi-window/new-window-shortcut";
 
@@ -3186,9 +3187,7 @@ export default function EditorLayout() {
                 onClick={() => setNewDocModal({ mode: "fresh" })}
                 className="flex-1 basis-0 min-w-0 !h-auto min-h-[3.25rem] py-2.5 gap-2.5"
               >
-                <svg width="18" height="18" className="shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
+                <PlusIcon size={18} className="shrink-0" />
                 <span className="flex flex-col text-left leading-snug whitespace-nowrap">
                   <span>Create new</span>
                   <span>document</span>

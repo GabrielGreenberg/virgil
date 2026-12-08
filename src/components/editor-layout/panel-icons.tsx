@@ -1,6 +1,6 @@
 import { PanelId } from "@/hooks/useViewPrefs";
 import { PANEL_REGISTRY } from "@/panels/panel-registry";
-import { ICON_STROKE, ICON_STROKE_SMALL } from "@/components/icons/icon-stroke";
+import { ICON_STROKE } from "@/components/icons/icon-stroke";
 import { CopyIcon } from "@/components/icons/CopyIcon";
 
 export function IconNotes({ active, size = 18 }: { active?: boolean; size?: number }) {
@@ -71,14 +71,6 @@ export function IconFolder() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-    </svg>
-  );
-}
-
-export function IconPlus() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE_SMALL} strokeLinecap="round">
-      <path d="M12 5v14M5 12h14" />
     </svg>
   );
 }

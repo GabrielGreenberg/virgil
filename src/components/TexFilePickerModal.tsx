@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { PlusIcon } from "./icons/PlusIcon";
 import SystemDialog, {
   SystemDialogButton,
   SystemDialogFooter,
@@ -96,20 +97,7 @@ export default function TexFilePickerModal({
           data-button-exempt="full-width list row matching the picker's file rows"
           className="flex items-center gap-2.5 w-full px-3 py-2 text-left text-sm text-ink-body rounded-sm hover-on-light focus:bg-surface-muted-strong focus:outline-none"
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="text-ink-muted shrink-0"
-          >
-            <path d="M12 5v14" />
-            <path d="M5 12h14" />
-          </svg>
+          <PlusIcon className="text-ink-muted shrink-0" />
           Create new document here
         </button>
       </div>

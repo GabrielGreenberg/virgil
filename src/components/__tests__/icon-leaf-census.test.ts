@@ -82,6 +82,44 @@ function cornerRun(d: string): boolean {
   return edges > 0 && arcs > 0;
 }
 
+/**
+ * The add "+" as a SHAPE (task 1729): an `<svg>` that draws BOTH centre strokes
+ * of the 24 grid — the vertical stem (12,5)→(12,19) and the horizontal bar
+ * (5,12)→(19,12) — in any spelling (one path, two paths, relative or absolute,
+ * or `<line>`s). A right-arrow (`M5 12h14M12 5l7 7…`) has the bar but no stem.
+ */
+const PLUS_STEM = /M\s*12[\s,]+5\s*(?:v\s*14|V\s*19)(?![\d.])|x1=["']12["']\s+y1=["']5["']\s+x2=["']12["']\s+y2=["']19["']/;
+const PLUS_BAR = /M\s*5[\s,]+12\s*(?:h\s*14|H\s*19)(?![\d.])|x1=["']5["']\s+y1=["']12["']\s+x2=["']19["']\s+y2=["']12["']/;
+function plusMark(src: string): boolean {
+  for (const [svg] of src.matchAll(/<svg\b[\s\S]*?<\/svg>/g)) {
+    if (PLUS_STEM.test(svg) && PLUS_BAR.test(svg)) return true;
+  }
+  return false;
+}
+
+/**
+ * The "more" kebab as a SHAPE (task 1729), whatever the radius: an `<svg>`
+ * whose only drawing is exactly three literal `<circle>`s of one radius,
+ * evenly spaced on one horizontal or vertical line. (The leaf itself draws its
+ * dots from a map, so it is not a literal three-circle svg.)
+ */
+function kebabMark(src: string): boolean {
+  for (const [svg] of src.matchAll(/<svg\b[\s\S]*?<\/svg>/g)) {
+    if (/<(?:path|line|polyline|polygon|rect|ellipse)\b/.test(svg)) continue;
+    const cs = [...svg.matchAll(/<circle\b[^>]*>/g)].map(([c]) => {
+      const n = (a: string) => Number(c.match(new RegExp(`\\b${a}=\\{?["']?(-?\\d*\\.?\\d+)`))?.[1] ?? NaN);
+      return { x: n("cx"), y: n("cy"), r: n("r") };
+    });
+    if (cs.length !== 3 || cs.some((c) => [c.x, c.y, c.r].some(Number.isNaN))) continue;
+    if (!(cs[0].r === cs[1].r && cs[1].r === cs[2].r)) continue;
+    const row = cs.every((c) => c.y === cs[0].y), col = cs.every((c) => c.x === cs[0].x);
+    if (row === col) continue;
+    const t = cs.map((c) => (row ? c.x : c.y)).sort((a, b) => a - b);
+    if (Math.abs(t[1] - t[0] - (t[2] - t[1])) < 1e-6 && t[1] > t[0]) return true;
+  }
+  return false;
+}
+
 const LEAVES: { name: string; door: string; signature: { test(src: string): boolean }; allowed?: Record<string, string> }[] = [
   {
     name: "ExternalLinkIcon",
@@ -110,6 +148,18 @@ const LEAVES: { name: string; door: string; signature: { test(src: string): bool
     // the LEFT caret, in any spelling: no other leaf points left, so a "‹" is
     // a stepper's (task 1664). The right "›" is shared with JumpChevron/Chevron.
     signature: /points=["']15 (?:6 9 12 15 18|18 9 12 15 6)["']|d=["']M\s*15 (?:6\s*l\s*-6 6|18\s*l\s*-6\s*-6)|d=["']M\s*15 6\s*L\s*9 12|d=["']M\s*15 18\s*L\s*9 12/,
+  },
+  {
+    name: "PlusIcon",
+    door: "src/components/icons/PlusIcon.tsx",
+    // SHAPE, not one spelling (task 1729): see `plusMark`.
+    signature: { test: (src: string) => plusMark(src) },
+  },
+  {
+    name: "KebabIcon",
+    door: "src/components/icons/KebabIcon.tsx",
+    // SHAPE, any radius (task 1729): see `kebabMark`.
+    signature: { test: (src: string) => kebabMark(src) },
   },
   {
     name: "CloseIcon",
@@ -156,9 +206,9 @@ const OFF_RUNG_BASELINE: Record<string, number> = {
   "src/panels/Outline/OutlinePanel.tsx": 4,
   "src/components/TabPlusMenu.tsx": 3,
   "src/components/EditorPane.tsx": 3,
-  "src/components/EditorLayout.tsx": 3,
+  "src/components/EditorLayout.tsx": 2,
   "src/components/DocumentInterruptionBanner.tsx": 3,
-  "src/components/TexFilePickerModal.tsx": 2,
+  "src/components/TexFilePickerModal.tsx": 1,
   "src/components/SourcePodNodeView.tsx": 2,
   "src/components/SkillSyncControls.tsx": 2,
   "src/components/MenuBar.tsx": 2,
@@ -224,6 +274,20 @@ describe("ICON LEAF CENSUS", () => {
     expect(caret.test(`<polyline points="15 18 9 12 15 6" />`)).toBe(true);
     expect(caret.test(`<polyline points="9 6 15 12 9 18" />`)).toBe(false);
     expect(LEAVES.find((l) => l.name === "CloseIcon")!.signature.test(`<path d="M6 6l12 12M18 6L6 18" />`)).toBe(true);
+    // task 1729's members: the "+" in one path and in two, the arrow that is
+    // not one; the kebab at three radii in both orientations, and near-misses
+    const plus = LEAVES.find((l) => l.name === "PlusIcon")!.signature;
+    expect(plus.test(`<svg width="16" stroke="currentColor"><path d="M12 5v14M5 12h14" /></svg>`)).toBe(true);
+    expect(plus.test(`<svg width="14" stroke="currentColor"><path d="M12 5v14" />\n<path d="M5 12h14" /></svg>`)).toBe(true);
+    expect(plus.test(`<svg width="14" stroke="currentColor"><path d="M5 12h14M12 5l7 7-7 7" /></svg>`)).toBe(false);
+    expect(plus.test(readFileSync(path.join(REPO_ROOT, "src/components/icons/PlusIcon.tsx"), "utf8"))).toBe(true);
+    const kebab = LEAVES.find((l) => l.name === "KebabIcon")!.signature;
+    expect(kebab.test(`<svg width="16" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>`)).toBe(true);
+    expect(kebab.test(`<svg width="12" fill="currentColor"><circle cx="5" cy="12" r="1.6" />\n<circle cx="12" cy="12" r="1.6" />\n<circle cx="19" cy="12" r="1.6" /></svg>`)).toBe(true);
+    expect(kebab.test(`<svg width={16} fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>`)).toBe(true);
+    expect(kebab.test(`<svg width="14"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.6" /></svg>`)).toBe(false);
+    expect(kebab.test(`<svg width="14"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="1" /></svg>`)).toBe(false);
+    expect(kebab.test(`<svg width="14"><circle cx="12" cy="5" r="2.5" /><path d="M12 7.5V21" /><circle cx="5" cy="12" r="2.5" /><circle cx="19" cy="12" r="2.5" /></svg>`)).toBe(false);
     const menuBar = `<svg className="w-3 h-3 text-ink-muted" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M2.5 1L5.5 4L2.5 7" /></svg>`;
     expect(widthlessStrokedSvgs(menuBar)).toHaveLength(1);
     expect(widthlessStrokedSvgs(`<svg width={size} stroke="currentColor"><path d="M1 1" /></svg>`)).toEqual([]);

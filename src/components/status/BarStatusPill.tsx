@@ -89,6 +89,7 @@ import { ANCHORED_MENU_PLACEMENTS } from "@/components/menu/AnchoredMenu";
 import { useMenuItem } from "@/components/menu/useMenuItem";
 import { menuRowReasonProps, menuRowRovingStyle, menuRowToneClass } from "@/components/menu/row-tone";
 import { iconHint } from "@/components/Hint";
+import { KebabIcon } from "@/components/icons/KebabIcon";
 import { menuTriggerAria } from "@/components/menu/menu-trigger";
 import { useBarStatusAnnounce } from "./BarStatusAnnouncer";
 
@@ -248,15 +249,6 @@ export function useBarStatusMenu(): BarStatusMenuController {
   return { open, anchorRect, setKebabEl, wrapEl, setWrapEl, openMenu, closeMenu, toggleMenu, trackAnchor, getKebabEl };
 }
 
-function KebabIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-      <circle cx="5" cy="12" r="1.6" />
-      <circle cx="12" cy="12" r="1.6" />
-      <circle cx="19" cy="12" r="1.6" />
-    </svg>
-  );
-}
 
 /** One menu row — registers into the provider so arrow nav reaches it. A
  *  label, an optional detail line, and the destructive-CHOICE ink. */

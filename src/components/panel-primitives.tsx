@@ -54,7 +54,8 @@ import { useCardRestoreActions } from "@/panels/_shared/card-restore-actions";
 import { DropChevrons } from "./icons/DropChevrons";
 import { JumpChevron } from "./icons/JumpChevron";
 import { MenuCaret } from "./icons/MenuCaret";
-import { ICON_STROKE_SMALL } from "./icons/icon-stroke";
+import { PlusIcon } from "./icons/PlusIcon";
+import { KebabIcon } from "./icons/KebabIcon";
 import { CloseIcon } from "./icons/CloseIcon";
 import { beginCardDropGesture } from "./drop-mode/card-drop-gesture";
 import type { InlineAtomCardKind } from "./drop-mode/types";
@@ -3531,9 +3532,7 @@ export function PanelHeader({
           className="iconbtn-sm"
           {...iconHint({ label: "Add" })}
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE_SMALL} strokeLinecap="round">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
+          <PlusIcon />
         </button>
       )}
       <div className="panel-header-spacer flex-1" />
@@ -3578,17 +3577,7 @@ function HeaderAddDropdown({
       wrapperClassName="relative inline-flex items-center"
       menuClassName="min-w-[140px]"
       trigger={() => (
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={ICON_STROKE_SMALL}
-          strokeLinecap="round"
-        >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
+        <PlusIcon />
       )}
     >
       {({ close, anchorRect }) =>
@@ -3822,11 +3811,7 @@ export function ItemMenu({
       // non-portaled absolute popup as a kebab row would silently re-break this
       // — put it on the primitive instead.
       trigger={() => (
-        <svg width={panelHeader ? 14 : 16} height={panelHeader ? 14 : 16} viewBox="0 0 24 24" fill="currentColor" stroke="none">
-          <circle cx="12" cy="5" r="2" />
-          <circle cx="12" cy="12" r="2" />
-          <circle cx="12" cy="19" r="2" />
-        </svg>
+        <KebabIcon size={panelHeader ? 14 : 16} orientation="vertical" />
       )}
     >
       {enhancedChildren}

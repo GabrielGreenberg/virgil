@@ -19,11 +19,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, cleanup, fireEvent } from "@testing-library/react";
 
-// Stub the icon barrel — its real transitive import (panel-registry →
-// tiptap) is the vitest barrel gotcha and irrelevant to portal behavior.
-vi.mock("../editor-layout/panel-icons", () => ({
-  IconPlus: () => <span data-testid="icon-plus" />,
-}));
 // doc-index is IndexedDB-backed; we never exercise the recents path here.
 vi.mock("@/lib/doc-index", () => ({ getDocHandle: vi.fn() }));
 vi.mock("@/lib/fsa-permissions", () => ({ ensureRW: vi.fn() }));

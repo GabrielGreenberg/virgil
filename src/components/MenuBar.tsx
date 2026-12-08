@@ -25,6 +25,7 @@ import type { FloatingMenuPlacement } from "@/hooks/useFloatingMenuPosition";
 import { elementAnchor } from "./menu/live-anchor";
 import { iconHint } from "@/components/Hint";
 import { Chevron } from "@/components/Chevron";
+import { KebabIcon } from "@/components/icons/KebabIcon";
 import { useSpellDictionaries } from "@/lib/spell/spellcheck-context";
 import { menuTriggerAria } from "@/components/menu/menu-trigger";
 
@@ -347,16 +348,7 @@ export function ViewMenu({
         {...iconHint({ label: "View options" })}
         {...menuTriggerAria("menu", open)}
       >
-        <svg
-          width="3.69"
-          height="16"
-          viewBox="5.75 -1.75 4.5 19.5"
-          fill="currentColor"
-        >
-          <circle cx="8" cy="3" r="1.5" />
-          <circle cx="8" cy="8" r="1.5" />
-          <circle cx="8" cy="13" r="1.5" />
-        </svg>
+        <KebabIcon size={16} orientation="vertical" tight />
       </button>
       {open && (
         <MenuProvider

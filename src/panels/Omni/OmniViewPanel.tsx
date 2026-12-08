@@ -56,6 +56,7 @@ import { useLayoutGestureActive } from "@/lib/pane-resize";
 import { cardShellWithin, pressFromInteractiveControl } from "@/lib/drag-blocklist";
 import { iconHint } from "@/components/Hint";
 import { MenuCaret } from "@/components/icons/MenuCaret";
+import { KebabIcon } from "@/components/icons/KebabIcon";
 import { PARKED_WITH_PASSAGE_COPY } from "@/panels/_shared/archived-with";
 
 /**
@@ -291,11 +292,7 @@ export function OmniFilterMenu({
       triggerClassName="iconbtn-sm iconbtn-meta"
       menuClassName="min-w-[160px]"
       trigger={() => (
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-          <circle cx="3" cy="8" r="1.5" />
-          <circle cx="8" cy="8" r="1.5" />
-          <circle cx="13" cy="8" r="1.5" />
-        </svg>
+        <KebabIcon size={14} />
       )}
     >
       {({ close }) => (

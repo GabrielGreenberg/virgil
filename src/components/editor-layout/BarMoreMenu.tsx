@@ -45,6 +45,7 @@ import {
   menuRowToneClass,
 } from "@/components/menu/row-tone";
 import type { FloatingMenuPlacement } from "@/hooks/useFloatingMenuPosition";
+import { KebabIcon } from "@/components/icons/KebabIcon";
 
 /** The Commands row's registry id — read by the parent's ArrowRight hook. */
 const COMMANDS_ROW_ID = "more-commands";
@@ -130,11 +131,7 @@ export function BarMoreMenu(props: BarMoreMenuProps) {
       onArrowHorizontal={onArrowHorizontal}
       trigger={() => (
         <>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-            <circle cx="3" cy="8" r="1.25" />
-            <circle cx="8" cy="8" r="1.25" />
-            <circle cx="13" cy="8" r="1.25" />
-          </svg>
+          <KebabIcon size={16} />
           <PomodoroStatusDot />
         </>
       )}
