@@ -500,7 +500,7 @@ export const InlineAtomGrab = Extension.create<InlineAtomGrabOptions>({
               window.addEventListener("mouseup", onUp);
               // Return true → PM skips its own mousedown, so it never rests
               // a NodeSelection on the atom (the scrollIntoView jump that
-              // selectable:false avoids — uniform across all four kinds).
+              // selectable:false avoids — uniform across every atom kind).
               //
               // preventDefault is REQUIRED: an atom is a contenteditable=false
               // island, which the browser treats as natively draggable. Without
@@ -537,9 +537,12 @@ export const InlineAtomGrab = Extension.create<InlineAtomGrabOptions>({
  * (footnote.ts / citation.ts), and this reads that SAME attribute and compares
  * it to the SAME door's answer for the node (task 1636) — never a
  * camel→kebab `dataset` spelling, never the per-kind attr without its `linkId`
- * mirror. `ref` / `inline-math` own no Card and no id (`domIdAttr: null`), so
- * for them the kind check is the whole question — and that asymmetry is the
- * registry's, stated there.
+ * mirror. `ref` / `inline-math` / `dynamic` own no Card and no id
+ * (`domIdAttr: null`), so for them the kind check is the whole question HERE —
+ * at mousedown, where the DOM under the cursor is the atom. Across the drag's
+ * async gap it is not: the commit confirms an id-less atom by CONTENT against
+ * the node captured below (task 1574). That asymmetry is the registry's,
+ * stated there.
  */
 export function resolveAtomPos(
   view: EditorView,
