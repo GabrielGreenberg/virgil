@@ -30,7 +30,12 @@ import type { PullSeed } from "@/lib/stack/pull-seed";
 import { carryUnknownKeys, loadedCreatedAt, withSidecarEnvelope } from "@/lib/sidecar-migrate";
 import { archiveOriginOf, type ArchiveOrigin, type ArchiveOriginPanel } from "@/lib/archive-origin";
 import type { ReinstateOutcome, RestoreOutcome } from "@/lib/archive-restore-outcome";
-import { cardRecordDoorOver } from "@/lib/tiptap/card-history-event";
+import {
+  putCardImage,
+  readCardImage,
+  type CardImage,
+  type CardRecordDoor,
+} from "@/lib/tiptap/card-history-event";
 import { usePersistentState } from "./usePersistentState";
 import { useReconcileModeAAnchors } from "./useReconcileModeAAnchors";
 import {
@@ -504,19 +509,23 @@ export function useArchive(docId: string | null) {
   const getSnippets = useCallback(() => stateRef.current.snippets, [stateRef]);
 
   // The RECORD door (task 1722): what a card event on the undo timeline swaps
-  // when an archived snippet is MOVED to another paragraph (a drop). Built by
-  // the one door-over-a-card-list the carrying stores use, through `update`.
-  const record = useMemo(
-    () =>
-      cardRecordDoorOver(
-        () => stateRef.current.snippets,
-        (step) =>
-          update((prev) => {
-            const next = step(prev.snippets);
-            return next === prev.snippets ? prev : { ...prev, snippets: next as ArchivedSnippet[] };
-          }),
-      ),
-    [stateRef, update],
+  // when an archived snippet is MOVED to another paragraph (a drop). The same
+  // record-door semantics the carrying stores use, written through `update`.
+  const readRecord = useCallback(
+    (id: string) => readCardImage(stateRef.current.snippets, id),
+    [stateRef],
+  );
+  const putRecord = useCallback(
+    (id: string, image: CardImage | null) =>
+      update((prev) => {
+        const next = putCardImage(prev.snippets, id, image);
+        return next === prev.snippets ? prev : { ...prev, snippets: next as ArchivedSnippet[] };
+      }),
+    [update],
+  );
+  const record = useMemo<CardRecordDoor>(
+    () => ({ read: readRecord, put: putRecord }),
+    [readRecord, putRecord],
   );
 
   return useMemo(

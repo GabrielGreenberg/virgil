@@ -22,7 +22,7 @@ import {
   useAnchorsRevived,
   useHoldingReleased,
 } from "@/lib/tiptap/orphan-events";
-import { cardRecordDoorOver, type CardImage } from "@/lib/tiptap/card-history-event";
+import { putCardImage, readCardImage, type CardImage } from "@/lib/tiptap/card-history-event";
 
 /**
  * The insert-driven half of DORMANT-link revival (task 1193; the load half is
@@ -145,25 +145,20 @@ export function useDormantRevival<S, C extends DormantCardShape>(
       mapEach((c) => (c.id === id ? markDormant(c, snippetId, keys) : c)),
     [mapEach],
   );
-  // The record door (task 1677) — built by the ONE door-over-a-card-list
-  // (task 1722), through the same `update` / select / map as every door here.
-  const recordDoor = useMemo(
-    () =>
-      cardRecordDoorOver<C>(
-        () => io.current.selectCards(io.current.state),
-        (step) => {
-          const { update: write, selectCards: select, mapCards: map } = io.current;
-          write((prev) => {
-            const cur = select(prev);
-            const next = step(cur);
-            return next === cur ? prev : map(prev, next as C[]);
-          });
-        },
-      ),
-    [],
-  );
-  const readRecord = recordDoor.read;
-  const putRecord = recordDoor.put;
+  // The record door (task 1677), through the ONE record-door semantics
+  // (`readCardImage` / `putCardImage`, task 1722) the archive store shares.
+  const readRecord = useCallback((id: string): CardImage | null => {
+    const { selectCards: select, state: cur } = io.current;
+    return readCardImage(select(cur), id);
+  }, []);
+  const putRecord = useCallback((id: string, image: CardImage | null) => {
+    const { update: write, selectCards: select, mapCards: map } = io.current;
+    write((prev) => {
+      const cur = select(prev);
+      const next = putCardImage(cur, id, image);
+      return next === cur ? prev : map(prev, next as C[]);
+    });
+  }, []);
   const returnRemapped = useCallback<ReturnRemapped>(
     (snippetId, remap) => mapEach((c) => reviveRemapped(c, snippetId, remap)),
     [mapEach],

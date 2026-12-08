@@ -58,6 +58,18 @@ describe("drop-api Mode-B census (task 698)", () => {
     },
   );
 
+  // Task 1722: the compiler requires `ParagraphAnchorApi.record`; this pins
+  // that each adapter hands its OWN store's door (archive is the kind no
+  // carrying store holds — pre-1722 its move was recorded by nothing).
+  it.each(dropApiLiterals(EDITOR_PANE).map((l) => [l.name, l.body]))(
+    "%s carries its store's undo record door",
+    (name, body) => {
+      const door = /record: (cardRecordDoors\.\w+|archiveHook\.record),/.exec(body);
+      expect(door).not.toBeNull();
+      if (name === "dropArchiveApi") expect(door![1]).toBe("archiveHook.record");
+    },
+  );
+
   it("the ONLY declared exemption is highlights", () => {
     const exempt = literals
       .filter((l) => /policy: "intrinsic"/.test(l.body))

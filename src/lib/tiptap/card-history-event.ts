@@ -174,41 +174,36 @@ export interface CardImage {
 }
 
 /**
- * The ONE record door over a card list (task 1722): every store that holds
- * cards by id — the five carrying stores (`useDormantRevival`) and the archive's
- * snippets (`useArchive`) — builds its door from this, so "read a card with its
- * list position" and "make the store hold exactly this image" mean the same
- * thing everywhere. `writeCards` applies `step` to the store's current list; a
- * step that changes nothing returns the SAME array, and the writer must then
- * leave the store untouched.
+ * The ONE record-door semantics over a card list (task 1722): every store that
+ * holds cards by id — the five carrying stores (`useDormantRevival`) and the
+ * archive's snippets (`useArchive`) — reads and puts through these, so "a card
+ * with its list position" and "make the store hold exactly this image" mean
+ * the same thing everywhere.
  */
-export function cardRecordDoorOver<C extends { id: string }>(
-  getCards: () => readonly C[],
-  writeCards: (step: (cur: readonly C[]) => readonly C[]) => void,
-): CardRecordDoor {
-  return {
-    read(id) {
-      const cards = getCards();
-      const index = cards.findIndex((c) => c.id === id);
-      return index < 0 ? null : { record: cards[index], index };
-    },
-    put(id, image) {
-      writeCards((cur) => {
-        const at = cur.findIndex((c) => c.id === id);
-        if (!image) return at < 0 ? cur : cur.filter((c) => c.id !== id);
-        const record = image.record as C;
-        if (at >= 0) {
-          if (cur[at] === record) return cur;
-          const next = cur.slice();
-          next[at] = record;
-          return next;
-        }
-        const next = cur.slice();
-        next.splice(Math.min(Math.max(image.index, 0), next.length), 0, record);
-        return next;
-      });
-    },
-  };
+export function readCardImage(cards: readonly { id: string }[], id: string): CardImage | null {
+  const index = cards.findIndex((c) => c.id === id);
+  return index < 0 ? null : { record: cards[index], index };
+}
+
+/** `cards` with `id` holding exactly `image` (null removes it) — the SAME
+ *  array when nothing changes, so a writer can leave its store untouched. */
+export function putCardImage<C extends { id: string }>(
+  cards: readonly C[],
+  id: string,
+  image: CardImage | null,
+): readonly C[] {
+  const at = cards.findIndex((c) => c.id === id);
+  if (!image) return at < 0 ? cards : cards.filter((c) => c.id !== id);
+  const record = image.record as C;
+  if (at >= 0) {
+    if (cards[at] === record) return cards;
+    const next = cards.slice();
+    next[at] = record;
+    return next;
+  }
+  const next = cards.slice();
+  next.splice(Math.min(Math.max(image.index, 0), next.length), 0, record);
+  return next;
 }
 
 /** One slot a card event swaps: a store, a card id, and the image the action

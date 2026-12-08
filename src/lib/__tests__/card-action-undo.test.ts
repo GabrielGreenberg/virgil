@@ -38,8 +38,9 @@ import type { DropCtx, ParagraphAnchorApi, Placement } from "@/components/drop-m
 import { buildFloatKey } from "@/floats/float-key";
 import {
   CARD_EVENT_JOIN_MS,
-  cardRecordDoorOver,
   cardSwapCompanion,
+  putCardImage,
+  readCardImage,
   recordCardEvent,
   type CardImage,
   type CardRecordDoor,
@@ -390,12 +391,12 @@ describe("task 1722 — an archived snippet moved by a drop is on the undo timel
       addTextObjectLink: (id, pid, targetKind, snap) =>
         map(id, (x) => addTextObjectLink(x, "archive", pid, targetKind, snap) as Snip),
       removeTextObjectLink: (id, pid) => map(id, (x) => removeTextObjectLink(x, pid) as Snip),
-      record: cardRecordDoorOver(
-        () => snippets,
-        (step) => {
-          snippets = step(snippets) as Snip[];
+      record: {
+        read: (id) => readCardImage(snippets, id),
+        put: (id, image) => {
+          snippets = putCardImage(snippets, id, image) as Snip[];
         },
-      ),
+      },
       modeB: releaseModeB(find, (id) => map(id, (x) => clearTextAnchorLink(x, "archive") as Snip)),
     };
     return { api, get: (id: string) => find(id) };
