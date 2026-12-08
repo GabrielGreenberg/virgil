@@ -93,6 +93,7 @@ import { describedHint, iconHint } from "@/components/Hint";
 import { isCancelEscape, isCommitEnter } from "@/lib/key-intent";
 import { pressProps } from "@/lib/press-props";
 import { cardPrimaryFieldProps } from "@/lib/card-primary-field";
+import { DROP_TARGET_RING_SHADOW } from "@/lib/drop-target-style";
 
 /**
  * True when a keyboard event originated from an interactive control nested
@@ -723,7 +724,7 @@ function themedCard(_theme: CardTheme | null, selected: boolean, extra?: string)
  *  had never painted anywhere except a popped-out float. The 503 law
  *  ("two mechanisms writing one property, the unlayered/inline one silently
  *  winning"), in its inline edition. */
-const CARD_DROP_TARGET_RING = "0 0 0 2px var(--ring-drag-target)";
+const CARD_DROP_TARGET_RING = DROP_TARGET_RING_SHADOW;
 
 /** Selected border for a kind-less card row (`themedCardStyle(null, …)`). */
 export const NEUTRAL_SELECTED_BORDER = "var(--edge-strong)";

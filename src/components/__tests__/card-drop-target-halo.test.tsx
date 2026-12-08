@@ -180,14 +180,16 @@ describe("the drop halo has ONE speller", () => {
     expect(hits).toEqual([]);
   });
 
-  it("only the primitive reads `--ring-drag-target` (globals.css DEFINES it)", () => {
+  it("only the drop-target module reads `--ring-drag-target` (globals.css DEFINES it)", () => {
     // The token itself is fine — what must not recur is a SECOND file deciding
-    // what the halo looks like. `CARD_DROP_TARGET_RING` in panel-primitives is
-    // the one reader; globals.css owns the value.
+    // what the halo looks like. Since task 2026-12-08-1731 the one reader is
+    // `src/lib/drop-target-style.ts` (`DROP_TARGET_RING_SHADOW`, which
+    // panel-primitives' `CARD_DROP_TARGET_RING` IS — and the tab/row outline
+    // spelling beside it); globals.css owns the value.
     const readers = PRODUCTION.filter((abs) =>
       commentsStripped(readFileSync(abs, "utf8")).includes("--ring-drag-target"),
     ).map(rel);
-    expect(readers).toEqual(["src/components/panel-primitives.tsx"]);
+    expect(readers).toEqual(["src/lib/drop-target-style.ts"]);
   });
 
   it("CAN SEE both shapes (synthetic canary)", () => {

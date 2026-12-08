@@ -38,6 +38,7 @@ import {
   useTabStripScroller,
 } from "@/components/chrome/tab-strip-occupancy";
 import { iconHint } from "@/components/Hint";
+import { dropTargetOutline } from "@/lib/drop-target-style";
 
 export type TabStripProps = {
   /** Open docs (for TabPlusMenu + per-tab render). */
@@ -343,14 +344,8 @@ function TabStripImpl(props: TabStripProps) {
         },
       };
       const dropStyle = {
-        outline: isEntryDropTarget
-          ? "2px solid var(--accent)"
-          : undefined,
-        outlineOffset: isEntryDropTarget ? -2 : undefined,
         borderRadius: isEntryDropTarget ? "var(--pod-radius)" : undefined,
-        background: isEntryDropTarget
-          ? "var(--accent-light)"
-          : undefined,
+        ...dropTargetOutline(isEntryDropTarget),
       };
       if (isActive) {
         tabNodes.push(

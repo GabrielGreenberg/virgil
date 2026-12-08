@@ -3852,9 +3852,16 @@ Three categories.
    can read `types` but not `getData`, so when one MIME serves two
    payloads, split it rather than lighting a ring the drop rejects.
 
-Drop targets get a 2px dashed amber outline (`--ring-drag-target`)
-plus a 12% fill — universal across paragraph drops, panel drops, card
-drops.
+Drop targets get a 2px **solid** amber ring (`--ring-drag-target`)
+plus a 12% wash of it (`--fill-drag-target`) — universal across tab,
+row, list and card drops. One speller: `src/lib/drop-target-style.ts`
+(`dropTargetOutline(active)` for tabs/rows/regions; `DROP_TARGET_RING_SHADOW`
+as a box-shadow LAYER for a card, whose shadow `themedCardStyle` owns).
+The one dashed variant is the whole-window file-drop zone (`DropZone`,
+3px, its wash on the label overlay). **`--accent` is never a drop-target
+colour** — it is the user-overridable link/selection accent, so a ring
+off it recolours drop targets when the user re-themes
+(`drop-target-style-census.test.ts`, task 2026-12-08-1731).
 
 **A drag MIME states whether anyone writes it** (task 590). A custom
 `application/x-virgil-*` type is half a contract — a producer that calls
