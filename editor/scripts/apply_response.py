@@ -142,7 +142,8 @@ A write subcommand commits, atomically and under the pen:
                                 to the same file in the op)
   - virgil/document-settings.json (settingsEdit — apply_writes only)
   - virgil/annotations.json    (annotationEdit — apply_writes only)
-  - virgil/ai-requests.json    (status + result set, resultId pointer; or a
+  - virgil/ai-requests.json    (status + result set, resultId pointer, resultNote on
+                                a noted terminal close; or a
                                 synthesized Task appended) OR
     virgil/bib-review-requests.json (the matching row's status → complete, when the
                                 requestId is a bibKey rather than an ai-request id)
@@ -2307,6 +2308,7 @@ def cmd_write(
     result: str | None,
     apply_writes: bool,
     synthesize: bool,
+    note: str | None = None,
 ) -> dict:
     """The one write transaction behind every write path.
 
@@ -2319,8 +2321,16 @@ def cmd_write(
     The Task it completes lives in ai-requests.json (by id), bib-review-requests
     .json (by bibKey — a bib review), or nowhere (a writes-only paper edit that
     carries a `*Edit` but no requestId — library-sync's .bib swap + citekey rename).
+
+    `note` is the agent's free-text reason for a TERMINAL close (complete-only's
+    `--note`). It is part of the Task's terminal record (task 1734): stored on
+    the ai-requests.json row as `resultNote`, where the AI window shows it, so a
+    `failed` Task under an unattended drain still says WHY. A virtual id has no
+    row; its reason lives only in the notification + the agent's reply.
     """
     summary = op.get("summary") or "AI request complete"
+    terminal_note = note.strip() if (isinstance(note, str) and note.strip()
+                                     and is_terminal_status(status)) else None
     panel = op.get("panel")
     card = op.get("card")
     request_id = op.get("requestId")
@@ -2372,6 +2382,8 @@ def cmd_write(
             req["selectedText"] = op["selectedText"]
         if result is not None:
             req["result"] = result
+        if terminal_note is not None:
+            req["resultNote"] = terminal_note
         if card is not None and card.get("id"):
             req["resultId"] = card["id"]
         if linked is not None:
@@ -2411,6 +2423,11 @@ def cmd_write(
                 req["result"] = result
             else:
                 req.pop("result", None)
+            # The reason travels with THIS close: set it, or strip a stale one.
+            if terminal_note is not None:
+                req["resultNote"] = terminal_note
+            else:
+                req.pop("resultNote", None)
             if card is not None and card.get("id"):
                 req["resultId"] = card["id"]
             ar["requests"][idx] = req
@@ -2472,7 +2489,8 @@ def cmd_write(
         writes = [(p, _noting_change(p, c, landed)) for p, c in writes]
     notif_path, notif_content = notification_deferred(
         doc,
-        {"kind": "ai-request-complete", "at": now_iso(), "summary": summary, "requestId": request_id},
+        {"kind": notification_kind_for(status), "at": now_iso(), "summary": summary,
+         "requestId": request_id},
     )
     vbump = DeferredVersionBump(doc)
     writes += [(notif_path, _unless_nothing_landed(notif_content, writes_only, landed)),
@@ -2543,7 +2561,7 @@ def cmd_complete_only(
         op.setdefault("summary", note or "AI request complete")
         return cmd_write(
             doc, op, status=status, result=result,
-            apply_writes=True, synthesize=True,
+            apply_writes=True, synthesize=True, note=note,
         )
     if target.startswith("@") or target.lstrip().startswith("{"):
         op = parse_op_json(target)
@@ -2552,14 +2570,22 @@ def cmd_complete_only(
         op = {"requestId": target, "summary": note or "AI request complete"}
     return cmd_write(
         doc, op, status=status, result=result,
-        apply_writes=True, synthesize=False,
+        apply_writes=True, synthesize=False, note=note,
     )
+
+
+def notification_kind_for(status: str) -> str:
+    """The notification kind a Task close is logged under — DERIVED from the
+    status it lands, never a literal (task 1734): a `failed` close is an
+    `ai-request-failed`, everything else an `ai-request-complete`. Twin of TS
+    `DocNotification.kind`."""
+    return "ai-request-failed" if status == STATUS_FAILED else "ai-request-complete"
 
 
 def cmd_revert(doc: Path, request_id: str) -> dict:
     """Undo a landed response: remove the result card, strip its footnote span
     from the .tex (if any), and reopen the Task (status → pending, result and
-    resultId cleared). Atomic + pen-wrapped."""
+    resultId / resultNote cleared). Atomic + pen-wrapped."""
     txn = _Txn(doc)
     ar_path = sidecar(doc, "ai-requests.json")
     ar = txn.jget(ar_path, None)
@@ -2582,6 +2608,7 @@ def cmd_revert(doc: Path, request_id: str) -> dict:
     req["status"] = STATUS_PENDING
     req.pop("result", None)
     req.pop("resultId", None)
+    req.pop("resultNote", None)   # a reopened Task has no outcome to explain
     ar["requests"][idx] = req
     txn.mark(ar_path)
 
@@ -2703,6 +2730,7 @@ def _mutation_commit(
             req["status"] = STATUS_COMPLETE
             req["result"] = result or RESULT_AUTO_APPLIED
             req.pop("closedBy", None)   # a definitive close supersedes a provisional one
+            req.pop("resultNote", None)  # this close carries no agent reason
             ar["requests"][idx] = req
             txn.mark(ar_path)
             linked = req.get("linkedTo")

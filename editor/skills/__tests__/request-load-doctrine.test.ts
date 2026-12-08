@@ -283,4 +283,30 @@ describe("could-not-act rule (SSOT + every skill, task 1408)", () => {
       expect(unit, `teaches a success close for a can't-act path:\n${unit}`).toMatch(NAMES_FAILURE);
     }
   });
+
+  // Task 1734: the skills told the user the could-not-act reason "lives in the
+  // Task's note and notification" / "is in the request's note" — neither held
+  // it (the note became only a notifications.json summary no surface reads).
+  // The reason's home is now the row's `resultNote`. Over every skill and
+  // include, a sentence that says where a reason / limit LIVES must name it.
+  const LOCATES_REASON =
+    /\b(?:reason|limit|explanation)\b[^.;]{0,40}\b(?:lives in|is in|is kept in)\b|\bin the (?:Task's|request's) note\b/i;
+  const NAMES_HOME = /resultNote|\byour reply\b/;
+
+  it("the locator census flags the drift it was written for", () => {
+    for (const drifted of [
+      "it is back to an ordinary open todo; the limit lives in the Task's note and notification.",
+      "Source todo <cardId> left open (the limit is in the request's note).",
+    ]) {
+      expect(drifted).toMatch(LOCATES_REASON);
+      expect(drifted).not.toMatch(NAMES_HOME);
+    }
+  });
+
+  it.each(ALL_DOCS)("%s: a sentence saying where a reason lives names resultNote", (file) => {
+    for (const unit of flat(file).split(/(?<=[.;])\s+(?=[A-Z*`(-])/)) {
+      if (!LOCATES_REASON.test(unit)) continue;
+      expect(unit, `locates a can't-act reason somewhere it is not kept:\n${unit}`).toMatch(NAMES_HOME);
+    }
+  });
 });

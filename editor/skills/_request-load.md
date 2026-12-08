@@ -82,5 +82,9 @@ from each skill, never restated in a skill's own words (task 1045).
    success: `complete-only <requestId> --result impossible --note "@$t/note"` (status
    `failed`), and it marks nothing done on the source card — the user's ask
    was not met. Its reply opens `Done: <requestId> — could not act:
-   <reason>.`, never `Skipped`.
+   <reason>.`, never `Skipped`. The `--note` is the reason's durable home: it
+   is stored on the Task row as `resultNote`, which the AI window shows under
+   the failed row (task 1734) — so write it for the user, in one or two plain
+   sentences. A virtual id (`virtual:<panel>:<card>`) has no row: there the
+   reason survives only in your reply, so say it there in full.
 

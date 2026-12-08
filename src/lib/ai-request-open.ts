@@ -122,6 +122,8 @@ export function closeRequestRow(
   const next: AiRequest = { ...r, status: "complete", result };
   if (closedBy) next.closedBy = closedBy;
   else delete next.closedBy;
+  // An app close carries no agent reason; a stale one must not outlive it.
+  delete next.resultNote;
   return next;
 }
 
