@@ -482,11 +482,20 @@ stack — the history's own rules.
   in history since, so one Undo returns mark and card together. Any other
   lifecycle strip stays out of history (task 933).
 - **A card MOVE** (a paragraph-side drop, outside the executor) records through
-  `recordCardEdit(editor, id)` over the pane's doors, registered per editor
-  (`registerCardRecordDoors`) — called BEFORE the edit so the old mark's strip
-  joins the event.
+  `recordCardEdit(editor, api.record, id)` — the record door the kind's drop
+  adapter CARRIES (`ParagraphAnchorApi.record`, REQUIRED, task 1722) — called
+  BEFORE the edit so the old mark's strip joins the event. Pre-1722 the door was
+  looked up in a pane-level list of the five carrying stores, a hand-list
+  parallel to the drop-spec registry; the archive kind is re-anchorable but in
+  no carrying store, so its move recorded nothing and Cmd-Z undid the user's
+  previous edit. Every store reads and puts through ONE `readCardImage` / `putCardImage`
+  (`card-history-event.ts`). A record that fails FORGETS the fresh card event
+  (`forgetFreshCardEvent`), so the gesture's strip can never join an EARLIER
+  gesture's event.
 - **Not recorded:** a blank card of a content kind (the pristine discard), inline
-  atoms (their removal is a text edit), kinds with no carrying store.
+  atoms (their removal is a text edit). A lifecycle event (delete / archive /
+  morph) of a kind with no carrying store (an archive snippet's own delete) is
+  still not recorded — the move leg is.
 - **The app-level Cmd-Z** (`timeline-undo-key.ts`, mounted once in
   `EditorLayout`): with focus outside every text field it pops the active
   paper's timeline; a text field (card body editor, input, code view) keeps its

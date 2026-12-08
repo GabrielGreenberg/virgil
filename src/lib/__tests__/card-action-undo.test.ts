@@ -21,10 +21,26 @@ import type { JSONContent } from "@tiptap/core";
 import { closeHistory, redoDepth, undoDepth } from "@tiptap/pm/history";
 import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-extensions";
 import { linkCardKey } from "@/links/link-dom-contract";
-import { removeLinkedAnchor } from "@/links/links";
+import {
+  addTextObjectLink,
+  clearTextAnchorLink,
+  createLinkedAnchor,
+  getLinkedTextObjectIds,
+  getTextAnchor,
+  removeLinkedAnchor,
+  removeTextObjectLink,
+  setTextAnchorLink,
+  type CardWithLinks,
+} from "@/links/links";
+import { textObjectSideReanchorSpec } from "@/components/drop-mode/util/text-object-side-reanchor";
+import { releaseModeB } from "@/components/drop-mode/util/mode-b-release";
+import type { DropCtx, ParagraphAnchorApi, Placement } from "@/components/drop-mode/types";
+import { buildFloatKey } from "@/floats/float-key";
 import {
   CARD_EVENT_JOIN_MS,
   cardSwapCompanion,
+  putCardImage,
+  readCardImage,
   recordCardEvent,
   type CardImage,
   type CardRecordDoor,
@@ -32,7 +48,6 @@ import {
 import {
   makeCardEventRecorder,
   recordCardEdit,
-  registerCardRecordDoors,
   swapSlotsFor,
 } from "@/cards/lifecycle/card-event-history";
 import type { CardLifecycleSignal } from "@/cards/lifecycle/card-lifecycle-signal";
@@ -330,9 +345,8 @@ describe("a card MOVED to another paragraph (a drop) is an event too", () => {
   it("one Undo puts the card's links AND its old mark back; Redo moves it again", () => {
     const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n1"), T(" here.")), P("p2", T("there"))]);
     const store = memStore([{ ...note("n1"), links: ["p1"] }]);
-    const off = registerCardRecordDoors(ed, [memStore([]).door, store.door]);
     // The drop path's order: record, strip the old mark, rewrite the links.
-    expect(recordCardEdit(ed, "n1")).toBe(true);
+    expect(recordCardEdit(ed, store.door, "n1")).toBe(true);
     removeLinkedAnchor(ed, "a1");
     store.replace({ ...note("n1"), links: ["p2"] } as never);
     expect(undoDepth(ed.state)).toBe(1);
@@ -343,26 +357,104 @@ describe("a card MOVED to another paragraph (a drop) is an event too", () => {
     ed.commands.redo();
     expect(anchorIds(ed)).toEqual([]);
     expect(store.get("n1")).toEqual({ ...note("n1"), links: ["p2"] });
-    off();
-    expect(recordCardEdit(ed, "n1")).toBe(false); // the departed pane's doors are gone
   });
 
-  it("a card no registered store holds records nothing", () => {
+  it("a card its door does not hold records nothing", () => {
     const ed = mount([P("p1", T("a"))]);
-    const off = registerCardRecordDoors(ed, [memStore([]).door]);
-    expect(recordCardEdit(ed, "ghost")).toBe(false);
+    expect(recordCardEdit(ed, memStore([]).door, "ghost")).toBe(false);
     expect(undoDepth(ed.state)).toBe(0);
-    off();
+  });
+});
+
+// Task 1722 — the ARCHIVE kind is re-anchorable (its drop spec is the same
+// `textObjectSideReanchorSpec`) but lives in no carrying store, so pre-1722 no
+// pane door held its snippets: the move applied with no history entry and
+// Cmd-Z undid the user's previous edit instead. The door now rides the drop
+// adapter (`ParagraphAnchorApi.record`, required); these drive the REAL spec.
+describe("task 1722 — an archived snippet moved by a drop is on the undo timeline", () => {
+  type Snip = CardWithLinks & { id: string };
+  const spec = textObjectSideReanchorSpec({ getApi: (ctx) => ctx.archive });
+  const side = (paragraphId: string) => ({ kind: "paragraph-side", paragraphId }) as unknown as Placement;
+  const KEY = buildFloatKey({ domain: "card", kind: "archive", id: "s1" });
+
+  /** An archive store in miniature: one list of snippets, the REAL links.ts
+   *  writers, and the record door built the way `useArchive` builds it. */
+  function archiveStore(initial: Snip[]) {
+    let snippets = initial.slice();
+    const find = (id: string) => snippets.find((x) => x.id === id);
+    const map = (id: string, f: (x: Snip) => Snip) => {
+      snippets = snippets.map((x) => (x.id === id ? f(x) : x));
+    };
+    const api: ParagraphAnchorApi = {
+      exists: (id) => !!find(id),
+      getCard: find,
+      addTextObjectLink: (id, pid, targetKind, snap) =>
+        map(id, (x) => addTextObjectLink(x, "archive", pid, targetKind, snap) as Snip),
+      removeTextObjectLink: (id, pid) => map(id, (x) => removeTextObjectLink(x, pid) as Snip),
+      record: {
+        read: (id) => readCardImage(snippets, id),
+        put: (id, image) => {
+          snippets = putCardImage(snippets, id, image) as Snip[];
+        },
+      },
+      modeB: releaseModeB(find, (id) => map(id, (x) => clearTextAnchorLink(x, "archive") as Snip)),
+    };
+    return { api, get: (id: string) => find(id) };
+  }
+
+  const ctxOf = (ed: Editor, api: ParagraphAnchorApi) => ({ mainEditor: ed, archive: api }) as unknown as DropCtx;
+
+  it("Cmd-Z restores its anchor, Redo re-applies the move, and the edit typed before it survives", () => {
+    const ed = mount([P("p1", T("first")), P("p2", T("second"))]);
+    const { api, get } = archiveStore([addTextObjectLink({ id: "s1", links: [] } as Snip, "archive", "p1") as Snip]);
+    const before = get("s1");
+    typeAtEnd(ed, "!");
+    const typed = ed.state.doc;
+
+    expect(spec.applyDrop!(side("p2"), KEY, ctxOf(ed, api))).toBe(true);
+    const moved = get("s1");
+    expect(getLinkedTextObjectIds(moved!)).toEqual(["p2"]);
+    expect(undoDepth(ed.state)).toBe(2); // the typed edit + the move
+
+    ed.commands.undo();
+    expect(get("s1")).toEqual(before); // the move, not the typing
+    expect(ed.state.doc.eq(typed)).toBe(true);
+    ed.commands.redo();
+    expect(get("s1")).toEqual(moved);
   });
 
-  it("a stale cleanup never removes a newer registration", () => {
-    const ed = mount([P("p1", T("a"))]);
-    const store = memStore([note("n1")]);
-    const offOld = registerCardRecordDoors(ed, [memStore([]).door]);
-    const offNew = registerCardRecordDoors(ed, [store.door]);
-    offOld();
-    expect(recordCardEdit(ed, "n1")).toBe(true);
-    offNew();
+  it("a snippet anchored on a text range: one Undo brings back its link AND its mark", () => {
+    const ed = mount([P("p1", T("the passage here")), P("p2", T("there"))]);
+    const rec = createLinkedAnchor(ed, "note", { from: 2, to: 12 }, "s1");
+    expect(rec).not.toBeNull();
+    const { api, get } = archiveStore([setTextAnchorLink({ id: "s1", links: [] } as Snip, "archive", rec!.anchorId, rec!.text) as Snip]);
+    const before = get("s1");
+    const depth = undoDepth(ed.state);
+
+    expect(spec.applyDrop!(side("p2"), KEY, ctxOf(ed, api))).toBe(true);
+    expect(anchorIds(ed)).toEqual([]);
+    expect(getTextAnchor(get("s1")!)).toBeNull();
+    expect(undoDepth(ed.state)).toBe(depth + 1); // ONE event: the record and its strip
+
+    ed.commands.undo();
+    expect(anchorIds(ed)).toEqual([rec!.anchorId]);
+    expect(get("s1")).toEqual(before);
+  });
+
+  it("a move that records nothing never lets its strip join an EARLIER card event", () => {
+    const ed = mount([P("p1", T("the passage here")), P("p2", T("there"))]);
+    const rec = createLinkedAnchor(ed, "note", { from: 2, to: 12 }, "s1");
+    const { api } = archiveStore([setTextAnchorLink({ id: "s1", links: [] } as Snip, "archive", rec!.anchorId, rec!.text) as Snip]);
+    // A card event an earlier gesture recorded moments ago (a note deleted).
+    const other = memStore([note("n9")]);
+    expect(recordCardEvent(ed, cardSwapCompanion([{ door: other.door, id: "n9", image: other.door.read("n9") }]))).toBe(true);
+    // This move's door cannot answer (no record) — nothing is recorded…
+    const blind: ParagraphAnchorApi = { ...api, record: { read: () => null, put: () => {} } };
+    expect(spec.applyDrop!(side("p2"), KEY, ctxOf(ed, blind))).toBe(true);
+    expect(anchorIds(ed)).toEqual([]);
+    // …and Undo of the earlier event does NOT resurrect the released mark.
+    ed.commands.undo();
+    expect(anchorIds(ed)).toEqual([]);
   });
 });
 

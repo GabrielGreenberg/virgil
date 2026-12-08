@@ -174,7 +174,7 @@ import { useBibReview } from "@/hooks/useBibReview";
 import { useBibSettings } from "@/hooks/useBibSettings";
 import { highlightContext, noteContext, useNotes } from "@/hooks/useNotes";
 import { useDormantStores, dormantStoreOfKind, type DormantStore } from "@/hooks/useDormantStores";
-import { makeCardEventRecorder, registerCardRecordDoors } from "@/cards/lifecycle/card-event-history";
+import { makeCardEventRecorder } from "@/cards/lifecycle/card-event-history";
 import type { CardRecordDoor } from "@/lib/tiptap/card-history-event";
 import type { ArchiveOriginPanel } from "@/lib/archive-origin";
 import { useAiRequests } from "@/hooks/useAiRequests";
@@ -1605,25 +1605,25 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // with text edits. The record doors are the carrying stores' (one per store,
   // so a morph inside one store swaps one slot).
   const cardRecordDoors = useMemo(() => {
-    const doors = new Map<ArchiveOriginPanel, CardRecordDoor>();
-    for (const [panel, store] of Object.entries(dormantStores) as [ArchiveOriginPanel, DormantStore][]) {
-      doors.set(panel, { read: store.readRecord, put: store.putRecord });
-    }
-    return doors;
+    const doorOf = (store: DormantStore): CardRecordDoor => ({ read: store.readRecord, put: store.putRecord });
+    return {
+      notes: doorOf(dormantStores.notes),
+      todos: doorOf(dormantStores.todos),
+      cutter: doorOf(dormantStores.cutter),
+      revisions: doorOf(dormantStores.revisions),
+      reports: doorOf(dormantStores.reports),
+    } satisfies Record<ArchiveOriginPanel, CardRecordDoor>;
   }, [dormantStores]);
-  // The same doors, registered for this pane's editor so a card MOVE (a drop,
-  // outside the lifecycle executor) reaches the timeline too.
-  useEffect(
-    () => (editor ? registerCardRecordDoors(editor, [...cardRecordDoors.values()]) : undefined),
-    [editor, cardRecordDoors],
-  );
+  // A card MOVE (a drop, outside the lifecycle executor) reaches the timeline
+  // through the SAME doors, each carried by its kind's drop adapter
+  // (`ParagraphAnchorApi.record`, required — task 1722) below.
   const cardLifecycleSignal = useMemo(
     () =>
       makeCardEventRecorder({
         base: cardLifecycleSignalBase,
         doorOf: (kind) => {
           const store = dormantStoreOfKind(kind);
-          return store ? cardRecordDoors.get(store) ?? null : null;
+          return store ? cardRecordDoors[store] : null;
         },
         getEditor: () => innerRef.current?.getEditor() ?? null,
       }),
@@ -3023,12 +3023,13 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       removeTextObjectLink: notesHook.removeCardParagraphId,
       preserveModeBAnchor: notesHook.preserveModeBAnchor,
       // Card-id keyed: a note and a highlight may share one anchorId.
+      record: cardRecordDoors.notes,
       modeB: releaseModeB(
         (id) => notesHook.notes.find((n) => n.id === id),
         (id) => notesHook.clearTextAnchorById(id),
       ),
     }),
-    [notesHook.notes, notesHook.addCardParagraphId, notesHook.removeCardParagraphId, notesHook.preserveModeBAnchor, notesHook.clearTextAnchorById],
+    [cardRecordDoors, notesHook.notes, notesHook.addCardParagraphId, notesHook.removeCardParagraphId, notesHook.preserveModeBAnchor, notesHook.clearTextAnchorById],
   );
   const dropHighlightsApi = useMemo(
     () => ({
@@ -3037,12 +3038,13 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       addTextObjectLink: notesHook.addCardParagraphId,
       removeTextObjectLink: notesHook.removeCardParagraphId,
       preserveModeBAnchor: notesHook.preserveModeBAnchor,
+      record: cardRecordDoors.notes,
       modeB: {
         policy: "intrinsic" as const,
         why: "a highlight IS its text range — re-anchoring snapshots the range to originalAnchor and strips the mark, but keeps the link",
       },
     }),
-    [notesHook.highlights, notesHook.addCardParagraphId, notesHook.removeCardParagraphId, notesHook.preserveModeBAnchor],
+    [cardRecordDoors, notesHook.highlights, notesHook.addCardParagraphId, notesHook.removeCardParagraphId, notesHook.preserveModeBAnchor],
   );
   const dropTodosApi = useMemo(
     () => ({
@@ -3050,12 +3052,13 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       getCard: (id: string) => todosHook.items.find((tt) => tt.id === id),
       addTextObjectLink: todosHook.addParagraphId,
       removeTextObjectLink: todosHook.removeParagraphId,
+      record: cardRecordDoors.todos,
       modeB: releaseModeB(
         (id) => todosHook.items.find((t) => t.id === id),
         (_id, anchorId) => todosHook.clearCardAnchor(anchorId),
       ),
     }),
-    [todosHook.items, todosHook.addParagraphId, todosHook.removeParagraphId, todosHook.clearCardAnchor],
+    [cardRecordDoors, todosHook.items, todosHook.addParagraphId, todosHook.removeParagraphId, todosHook.clearCardAnchor],
   );
   const dropArchiveApi = useMemo(
     () => ({
@@ -3063,12 +3066,13 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       getCard: (id: string) => archiveHook.snippets.find((ss) => ss.id === id),
       addTextObjectLink: archiveHook.addParagraphId,
       removeTextObjectLink: archiveHook.removeParagraphId,
+      record: archiveHook.record,
       modeB: releaseModeB(
         (id) => archiveHook.snippets.find((s) => s.id === id),
         (_id, anchorId) => archiveHook.clearCardAnchor(anchorId),
       ),
     }),
-    [archiveHook.snippets, archiveHook.addParagraphId, archiveHook.removeParagraphId, archiveHook.clearCardAnchor],
+    [archiveHook.record, archiveHook.snippets, archiveHook.addParagraphId, archiveHook.removeParagraphId, archiveHook.clearCardAnchor],
   );
   const dropCutterApi = useMemo(
     () => ({
@@ -3076,12 +3080,13 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       getCard: (id: string) => cutterHook.cards.find((cc) => cc.id === id),
       addTextObjectLink: cutterHook.addCardParagraphId,
       removeTextObjectLink: cutterHook.removeCardParagraphId,
+      record: cardRecordDoors.cutter,
       modeB: releaseModeB(
         (id) => cutterHook.cards.find((c) => c.id === id),
         (_id, anchorId) => cutterHook.clearCardAnchor(anchorId),
       ),
     }),
-    [cutterHook.cards, cutterHook.addCardParagraphId, cutterHook.removeCardParagraphId, cutterHook.clearCardAnchor],
+    [cardRecordDoors, cutterHook.cards, cutterHook.addCardParagraphId, cutterHook.removeCardParagraphId, cutterHook.clearCardAnchor],
   );
   const dropRevisionsApi = useMemo(
     () => ({
@@ -3089,12 +3094,13 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       getCard: (id: string) => revisionsHook.cards.find((cc) => cc.id === id),
       addTextObjectLink: revisionsHook.addCardParagraphId,
       removeTextObjectLink: revisionsHook.removeCardParagraphId,
+      record: cardRecordDoors.revisions,
       modeB: releaseModeB(
         (id) => revisionsHook.cards.find((c) => c.id === id),
         (_id, anchorId) => revisionsHook.clearCardAnchor(anchorId),
       ),
     }),
-    [revisionsHook.cards, revisionsHook.addCardParagraphId, revisionsHook.removeCardParagraphId, revisionsHook.clearCardAnchor],
+    [cardRecordDoors, revisionsHook.cards, revisionsHook.addCardParagraphId, revisionsHook.removeCardParagraphId, revisionsHook.clearCardAnchor],
   );
   const dropReportsApi = useMemo(
     () => ({
@@ -3102,12 +3108,13 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       getCard: (id: string) => reportsHook.cards.find((cc) => cc.id === id),
       addTextObjectLink: reportsHook.addCardParagraphId,
       removeTextObjectLink: reportsHook.removeCardParagraphId,
+      record: cardRecordDoors.reports,
       modeB: releaseModeB(
         (id) => reportsHook.cards.find((c) => c.id === id),
         (_id, anchorId) => reportsHook.clearCardAnchor(anchorId),
       ),
     }),
-    [reportsHook.cards, reportsHook.addCardParagraphId, reportsHook.removeCardParagraphId, reportsHook.clearCardAnchor],
+    [cardRecordDoors, reportsHook.cards, reportsHook.addCardParagraphId, reportsHook.removeCardParagraphId, reportsHook.clearCardAnchor],
   );
   // The ONE wiring site for every inline-atom kind's "anchor the unanchored"
   // create-branch accessor (task 233). Per kind it supplies (a) the atom attrs

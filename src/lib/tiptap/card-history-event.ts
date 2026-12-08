@@ -147,6 +147,18 @@ export function joinFreshCardEvent(editor: EditorLike, tr: Transaction): boolean
   return true;
 }
 
+/**
+ * Forget `editor`'s fresh card event, so nothing joins it any more. For a
+ * gesture that recorded NO event of its own but is about to strip a mark
+ * (task 1722): without this, the strip would join whatever card event an
+ * EARLIER gesture recorded moments ago, and undoing that one would bring back
+ * a mark this gesture had released.
+ */
+export function forgetFreshCardEvent(editor: EditorLike): void {
+  const key = keyOf(editor);
+  if (key) FRESH.delete(key);
+}
+
 /** One store's record door — what a card event needs to swap a card. */
 export interface CardRecordDoor {
   /** The record stored under `id` now (with its list position), or null. */
@@ -159,6 +171,39 @@ export interface CardRecordDoor {
 export interface CardImage {
   record: unknown;
   index: number;
+}
+
+/**
+ * The ONE record-door semantics over a card list (task 1722): every store that
+ * holds cards by id — the five carrying stores (`useDormantRevival`) and the
+ * archive's snippets (`useArchive`) — reads and puts through these, so "a card
+ * with its list position" and "make the store hold exactly this image" mean
+ * the same thing everywhere.
+ */
+export function readCardImage(cards: readonly { id: string }[], id: string): CardImage | null {
+  const index = cards.findIndex((c) => c.id === id);
+  return index < 0 ? null : { record: cards[index], index };
+}
+
+/** `cards` with `id` holding exactly `image` (null removes it) — the SAME
+ *  array when nothing changes, so a writer can leave its store untouched. */
+export function putCardImage<C extends { id: string }>(
+  cards: readonly C[],
+  id: string,
+  image: CardImage | null,
+): readonly C[] {
+  const at = cards.findIndex((c) => c.id === id);
+  if (!image) return at < 0 ? cards : cards.filter((c) => c.id !== id);
+  const record = image.record as C;
+  if (at >= 0) {
+    if (cards[at] === record) return cards;
+    const next = cards.slice();
+    next[at] = record;
+    return next;
+  }
+  const next = cards.slice();
+  next.splice(Math.min(Math.max(image.index, 0), next.length), 0, record);
+  return next;
 }
 
 /** One slot a card event swaps: a store, a card id, and the image the action

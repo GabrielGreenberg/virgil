@@ -22,7 +22,7 @@ import {
   useAnchorsRevived,
   useHoldingReleased,
 } from "@/lib/tiptap/orphan-events";
-import type { CardImage } from "@/lib/tiptap/card-history-event";
+import { putCardImage, readCardImage, type CardImage } from "@/lib/tiptap/card-history-event";
 
 /**
  * The insert-driven half of DORMANT-link revival (task 1193; the load half is
@@ -145,28 +145,18 @@ export function useDormantRevival<S, C extends DormantCardShape>(
       mapEach((c) => (c.id === id ? markDormant(c, snippetId, keys) : c)),
     [mapEach],
   );
+  // The record door (task 1677), through the ONE record-door semantics
+  // (`readCardImage` / `putCardImage`, task 1722) the archive store shares.
   const readRecord = useCallback((id: string): CardImage | null => {
     const { selectCards: select, state: cur } = io.current;
-    const cards = select(cur);
-    const index = cards.findIndex((c) => c.id === id);
-    return index < 0 ? null : { record: cards[index], index };
+    return readCardImage(select(cur), id);
   }, []);
   const putRecord = useCallback((id: string, image: CardImage | null) => {
     const { update: write, selectCards: select, mapCards: map } = io.current;
     write((prev) => {
       const cur = select(prev);
-      const at = cur.findIndex((c) => c.id === id);
-      if (!image) return at < 0 ? prev : map(prev, cur.filter((c) => c.id !== id));
-      const record = image.record as C;
-      if (at >= 0) {
-        if (cur[at] === record) return prev;
-        const next = cur.slice();
-        next[at] = record;
-        return map(prev, next);
-      }
-      const next = cur.slice();
-      next.splice(Math.min(Math.max(image.index, 0), next.length), 0, record);
-      return map(prev, next);
+      const next = putCardImage(cur, id, image);
+      return next === cur ? prev : map(prev, next as C[]);
     });
   }, []);
   const returnRemapped = useCallback<ReturnRemapped>(

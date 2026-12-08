@@ -65,6 +65,7 @@ const fakeEditor = { state: {}, view: { dispatch() {} } } as unknown as Editor;
 const noop = () => {};
 
 const makeAnchorApi = (): ParagraphAnchorApi => ({
+  record: { read: () => null, put: () => {} },
   exists: () => true,
   getCard: () => undefined,
   addTextObjectLink: noop,

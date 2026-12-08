@@ -61,6 +61,7 @@ const contentActive = () => hasActiveLayoutGesture(["content"]);
 function makeApi(initial: string[]): ParagraphAnchorApi {
   const set = new Set(initial);
   return {
+    record: { read: () => null, put: () => {} },
     exists: () => true,
     getCard: (id) => ({ id, links: [...set].map((p) => ({ id: `${id}@${p}`, kind: "anchor", anchor: { type: "textObject", targetKind: "paragraph", textObjectIds: [p] } })) }) as never,
     addTextObjectLink: (_id, pid) => void set.add(pid),

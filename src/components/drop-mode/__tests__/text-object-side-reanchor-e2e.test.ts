@@ -47,6 +47,18 @@ import { textObjectSideReanchorSpec } from "../util/text-object-side-reanchor";
 import { releaseModeB } from "../util/mode-b-release";
 import { buildFloatKey } from "@/floats/float-key";
 import type { DropCtx, ParagraphAnchorApi, Placement } from "../types";
+import { putCardImage, readCardImage, type CardRecordDoor } from "@/lib/tiptap/card-history-event";
+
+/** A record door over one mutable card — the real door semantics. */
+function oneCardDoor<C extends { id: string }>(ref: { card: C }): CardRecordDoor {
+  return {
+    read: (id) => readCardImage([ref.card], id),
+    put: (id, image) => {
+      const next = putCardImage([ref.card], id, image);
+      if (next[0]) ref.card = next[0];
+    },
+  };
+}
 import type { OriginalAnchor } from "@/lib/types";
 
 function mainCtx(): EditorExtensionsCtx {
@@ -98,6 +110,7 @@ function noteApi(
   editor: Editor,
 ): ParagraphAnchorApi {
   return {
+    record: oneCardDoor(cardRef),
     exists: (id) => cardRef.card.id === id,
     getCard: (id) =>
       cardRef.card.id === id ? cardRef.card : undefined,
@@ -310,6 +323,7 @@ describe("task 698 — a dragged cutter card releases its old Mode-B anchor; a h
       },
       modeB,
       ...extra,
+      record: extra.record ?? oneCardDoor(cardRef),
     };
   }
 

@@ -89,6 +89,7 @@ function makeEditor(): { editor: Editor; setVisible: (v: boolean) => void } {
 }
 
 const makeAnchorApi = (): ParagraphAnchorApi => ({
+  record: { read: () => null, put: () => {} },
   exists: () => true,
   getCard: () => undefined,
   addTextObjectLink: noop,

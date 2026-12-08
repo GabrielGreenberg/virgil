@@ -72,6 +72,7 @@ function makeApi(initial: string[]): {
   const added: string[] = [];
   const removed: string[] = [];
   const api: ParagraphAnchorApi = {
+    record: { read: () => null, put: () => {} },
     exists: () => true,
     getCard: (id) => ({ id, links: [...set].map((p) => ({ id: `${id}@${p}`, kind: "anchor", anchor: { type: "textObject", targetKind: "paragraph", textObjectIds: [p] } })) }) as never,
     addTextObjectLink: (_id, pid) => {
