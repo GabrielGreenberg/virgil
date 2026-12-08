@@ -83,6 +83,7 @@ import {
 } from "./gutter-rows";
 import { READING_LISTS, ReadingList, type ReadingListKind, type ReadingListsData } from "./ReadingLists";
 import { GutterList } from "./GutterList";
+import { GUTTER_MENU_CLASS, GutterEmpty, GutterHeading } from "./gutter-chrome";
 import { cardListGroups, type GutterCardRef, type GutterListRow } from "./gutter-lists";
 import { useCardStore } from "@/links/_shared/anchored-card-store";
 import { leaseCardExpansion, leaseErrorExpansion } from "./open-lease";
@@ -310,9 +311,7 @@ export function ToolGutter(p: ToolGutterProps) {
               triggerClassName="iconbtn-md"
               wrapperClassName="relative"
               align="end"
-              // A column, sized to its longest label (rows are buttons, so a
-              // plain block container would lay them side by side).
-              menuClassName="flex flex-col w-max min-w-[140px] whitespace-nowrap"
+              menuClassName={GUTTER_MENU_CLASS}
               trigger={() => (
                 <PlusIcon size={16} />
               )}
@@ -341,7 +340,7 @@ export function ToolGutter(p: ToolGutterProps) {
             triggerClassName="iconbtn-md"
             wrapperClassName="relative"
             align="end"
-            menuClassName="flex flex-col w-max min-w-[160px] whitespace-nowrap"
+            menuClassName={GUTTER_MENU_CLASS}
             trigger={() => (
               <KebabIcon size={16} />
             )}
@@ -449,14 +448,9 @@ function GutterSectionView({
   const marked = rows.some((r) => !!r.marker || !!r.todo);
   return (
     <section className="tool-gutter-section" data-gutter-section={section}>
-      <div className="tool-gutter-section-head">
-        <h3 className="tool-gutter-heading">
-          {title}
-          {rows.length > 0 && <span className="tool-gutter-count">{rows.length}</span>}
-        </h3>
-      </div>
+      <GutterHeading title={title} count={rows.length} />
       {rows.length === 0 ? (
-        <p className="tool-gutter-empty">None yet</p>
+        <GutterEmpty />
       ) : (
         <ul className="tool-gutter-rows" data-marked={marked ? "" : undefined}>
           {rows.map((r) => (
@@ -533,12 +527,7 @@ function CardList({
   );
   return (
     <section className="tool-gutter-section" data-gutter-section={section}>
-      <div className="tool-gutter-section-head">
-        <h3 className="tool-gutter-heading">
-          {title}
-          {rows.length > 0 && <span className="tool-gutter-count">{rows.length}</span>}
-        </h3>
-      </div>
+      <GutterHeading title={title} count={rows.length} />
       <GutterList
         list={section}
         groups={groups}
