@@ -1,11 +1,12 @@
 /**
  * Generic factory for "move a single anchorable block" drop specs.
  *
- * Used by paragraph and example block. Each block is identified by
- * `attrs.uuid` and `type.name`; the spec finds it in the target
- * editor's doc, builds one delete+insert transaction, and closes the
- * source float on success. No-op if the drop position lies inside the
- * source's own range.
+ * Its one user today is the Example card's float drag
+ * (`src/panels/Examples/drop-spec.ts` → `exampleDropSpec`). The block is
+ * identified by `attrs.uuid` and `type.name`; the spec finds it in the target
+ * editor's doc, builds one delete+insert transaction, and closes the source
+ * float on success. No-op if the drop position lies inside the source's own
+ * range.
  *
  * SCOPE — this spec is SAME-EDITOR by construction, and says so rather than
  * carrying a branch that cannot run (task 331). `locateSource` resolves the
@@ -19,9 +20,18 @@
  * decision, not a mechanical one: it would newly enable main→card-body block
  * capture, which the capture/schema-symmetry law governs.
  *
- * For multi-block moves (a heading + its section body) see
- * `specs/heading.ts`, which uses `getSectionRangeByUuid` instead of
- * single-node lookup.
+ * MULTI-BLOCK moves (a heading + its section body) never reach this factory:
+ * a heading drags as a TEXT OBJECT, and `specs/textobject.ts`'s
+ * `resolveMoveSource` asks the text-object registry's `collectMoveSource`
+ * (the heading's returns its whole section) before falling back to the same
+ * single-node uuid lookup this file's `findSource` performs.
+ *
+ * LATENT DRIFT (task 1723) — `findSource` below does NOT consult that
+ * registry hook. Harmless today: `exampleBlock` declares no
+ * `collectMoveSource`, and only `heading` does. But should an example block
+ * (or any future user of this factory) ever gain one, route the lookup
+ * through `resolveMoveSource` — the ONE door for "what does dragging this
+ * block move?" — rather than teaching this copy a second answer.
  */
 
 import { Node as PMNode } from "@tiptap/pm/model";

@@ -244,17 +244,43 @@ the commit moves its neighbour. The same hole sat one step earlier, in
 `resolveAtomPos`'s `pos, pos - 1, pos + 1` probe, which accepted the first node
 of the right KIND.
 
-Both ends now name the atom by its durable id where `ATOM_REGISTRY.idAttr` gives
-it one: the NodeView writes that id into `dataset[idAttr]`, so the DOM the user
-grabbed names the node the commit must find (`resolveAtomPos`), the capture
-carries `atomId`, and `resolveCapturedSource` treats the position as a HINT
-confirmed against the id — falling back to `findAtomById`, a scan of the LIVE
-document, when it fails. `ref` / `inline-math` own no Card and no id
-(`idAttr: null`), so for them the position + kind check IS the whole answer;
-that asymmetry is the registry's, and it is why this cannot be an unconditional
-id lookup.
+That was task 648's half. Three later fixes (1574, 1635, 1636) finished the
+contract; it now has three legs, applied in order, and a fourth outcome that
+is not a leg:
 
-CI: `drop-commit-seam.test.ts`.
+1. **The id door (task 1636).** "What is this atom's id?" has ONE answer,
+   `cardAtomEntityId(node)` in `atom-registry.ts`. Each Card-bearing atom's
+   NodeView (footnote, citation) writes that answer to its declared
+   `AtomMeta.domIdAttr`, and `resolveAtomPos` reads the SAME attribute and
+   compares it to the SAME door's answer for the candidate node — so the
+   `pos, pos - 1, pos + 1` probe can no longer settle on a same-kind
+   neighbour. No `dataset` camel→kebab spelling, no per-kind attr read.
+2. **The followed position (task 1635).** The capture's position is not a
+   number but a `trackPos` handle (`assoc: 1`), started synchronously at
+   mousedown and mapped through every transaction that lands mid-drag; it
+   reads `null` once the spot itself was deleted. The capture slot
+   (`inline-atom-source.ts`) OWNS the handle and every way the session ends
+   disposes it.
+3. **The confirm.** At commit the followed position is CONFIRMED by identity:
+   by `atomId` for the id-bearing kinds (task 648) — which, should the
+   position fail, also re-finds the atom anywhere via `findAtomById`, since
+   the id is the same atom whatever the document did — and, for the id-less
+   kinds `ref` / `inline-math` / `dynamic` (`idAttr: null`), by CONTENT:
+   `atomContentEquals` against the node captured at mousedown (task 1574).
+   Kind alone is never the answer.
+4. **Otherwise, refuse.** An id-less atom has nothing to re-find it by, so a
+   followed position that no longer holds it is a REFUSAL — never a
+   nearest-content-match scan, which moved a different identical `$x$` once
+   the grabbed one had shifted.
+
+The rule, stated once (in `inline-atom-source.ts`): **follow the position;
+confirm by id where the registry has one, content fingerprint otherwise;
+refuse what neither confirms.** The asymmetry between the two confirms is the
+registry's (`ATOM_REGISTRY.idAttr`), which is why this cannot be an
+unconditional id lookup.
+
+CI: `drop-commit-seam.test.ts` — §3a pins the id door (1636), §3b the
+content confirm (1574), §3c the followed position (1635).
 
 ---
 

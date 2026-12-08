@@ -1,13 +1,14 @@
 /**
  * Single-slot capture for the in-text inline-atom grab gesture.
  *
- * The four canonical Atoms (footnote, citation, \ref/labelRef, inline
- * math) are dragged to a new inline-cursor position by the
- * `InlineAtomGrab` plugin. footnote/citation carry an id and *could* be
- * re-found by scan, but \ref and inline math carry NO id — so the grab
- * captures the exact source node at mousedown and the `inTextAtomGrab`
- * drop spec resolves from this capture instead of by id. One uniform
- * path for all four kinds, and the only path the id-less kinds have.
+ * Every `ATOM_REGISTRY` kind (`AtomKind`: footnote, citation, \ref/labelRef,
+ * inline math, dynamic) is dragged to a new inline-cursor position by the
+ * `InlineAtomGrab` plugin. footnote/citation carry a durable id (read through
+ * the one id door, `cardAtomEntityId`); ref / inline-math / dynamic carry
+ * none. So the grab captures the source at mousedown — followed position,
+ * id where there is one, the node itself as a content fingerprint — and the
+ * `inTextAtomGrab` drop spec resolves from this capture. One uniform path for
+ * every kind, and the only path the id-less kinds have.
  *
  * Only ONE drop session is ever active (the controller enforces this),
  * so a single module-level slot suffices — no map. The slot is keyed by

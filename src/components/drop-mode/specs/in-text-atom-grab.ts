@@ -1,12 +1,14 @@
 /**
  * `inTextAtomGrab` — the drop spec for the direct in-text Atom grab.
  *
- * One spec for all four canonical Atoms (footnote, citation, ref, inline
- * math). The `InlineAtomGrab` plugin grabs an atom in the prose, captures
- * its source position (inline-atom-source.ts), and begins a drop session
- * with cardKey `atom-grab:<token>`. This spec resolves the source from
- * that capture and moves the atom to the inline-cursor target via the
- * shared `inlineAtomMoveSpec` machinery — same-editor only, caret-after.
+ * One spec for every `ATOM_REGISTRY` kind (footnote, citation, ref, inline
+ * math, dynamic). The `InlineAtomGrab` plugin grabs an atom in the prose,
+ * captures its source (inline-atom-source.ts: a FOLLOWED position, the id
+ * where the kind has one, the node as a content fingerprint), and begins a
+ * drop session with cardKey `atom-grab:<token>`. This spec resolves the
+ * source from that capture — follow, then confirm by id or content, refuse
+ * otherwise — and moves the atom to the inline-cursor target via the shared
+ * `inlineAtomMoveSpec` machinery — same-editor only, caret-after.
  *
  * The Card float-header path keeps its own by-id specs (footnote/citation
  * drop-spec.ts); this is the in-text path, uniform across Card-bearing
