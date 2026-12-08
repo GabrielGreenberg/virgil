@@ -18,8 +18,8 @@ description: |
 Resolve one AI request whose kind is `suggestion`. The user is asking
 for a textual revision: rephrase, restructure, tighten, expand. Emit
 a **RevisionSuggestionCard** with `author: "ai"`, `status: "pending"`.
-The user accepts or rejects in the editor; never edit the .tex from
-this skill.
+The user accepts or rejects in the editor; never splice the replacement
+into the prose from this skill — the only `.tex` write is a `--range` card's `\vlid…\vlidend` anchor pair (see [_proposals.md](_proposals.md)).
 
 > **Allowable-LaTeX doctrine.** Any LaTeX you compose or edit must stick to
 > the vocabulary Virgil renders meaningfully — read
