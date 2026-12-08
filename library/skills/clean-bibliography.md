@@ -210,10 +210,15 @@ detection. The shift-by-one bug (each `\item` containing the tail of
 the previous entry plus the head of the next) was fixed in Phase 1.3
 — every anchor is now the START of its entry, not the END.
 
-**Style flags** (when auto-detection picks the wrong one):
+**Style flags** (when auto-detection picks the wrong one). These are
+`format_references_section.py`'s names for the shape of the References
+LIST; §3g's `rewrite_citations.py` names the shape of the INLINE mentions,
+and the two vocabularies are separate scripts — do not copy a name across:
 
 - `--style=siggraph` for all-caps author Chicago bibliographies
-  (SIGGRAPH / Eurographics).
+  (SIGGRAPH / Eurographics). The same corpus's inline mentions are §3g's
+  `bracket-author-year` (there is no `siggraph` rewriter style; an unknown
+  name is refused).
 - `--style=author-year-paren` for humanities theses with `Author(s)
   (YYYY[a/b]) Title. Rest.` form.
 - `--style=bracket-numeric` for CS-paper `[N]` bibliographies.
@@ -443,71 +448,52 @@ step 3e.
 
 ### Citation-style detection (do this first)
 
-Look at how the body text references its bibliography. Three regimes:
+Look at how the body text references its bibliography, and pick the
+ONE row of the style list under "Batch tool" below (the
+`<!-- styles:begin/end -->` block — `rewrite_citations.py
+--list-styles` verbatim, test-pinned) whose shape the body uses. That
+list is the only statement of which styles exist and what each one
+matches; this section states only the detection signal for each and
+never a style list of its own.
 
-- **Author-year** (default in linguistics, philosophy, social
-  science): mentions take the shape `(Author Year)`, `Author
-  (Year)`, `Author and Author Year`, `Author et al. Year`, etc. Use
-  the natbib vocabulary and tables below.
-- **Author-bracket-year** (Noûs / Wiley humanities / some philosophy
-  journals): mentions take the shape `Author [Year]`, `Author [Year:
-  page]`, `Author and Author [Year]`, `Author, Author, and Author
-  [Year, §N]`. The author is *outside* the brackets (textual), year
-  and locator are *inside*. Pass `--style=bracket-locator`. Distinct
-  from bracket-key (`[GG01]`) where the whole citation token is
-  inside the brackets. Detection signal: ≥5 occurrences of
-  `[A-Z][a-zA-Z\-']+\s+\[\d{4}` in the body trumps the chicago
-  default — chicago expects paren-style and will miss every one.
-- **Numeric / Vancouver-style** (default in biology, medicine,
-  chemistry, much of psychology, Nature/Science journals): mentions
-  take the shape of bare superscript or bracketed integers — e.g.
-  `26,27`, `[22-25,28,29]`, `131,134,135,157--159`. The references
-  list is numbered, and the integers in the body are reference IDs.
+| The body's inline mentions look like | Detection signal | Run |
+|---|---|---|
+| `(Author Year)`, `Author Year`, `Author and Author Year`, `Author et al. Year` | the default in linguistics, philosophy, social science | `--style=chicago` (or omit) |
+| `(Author, Year)` — a comma between author and year | APA: psychology, cognitive science | `--style=apa` |
+| `Author (Year)` — year alone in parens after a textual author | humanities theses | `--style=author-year-paren` |
+| `Author [Year]`, `Author [Year: page]`, `Author, Author, and Author [Year, §N]` — author OUTSIDE the brackets | ≥5 matches of `[A-Z][a-zA-Z\-']+\s+\[\d{4}` in the body (trumps the chicago default, which expects parens and misses every one) | `--style=bracket-locator` |
+| `[GG01]`, `[MAB+97]` — the whole label inside the brackets | ≥80% of bracket patterns have a matching `[KEY]` entry in References | `--style=bracket-key` |
+| `[Author Year]`, `[A1 Y1; A2 Y2]` | SIGGRAPH / Eurographics (§3e's list-shape name for this corpus is `siggraph`, not a rewriter style) | `--style=bracket-author-year` |
+| `[N]`, `[N, M]`, `[N-M]` — bracketed integers that are reference IDs | Numeric / Vancouver (biology, medicine, chemistry, much of psychology, Nature/Science, CS theses); §3e itemized the list as `bracket-numeric` | `--style=bracket-numeric` |
 
-If the source is **numeric/Vancouver-style**: do NOT apply the
-author-year vocabulary below. Instead, leave the inline numeric
-mentions as prose verbatim, and append exactly one warning of the
-form `numeric-citation-style: source uses Vancouver-style numeric
-citations; inline rewrite skipped` to `entry.indexed.warnings`
-(a recomputed-kind this skill OWNS — persist it via §Persist the
-computed warnings below, declaring `--recompute-warning-kind
-numeric-citation-style` and no other kind). Do NOT emit
-`missing-bib-entry:` warnings either —
-the lookup spec keys on author surnames, which numeric prose
-doesn't carry. The references.bib still gets emitted normally per
-§3e/§3f, just with citekeys that the body doesn't reference. A
-later authenticate/cross-link pass can build the numeric→citekey
-map if/when the renderer's natbib numeric mode gains UX in the
-Library reader. Skip the rest of §3g for numeric-style papers.
+**Numeric / Vancouver sources.** Run `--style=bracket-numeric`. It
+builds the `[N] → citekey` map from the itemized numbered
+bibliography §3e emitted (`\item \textbf{[N]} …`) and rewrites each
+bracketed run to `\citep{…}`; a number it cannot map is left verbatim.
+Then check that every key it emitted is a key of `references.bib`
+(the map DERIVES each key from first-author surname + year + first
+significant title word; it does not read `references.bib`, so a key §3f
+emitted differently, or disambiguated, will not match — fix such a
+`\citep{}` to the bib's key by hand). Do NOT emit
+`missing-bib-entry:` lines on this branch: the lookup spec keys on
+author surnames, which numeric prose does not carry. Persist via the
+**numeric branch** of §Persist the computed warnings below.
 
-### Other style cues
+The `numeric-citation-style:` warning is the RESIDUAL, not the rule:
+emit exactly one line
+`numeric-citation-style: source uses Vancouver-style numeric citations; inline rewrite skipped (<reason>)`
+only when the rewriter cannot do the job — the mentions are bare or
+superscript integers with no brackets (`26,27`, `131,134,135,157--159`,
+which `bracket-numeric` does not match), or there is no itemized
+numbered bibliography to build the map from (§3e could not itemize
+it). Leave those mentions as prose verbatim. A pass where the rewrite
+ran emits no such line, and the numeric persist fence still declares
+the kind, so a stale line from an earlier skip is cleared.
 
-Citation styles vary per discipline:
-
-- **Author-year, Chicago/MLA** — pass `--style=chicago` or omit.
-- **Author-year, APA** (psychology, cognitive science) — pass
-  `--style=apa`.
-- **Author-year, humanities textual** — pass `--style=author-year-paren`.
-
-(The shape each of these matches is stated once, in the Batch-tool
-list below.)
-- **Numeric / Vancouver** (biology, medicine) — bare integers in
-  the body. Leave as prose; emit `numeric-citation-style:` warning
-  (see above).
-- **Bracket-key** (SIGGRAPH/CS) — `[GG01]`, `[MAB+97]`. Detect via
-  ≥80% of bracket patterns having a matching `[KEY]` entry in refs.
-  Pass `--style=bracket-key`.
-- **Bracket-locator** (Noûs / Wiley humanities / some philosophy
-  journals) — author textual, year and page locator in square
-  brackets: `Author [Year]`, `Author [Year: page]`, `Author and
-  Author [Year]`, `Author, Author, and Author [Year, §N]`. Detect
-  via ≥5 occurrences of the pattern `[A-Z][a-zA-Z\-']+ \[\d{4}` in
-  the body. Pass `--style=bracket-locator`. Distinguish from
-  bracket-key: bracket-locator has a textual author *outside* the
-  brackets and a 4-digit year *inside*; bracket-key has the whole
-  citation token inside the brackets (`[GG01]`).
-- **Endnote-style** (humanities books) — full bibliographic detail
-  at first mention; index bib entries under every author surname.
+**Endnote-style** (humanities books: full bibliographic detail at
+first mention) has no `--style=` — it is not a rewriter shape. Run the
+default pass and rely on the title-only fallback below; index bib
+entries under every author surname.
 
 **Multi-word surname handling.** When body says `von Fintel 1994` or
 `Graf Fara 2002`, the standard tokenizer matches only the last token.
@@ -522,7 +508,7 @@ appended after the title. Safeguards: skip text inside existing
 `\cite[]{}` args; require strong prefix match to avoid catching
 concept quotes.
 
-### Batch tool (preferred for author-year sources)
+### Batch tool
 
 ```bash
 python3 .virgil/scripts/library/rewrite_citations.py \
@@ -781,10 +767,13 @@ python3 .virgil/scripts/library/update_catalog_entry.py "$ARGUMENTS" \
 rm -rf "$t"
 ```
 
-**Numeric / Vancouver sources** (§3g's early exit) — declare
+**Numeric / Vancouver sources** (§3g's numeric branch) — declare
 `numeric-citation-style` and **nothing else**. Such a run emits no
 `missing-bib-entry:` lines by design, so declaring that kind would delete a
-prior author-year pass's findings rather than recompute them:
+prior author-year pass's findings rather than recompute them. The array
+holds the one residual `numeric-citation-style:` line when §3g skipped the
+rewrite, and is EMPTY when `--style=bracket-numeric` ran — still declaring
+the kind, which is what clears a line an earlier skipping pass left:
 
 ```bash
 t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-clean-bibliography.XXXXXX")
@@ -792,7 +781,7 @@ cat > "$t/warnings.json" <<'EOF'
 {
   "indexed": {
     "warnings": [
-      "numeric-citation-style: source uses Vancouver-style numeric citations; inline rewrite skipped"
+      "numeric-citation-style: source uses Vancouver-style numeric citations; inline rewrite skipped (<reason>)"
     ]
   }
 }

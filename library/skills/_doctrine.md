@@ -171,7 +171,8 @@ Recoverable problems explicitly include:
   match against the parsed author list. Subject indices are in-scope
   the same way bibliographies are.
 - **Citation rewriting** — every style: author-year, APA
-  comma-separator, numeric/Vancouver, bracket-key (SIGGRAPH/CS),
+  comma-separator, numeric/Vancouver (bracketed `[N]`; only bare /
+  superscript integers are left as prose), bracket-key (SIGGRAPH/CS),
   bracket-author-year (SIGGRAPH/Eurographics), author-year-paren
   (humanities theses), bracket-locator (`Author [Year: page]`),
   endnote-style with full bibliographic detail at first mention.

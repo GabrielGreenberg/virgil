@@ -68,6 +68,35 @@ def test_step_3g_names_only_known_styles():
     assert named <= set(rc.STYLES), sorted(named - set(rc.STYLES))
 
 
+def test_step_3g_detection_covers_every_style():
+    """Task 1736 — §3g once kept its own regime list beside the pinned block
+    and omitted rows of it (bracket-key / bracket-author-year / bracket-
+    numeric), so a detected shape could map to no flag. Every row of STYLES
+    is a `Run` target of the detection table."""
+    named = set(re.findall(r"--style=([a-z][a-z-]*)", _step_3g(_skill())))
+    assert set(rc.STYLES) <= named, sorted(set(rc.STYLES) - named)
+
+
+def test_numeric_sources_route_to_bracket_numeric_not_skip():
+    """Task 1736 — the Vancouver branch once told the agent to skip §3g
+    ("a later pass can build the numeric→citekey map"); that pass exists as
+    `--style=bracket-numeric`. The skip survives only as the residual the
+    rewriter cannot match (bare/superscript integers, no itemized list)."""
+    g = _step_3g(_skill())
+    assert "Skip the rest of §3g" not in g
+    branch = g[g.index("**Numeric / Vancouver sources.**"):]
+    assert branch.index("--style=bracket-numeric") < branch.index(
+        "numeric-citation-style:")
+    assert "RESIDUAL" in branch
+    # the rewriter really does the job the skill now hands it
+    refs = "\\section*{References}\n\\begin{itemize}\n" \
+        "\\item \\textbf{[1]} Smith, J. 2001. Cells divide. J Bio.\n" \
+        "\\end{itemize}\n"
+    m = rc.parse_numeric_bracket_keys(refs)
+    out, n = rc.rewrite_bracket_numeric("As shown [1].\n" + refs, m)
+    assert n == 1 and "\\citep{smith2001cells}" in out
+
+
 def test_apa_matches_comma_shape_only():
     bib = {(("lewis",), "1979"): "lewis1979"}
     _, n_comma, _ = rc.rewrite_citations(
