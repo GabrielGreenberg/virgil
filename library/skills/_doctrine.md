@@ -81,7 +81,7 @@ stalls the pass only where the mismatch policy would actually rewrite
 `metadataLock: true on catalog row; pass blocked`. This is the
 same exit channel as the three-iteration validator abort — ONE door,
 [deep-index.md](deep-index.md) §Stall exit, which also takes the hand-run
-twin's block (di-clean-prose §3a → `CLEAN_PROSE_BLOCKED reason=metadata-lock`). A locked
+twin's block ([di-clean-prose.md](di-clean-prose.md) §3a → `CLEAN_PROSE_BLOCKED reason=metadata-lock`). A locked
 row with no rewrite to block — the common case — runs the pass
 normally; the pin is simply honoured.
 
