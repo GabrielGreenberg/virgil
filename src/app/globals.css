@@ -7568,13 +7568,15 @@ body[data-drop-mode-active="true"] {
 /* A tool's header runs the gutter's width: the title at the left
    edge, under the tool buttons, and its controls at the right. */
 .tool-gutter-tool .panel-header {
+  /* The header bar takes the manila, not the pod fill (PANEL.header). */
+  background: transparent;
   padding-inline: 2px 0;
   /* Tight under the tools row: the header's own band is shorter here than a
      docked panel's, so OUTLINE sits just beneath the buttons. */
   height: 22px;
   margin-top: 8px;
 }
-.tool-gutter-tool .panel-header > .flex-1 {
+.tool-gutter-tool .panel-header-spacer {
   display: none;
 }
 /* One heading voice for both halves: a tool's title and a list's name. */
@@ -7607,9 +7609,6 @@ body[data-drop-mode-active="true"] {
 .tool-gutter-tool .h-full {
   height: auto;
 }
-.tool-gutter-tool [class*="bg-[var(--pod-panel)]"] {
-  background: transparent;
-}
 /* The tool bodies' own boxed rows — Search's result cards, Word count's
    breakdown pods — lie flat on the manila too: no fill, no frame, no
    shadow. `!important` because the card frame paints from an inline style
@@ -7621,7 +7620,11 @@ body[data-drop-mode-active="true"] {
   border-radius: 0 !important;
   border-bottom-color: var(--border) !important;
 }
-.tool-gutter-tool .rounded-lg {
+/* A tool body's own framed box (Word count's Selection / Breakdown) declares
+   itself with `data-tool-box` and flattens here — keyed on that semantic
+   hook, never on how its utility classes happen to be spelled (task 1728;
+   `gutter-flatten-semantic-hooks.test.ts` pins it). */
+.tool-gutter-tool [data-tool-box] {
   background: transparent !important;
   border-color: transparent !important;
   border-radius: 0 !important;

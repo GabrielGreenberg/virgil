@@ -87,7 +87,7 @@ export function WordCountView({ counts, selection }: WordCountViewProps) {
         </div>
       </div>
 
-      <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent-light)] px-4 py-3">
+      <div data-tool-box="" className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent-light)] px-4 py-3">
         {/* A caption, not a title: the shared panel caption in the box's
             accent ink (task 1333). */}
         <div className="section-caption text-[var(--accent)] mb-2">
@@ -100,7 +100,7 @@ export function WordCountView({ counts, selection }: WordCountViewProps) {
       </div>
 
       {catsWithWords.length > 0 && (
-        <div className="rounded-lg border border-edge-subtle bg-surface overflow-hidden">
+        <div data-tool-box="" className="rounded-lg border border-edge-subtle bg-surface overflow-hidden">
           <div className="px-4 py-2 border-b border-edge-subtle">
             <span className="section-caption">
               Breakdown
