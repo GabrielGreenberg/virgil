@@ -462,6 +462,13 @@ export interface AiRequest {
   /** Pointer to the result card this request produced. Distinct from `result`
    *  (the outcome enum). */
   resultId?: string;
+  /** The agent's free-text REASON for a terminal close — above all a `failed`
+   *  one ("could not act: …"). Part of the Task's terminal record (task 1734):
+   *  written by `apply_response.py complete-only --note`, shown in the AI
+   *  window under the row, so an unattended drain's failure still says why.
+   *  Set only on a terminal status; a reopen or a close without a note strips
+   *  it. */
+  resultNote?: string;
   /** Kind-specific structured payload. Set for `style-merge` (and any
    *  future kind that needs more than free-form `text`). */
   payload?: AiRequestPayload;

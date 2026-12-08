@@ -224,7 +224,9 @@ matters" (write a note). Read the todo and dispatch.
      leave the todo `done: false`. Nothing was done, so ticking it off would
      report a failure as finished work and change the user's own todo. The
      landing call already lowered its `aiRequest` flag, so it is back to an
-     ordinary open todo; the limit lives in the Task's note and notification.
+     ordinary open todo; the limit is stored on the Task as `resultNote` (the
+     AI window shows it under the failed row) — for a virtual id, which has no
+     row, only in your reply.
    - **Citation handoff:** nothing to finalize here — `/editor/find-citation`
      owns the Task from this point.
 
@@ -251,7 +253,7 @@ matters" (write a note). Read the todo and dispatch.
      ```
    - Limit-explanation (the Task is CLOSED as failed with a note — not skipped):
      ```
-     Done: <requestId> — could not act: <reason>. Source todo <cardId> left open (the limit is in the request's note).
+     Done: <requestId> — could not act: <reason>. Source todo <cardId> left open (the reason is on the Task as its resultNote, shown in the AI window).
      ```
 
 ## Idempotency

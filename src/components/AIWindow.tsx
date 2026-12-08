@@ -48,7 +48,7 @@ import type {
   RevisionCard,
   RevisionRequestCard,
 } from "@/lib/types";
-import { isRequestOpen, requestState } from "@/lib/ai-request-open";
+import { isRequestOpen, isTerminalStatus, requestState } from "@/lib/ai-request-open";
 import { isAiRequestKind } from "@/lib/ai-request-kind";
 import { bibFieldDisplay } from "@/lib/bib-parser";
 import { linkedCardKindFrom } from "@/cards/predicates";
@@ -120,6 +120,10 @@ interface AIRequestVM {
   hasUserText: boolean;
   // Optional: kind-specific resolved hint, e.g. resolved bibKey.
   resolvedHint?: string;
+  // Optional: the agent's reason for a TERMINAL close (task 1734) — the row's
+  // `resultNote`, flagged `failed` when the Task ended without being done, so
+  // a background drain's "could not act" still tells the user why.
+  outcomeNote?: OutcomeNote;
   // Optional per-row theme override: the panel theme of the CARD this request
   // is linked to, when one resolves. The display `kind` is coarser than the
   // link (both suggestion families share one chip), so a row that knows its
@@ -668,10 +672,28 @@ export function buildRequests(args: BuildArgs): AIRequestVM[] {
       createdAt: r.createdAt,
       onCancel: cancelFor("panel", status, r, args),
       hasUserText: !!text?.trim(),
+      outcomeNote: outcomeNoteFor(r),
     });
   }
 
   return out;
+}
+
+/** What a request row says about HOW it ended, beyond the bucket. */
+export interface OutcomeNote {
+  text: string;
+  failed: boolean;
+}
+
+/** A terminal row's `resultNote` as the AI window shows it (task 1734). Only a
+ *  terminal row speaks — a stray note on an open row is not an outcome. */
+export function outcomeNoteFor(
+  r: Pick<AiRequest, "status" | "resultNote">,
+): OutcomeNote | undefined {
+  if (!isTerminalStatus(r.status)) return undefined;
+  const text = r.resultNote?.trim();
+  if (!text) return undefined;
+  return { text, failed: r.status === "failed" };
 }
 /* ── Notification dot helper (used by toolbar button) ─────────────── */
 
@@ -1306,6 +1328,14 @@ function RequestCard({ req }: { req: AIRequestVM }) {
       <p className="text-sm text-ink-body leading-snug mt-0.5 break-words">
         {truncate(req.snippet)}
       </p>
+      {req.outcomeNote && (
+        <p className="ai-request-outcome text-xs text-ink-muted leading-snug mt-0.5 break-words">
+          <span className="font-medium">
+            {req.outcomeNote.failed ? "Not done: " : "Note: "}
+          </span>
+          {req.outcomeNote.text}
+        </p>
+      )}
       <ConfirmDialog
         open={confirmOpen}
         title="Discard request?"
