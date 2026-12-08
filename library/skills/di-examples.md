@@ -127,8 +127,11 @@ PDF text) to `\begingl…\endgl`.
   no-op.
 - **High cross-reference density** (Chomsky 1957's 120 examples
   with `see (29ii)` inline patterns) — converting one without
-  rewriting every back-reference breaks rendering. Defer with
-  `examples-not-converted-due-to-cross-reference-density` warning.
+  rewriting every back-reference breaks rendering. Defer with an
+  `examples-not-converted: cross-reference density (<N> examples,
+  see (…) back-refs) near pgmark <P>` warning — the documented
+  `examples-not-converted: <reason>` shape below, so step 5's
+  declared kind owns it.
 - **Formal-semantics-heavy papers** (Davidson, Schlenker family,
   Lascarides) — heavy inline notation (lambda calculus,
   set-builder, ASL glosses) renders fine as inline math; the expex
