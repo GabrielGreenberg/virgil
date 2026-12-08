@@ -72,6 +72,21 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
 Operates on `papers/$ARGUMENTS/main.tex` after `/library/di-preflight`
 has run.
 
+## Verdict (emit exactly one, on its own line, after Step 3c)
+
+The orchestrator reads this, so it is greppable and terminal:
+
+- `CLEAN_PROSE_OK` — 3a–3c ran; the pass may continue.
+- `CLEAN_PROSE_BLOCKED reason=<token>` — the pass must not proceed. Print
+  the cause above the keyword line. `<token>` is one of the STALLED reason
+  tokens in [_doctrine.md](_doctrine.md) §0; this skill's one producer is
+  the §3a metadata lock → `reason=metadata-lock`.
+
+This skill **never prints a `DEEP_INDEX_*` keyword** and never appends
+the `deep-index-blocked` notification — both belong to the orchestrator,
+which acts on this verdict once ([deep-index.md](deep-index.md) §Stall
+exit).
+
 ## Step 3a — Header / `\maketitle` cleanup
 
 Compare the current `\title{…}`, `\author{…}`, `\date{…}` fields
@@ -156,11 +171,12 @@ single-field fields file, so `--merge-existing` is required here too.
 carries **`metadataLock: true`** (camelCase — that is the catalog key;
 `metadata-lock` is only the STALLED *reason token*), the user has
 explicitly pinned the metadata. Do **not** touch `master.bib` or the
-catalog `title`. Signal the orchestrator to emit `DEEP_INDEX_STALLED`
-(see `_doctrine.md` §4) and append a notification with
-`kind: "deep-index-blocked"` and reason
-`metadataLock: true on catalog row; pass blocked`. This is the
-same exit channel as the three-iteration validator abort. Do not
+catalog `title`. Print `metadataLock: true on catalog row; pass blocked`
+(plus the pinned fields a shim's exit 5 listed), then emit
+`CLEAN_PROSE_BLOCKED reason=metadata-lock` (§Verdict) and stop — run
+neither 3b nor 3c. The notification, the stalled banner and the claim
+release are the orchestrator's ([deep-index.md](deep-index.md) §Stall
+exit) — the same door as the three-iteration validator abort. Do not
 emit it as an outstanding-work item — it's a terminal-state
 block. The pin is hand-set; `_doctrine.md` §4 carries the
 `update_catalog_entry.py` recipe.
