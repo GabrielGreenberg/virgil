@@ -58,15 +58,34 @@ export function isActivationKey(e: Parameters<typeof isCommitEnter>[0]): boolean
  * activation scoped to the container ITSELF (a key on a nested control is
  * that control's).
  */
+export interface ActivatableOptions {
+  /**
+   * A SECONDARY key binding on the same container (task 2026-12-08-1732: F2
+   * renames a Virgil-bar tab). Runs under the helper's target guard, BEFORE
+   * the activation keys; return `true` when it handled the key (the helper
+   * then prevents its default and stops). This is the one way to add a key
+   * to an activatable container — a second `onKeyDown` beside the spread
+   * would replace the helper's (React keeps the LAST prop), which the
+   * role-button census forbids.
+   */
+  onOtherKey?: (e: KeyboardEvent<HTMLElement>) => boolean;
+}
+
 export function activatableProps(
   activate: (e: ActivationEvent) => void,
+  options?: ActivatableOptions,
 ): ActivatableProps {
+  const onOtherKey = options?.onOtherKey;
   return {
     role: "button",
     tabIndex: 0,
     onClick: (e) => activate(e),
     onKeyDown: (e) => {
       if (e.target !== e.currentTarget) return;
+      if (onOtherKey?.(e)) {
+        e.preventDefault();
+        return;
+      }
       if (!isActivationKey(e)) return;
       // Enter would otherwise submit an enclosing form; Space would scroll.
       e.preventDefault();

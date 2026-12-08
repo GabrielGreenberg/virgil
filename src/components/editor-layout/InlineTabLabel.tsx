@@ -12,6 +12,7 @@ import {
   TAB_LABEL_ATTRS,
 } from "@/components/chrome/tab-strip-occupancy";
 import { describedHint, iconHint } from "@/components/Hint";
+import { isTabRenameKey, TAB_RENAME_SHORTCUT } from "./tab-rename-key";
 
 /**
  * Inline (inactive) tab label rendered as flat clickable text in the Virgil
@@ -48,6 +49,10 @@ export type InlineTabLabelProps = {
   monospace?: boolean;
   onActivate: (id: string) => void;
   onClose?: (id: string) => void;
+  /** Renames the tab (F2 on the focused tab — task 2026-12-08-1732). The
+   *  owner decides what that means for an inactive tab (a doc tab activates,
+   *  then opens its rename field). Omit for tabs that cannot be renamed. */
+  onRename?: (id: string) => void;
 };
 
 function InlineTabLabelImpl({
@@ -58,6 +63,7 @@ function InlineTabLabelImpl({
   monospace,
   onActivate,
   onClose,
+  onRename,
 }: InlineTabLabelProps) {
   return (
     <div
@@ -66,7 +72,16 @@ function InlineTabLabelImpl({
       // spelling of the `button` role rather than re-deriving it (task 536).
       // The helper's target guard is what keeps Enter on the CLOSE button
       // from also ACTIVATING the tab by bubbling.
-      {...activatableProps(() => onActivate(id))}
+      {...activatableProps(() => onActivate(id), {
+        // F2 renames (task 2026-12-08-1732) — the owner decides what that
+        // means for an inactive tab.
+        onOtherKey: (e) => {
+          if (!onRename || !isTabRenameKey(e)) return false;
+          onRename(id);
+          return true;
+        },
+      })}
+      aria-keyshortcuts={onRename ? TAB_RENAME_SHORTCUT : undefined}
       {...describedHint(title)}
       // Named by its VISIBLE label — spelled out because the nested close
       // button would otherwise join the name computed from content; the
@@ -101,7 +116,10 @@ function InlineTabLabelImpl({
             e.stopPropagation();
             onClose(id);
           }}
-          className="relative topbarbtn topbarbtn-icon opacity-40 group-hover:opacity-100 hover:!opacity-100"
+          // Revealed for the KEYBOARD as for the pointer (task
+          // 2026-12-08-1732): focusing the tab or its × lifts the fade, so a
+          // focus ring never circles a 40%-opacity glyph.
+          className="relative topbarbtn topbarbtn-icon opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 hover:!opacity-100 focus-visible:!opacity-100"
           {...iconHint({ label: "Close tab" })}
         >
           <CloseIcon size={16} />

@@ -187,6 +187,16 @@ function TabStripImpl(props: TabStripProps) {
     tabCount: outerOrder.length,
   });
 
+  // F2 on an INACTIVE doc tab: activate it, then open its rename field — the
+  // field lives on the active tile, the one place rename has ever rendered.
+  const onRenameInactiveDoc = useCallback(
+    (id: string) => {
+      onActivateDoc(id);
+      setEditingTabId(id);
+    },
+    [onActivateDoc, setEditingTabId],
+  );
+
   // Outer-tab strip render. The active entry is a lozenge (ActiveBarTab); every
   // other entry is a plain InlineTabLabel in the same box.
   const tabNodes: ReactNode[] = [];
@@ -207,6 +217,7 @@ function TabStripImpl(props: TabStripProps) {
           >
             <ActiveBarTab
               title="Library"
+              label="Library"
             >
               <IconLibrary />
               <span className="text-sm leading-4">Library</span>
@@ -254,6 +265,7 @@ function TabStripImpl(props: TabStripProps) {
           >
             <ActiveBarTab
               title={citekey}
+              label={citekey}
             >
               <span
                 {...TAB_LABEL_ATTRS}
@@ -361,6 +373,7 @@ function TabStripImpl(props: TabStripProps) {
           >
             <ActiveBarTab
               title={label}
+              label={label}
             >
               <IconLibrary />
               <span
@@ -429,6 +442,11 @@ function TabStripImpl(props: TabStripProps) {
         >
           <ActiveBarTab
             title={displayName}
+            label={displayName}
+            // The keyboard door to the same rename the label's double-click
+            // opens (task 2026-12-08-1732).
+            onRename={() => setEditingTabId(doc.id)}
+            editing={isEditing}
           >
             {isEditing ? (
               <InlineRenameInput
@@ -493,6 +511,7 @@ function TabStripImpl(props: TabStripProps) {
             title={displayName}
             onActivate={onActivateDoc}
             onClose={onCloseDoc}
+            onRename={onRenameInactiveDoc}
           />
         </div>,
       );
