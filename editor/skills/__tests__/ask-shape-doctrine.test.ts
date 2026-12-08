@@ -725,3 +725,46 @@ describe("responder doors accept the call (task 784)", () => {
     },
   );
 });
+
+// ── Redirect replies name both kinds (task 1735) ─────────────────────────────
+// `_ask-shape.md` rule 4: a redirected answer's `Done:` line names the kind
+// emitted AND the kind the panel implied. Each responder restates that in its
+// own reply templates, and one restatement (the note skill's path (a)) dropped
+// the panel half. Census: in every `answer-*` responder, a `Done: drafted <kind>`
+// template whose emitted kind is not the skill's native one must name the
+// panel kind in its "for …" clause.
+describe("redirect Done: lines name the panel kind (task 1735)", () => {
+  /** Per responder: native emission(s), and how its "for …" clause names the panel. */
+  const RESPONDERS: Record<string, { native: RegExp; panel: RegExp }> = {
+    "answer-note-request.md": { native: /^note$/, panel: /\b(?:note|highlight)\b/ },
+    "answer-report-request.md": { native: /^report$/, panel: /\breport request\b/ },
+    "answer-cutter-comment.md": { native: /^cutter suggestion$/, panel: /\bcutter\b/ },
+    "answer-revision-request.md": { native: /^revision suggestion$/, panel: /\brevision\b/ },
+    "answer-todo-request.md": { native: /^$/, panel: /\btodo\b/ },
+  };
+  const DONE = /Done: drafted ([a-z ]+?) <[^>]+> for ([^.(—]*)/g;
+
+  function unnamed(src: string, spec: { native: RegExp; panel: RegExp }): string[] {
+    return [...src.matchAll(DONE)]
+      .filter(([, kind, forClause]) => !spec.native.test(kind) && !spec.panel.test(forClause))
+      .map(([m]) => m.trim());
+  }
+
+  it("every answer-* responder is classified", () => {
+    const found = readdirSync(join(repoRoot, "editor/skills")).filter((f) => /^answer-.*\.md$/.test(f) && f !== "answer-bib-review.md");
+    expect(found.sort()).toEqual(Object.keys(RESPONDERS).sort());
+  });
+
+  it("detector catches the pre-1735 note path-(a) template (non-vacuous)", () => {
+    const spec = RESPONDERS["answer-note-request.md"];
+    expect(unnamed("Done: drafted suggestion <newId> for request <requestId> — awaiting review", spec)).toHaveLength(1);
+    expect(unnamed("Done: drafted suggestion <newId> for <note|highlight> request <requestId> (answered as a suggestion)", spec)).toHaveLength(0);
+    expect(unnamed("Done: drafted note <newId> for request <requestId>.", spec)).toHaveLength(0);
+  });
+
+  it.each(Object.entries(RESPONDERS))("%s names the panel kind in every redirect Done: line", (f, spec) => {
+    const src = read(`editor/skills/${f}`);
+    expect([...src.matchAll(DONE)].length, `${f} has no Done: drafted templates — census vacuous`).toBeGreaterThan(0);
+    expect(unnamed(src, spec)).toEqual([]);
+  });
+});

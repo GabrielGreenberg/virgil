@@ -166,7 +166,7 @@ writer's `noop: true` is the belt — never a `status` test of your own.
   `create-card` use).
 - Never edit the source Report Request in place — always create a new Report
   card; `create_card.py` clears the request's `aiRequest` flag for you.
-- Never mutate `document.tex` — a Report is apparatus anchored beside the
+- Never splice the answer into the prose — the only `.tex` write is a `--range` card's `\vlid…\vlidend` anchor pair (see [_proposals.md](_proposals.md)). A Report is apparatus anchored beside the
   paragraph, not a change to the prose. If the user actually wanted a
   prose edit, answer with a suggestion instead (the prose-edit path (a)
   above). This is the ask-shape rule read from the

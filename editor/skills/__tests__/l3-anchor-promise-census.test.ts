@@ -36,6 +36,12 @@ const TEX_UNTOUCHED =
   /\.tex`?\s+(?:\*\*)?(?:is\s+)?(?:left\s+)?(?:\*\*)?untouched|never edits the `?\.tex|\.tex`? anchor isn't placed/i;
 const L3_CONTEXT = /level[- ]?3|\bL3\b|propos|awaiting review/i;
 const REFUSAL = /writes nothing|refus|validation failed/i;
+/** An ABSOLUTE "never write the .tex" rule (task 1735). Unlike TEX_UNTOUCHED it
+ *  needs no proposal context: a Safety bullet ("Never mutate `document.tex`
+ *  from this skill") in a skill that teaches `--range` is false on every path
+ *  that pins a span — the anchor pair lands — so it must cite the include. */
+const NEVER_WRITE_TEX = /never\s+(?:mutate|edit|touch|modif(?:y|ies)|write)s?\s+(?:to\s+)?(?:the\s+)?`?(?:document)?\.tex/i;
+const TEACHES_RANGE = /--range\b/;
 /** The retired safety-level vocabulary (task 943). */
 const RETIRED_LEVEL = /safetyLevel|safety[- ]level|write-silent|write-with-comment|\blevel[- ][123]\b|\bL[123]\b/i;
 
@@ -66,6 +72,21 @@ function retiredLevelLines(src: string): number[] {
   return body(src)
     .split("\n")
     .flatMap((l, i) => (RETIRED_LEVEL.test(l) ? [i + 1] : []));
+}
+
+/** Uncited absolute never-write-the-`.tex` rules in a skill that teaches `--range`. */
+function absoluteViolations(src: string): number[] {
+  if (!TEACHES_RANGE.test(body(src))) return [];
+  return blocks(body(src))
+    .filter(({ text }) => {
+      if (text.includes(INCLUDE)) return false;
+      // The refusal exemption is judged per SENTENCE: a bullet that mentions a
+      // refusal elsewhere ("a cut over a footnote is refused") does not excuse
+      // its own never-write rule.
+      const sentences = text.replace(/\s+/g, " ").split(/(?<=\.)\s+/);
+      return sentences.some((x) => NEVER_WRITE_TEX.test(x) && !REFUSAL.test(x));
+    })
+    .map((b) => b.line);
 }
 
 /** The uncited proposal "`.tex` untouched" claims in one skill's text. */
@@ -109,6 +130,29 @@ describe("proposal anchor promise census (task 1397 / 943)", () => {
 
   it.each(skillFiles)("%s cites the include wherever it promises a proposal leaves the .tex untouched", (f) => {
     expect(violations(read(`${SKILLS}/${f}`)), `uncited proposal ".tex untouched" claim(s) in ${f} at block line(s)`).toEqual([]);
+  });
+
+  it("absolute never-write detector catches the pre-1735 Safety bullets (non-vacuous)", () => {
+    const teach = "Pin it with `--range`.\n\n";
+    const pre1735 = [
+      "- Never mutate `document.tex` from this skill.",
+      "- Never mutate `document.tex` from this skill — even on path (a),\n  the suggestion card carries the proposed replacement",
+      "- Never edit the source comment in place, and never edit the `.tex` here — the\n  document changes only when the user accepts the proposal.",
+      "- Never mutate `document.tex` — a Report is apparatus anchored beside the",
+      "The user accepts or rejects in the editor; never edit the .tex from\nthis skill.",
+    ];
+    for (const s of pre1735) expect(absoluteViolations(teach + s), s).toHaveLength(1);
+    // Scoped to skills that teach `--range`, and satisfied by a citation.
+    expect(absoluteViolations(pre1735[0])).toHaveLength(0);
+    expect(absoluteViolations(`${teach}${pre1735[0]} See [${INCLUDE}](${INCLUDE}).`)).toHaveLength(0);
+    // A refusal elsewhere in the same bullet does not excuse it.
+    expect(absoluteViolations(`${teach}- A cut over a footnote is refused. ${pre1735[0].slice(2)}`)).toHaveLength(1);
+    // A refusal sentence that writes nothing is true on any path.
+    expect(absoluteViolations(`${teach}- On a refusal it writes nothing; never edit the \`.tex\`.`)).toHaveLength(0);
+  });
+
+  it.each(skillFiles)("%s cites the include wherever it states an absolute never-write-the-.tex rule (task 1735)", (f) => {
+    expect(absoluteViolations(read(`${SKILLS}/${f}`)), `uncited absolute ".tex" rule(s) in ${f} at block line(s)`).toEqual([]);
   });
 
   it("retired-level detector catches the pre-943 sentences (non-vacuous)", () => {

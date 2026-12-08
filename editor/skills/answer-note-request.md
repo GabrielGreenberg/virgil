@@ -234,7 +234,7 @@ two paths:
      ```
    - Path (a) — suggestion proposal (awaiting review):
      ```
-     Done: drafted suggestion <newId> for request <requestId> — awaiting review (accept/reject in the editor). Output: revisions.json (+ ai-requests.json status=in-progress, notifications, version).
+     Done: drafted suggestion <newId> for <note|highlight> request <requestId> (answered as a suggestion) — awaiting review (accept/reject in the editor). Output: revisions.json (+ ai-requests.json status=in-progress, notifications, version).
      ```
 
 ## Idempotency
@@ -251,7 +251,7 @@ writer's `noop: true` is the belt — never a `status` test of your own.
   same contract `draft-footnote` / `create-card` use). One future change to the
   contract then reaches this skill for free.
 - Never edit the source note in place. Always create a new card.
-- Never mutate `document.tex` from this skill.
+- Never splice the answer into the prose — the only `.tex` write is a `--range` card's `\vlid…\vlidend` anchor pair (see [_proposals.md](_proposals.md)).
 - If you can't decide between sibling-note and suggestion-card, prefer
   the sibling note — it's the lower-cost, more reversible choice.
 

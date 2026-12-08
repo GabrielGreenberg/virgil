@@ -161,5 +161,6 @@ writer's `noop: true` is the belt — never a `status` test of your own.
   citation (with its atom) or a range lying wholly inside it, but **never a
   footnote** — a cut over `\vfid{…}\footnote{…}` is refused (it would delete
   the footnote's prose); end the cut before it, or ask the user.
-- Never edit the source comment in place, and never edit the `.tex` here — the
-  document changes only when the user accepts the proposal.
+- Never edit the source comment in place, and never splice the answer into the
+  prose here — the only `.tex` write is a `--range` card's `\vlid…\vlidend` anchor pair (see [_proposals.md](_proposals.md)); the
+  document's text changes only when the user accepts the proposal.

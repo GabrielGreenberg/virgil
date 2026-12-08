@@ -182,7 +182,7 @@ writer's `noop: true` is the belt — never a `status` test of your own.
 
 - Never edit the source request in place. Always create a sibling
   card.
-- Never mutate `document.tex` from this skill — even on path (a),
+- Never splice the answer into the prose — the only `.tex` write is a `--range` card's `\vlid…\vlidend` anchor pair (see [_proposals.md](_proposals.md)). Even on path (a),
   the suggestion card carries the proposed replacement and the user
   reviews before the `.tex` changes (the splice rides
   `/editor/accept-suggestion`; the proposal is dismissable via
