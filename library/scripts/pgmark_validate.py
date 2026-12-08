@@ -47,6 +47,17 @@ CLI:
       [--pdf-pages N]             # PDF page count for range checks
       [--no-pdf-check]            # skip range checks entirely
       [--pdf <path>]              # explicit PDF path (else sibling auto-detect)
+      [--citekey <ck>]            # the paper this tex IS (else papers/<ck>/ parent)
+      [--library <path>]          # library root (else derived from papers/<ck>/)
+
+  The tex's SUBJECT — which paper it is (citekey), which library holds it,
+  and where its PDF lives — is resolved ONCE by `_resolve_subject`. A tex
+  at the canonical `papers/<ck>/main.tex` derives all three from its path; a
+  tex anywhere else (the deep-index baseline snapshot
+  `.virgil/baselines/<ck>-pre-deepindex.tex`) must say `--citekey`, and the
+  validator REFUSES a `--baseline-from-catalog` run that cannot name its
+  paper rather than reading the catalog row of a directory name
+  (task 2026-12-08-1727: the baseline run read citekey "baselines").
 """
 
 from __future__ import annotations
@@ -62,6 +73,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _tools import citekey_matches, suppression_categories_from_catalog  # noqa: E402
+from _library_root import LibraryNotFound, resolve_library_root  # noqa: E402
 
 
 PGMARK_RE = re.compile(r"\\pgmark(?:\[([a-zA-Z]+)\])?\{([^}]*)\}")
@@ -567,26 +579,81 @@ def _detect_section_resets(
     return resets
 
 
+@dataclass(frozen=True)
+class Subject:
+    """Which paper a validated tex IS — resolved once, read by every check.
+
+    `citekey` keys the catalog row the baseline is read from; `library` holds
+    that catalog (None when it cannot be resolved — the baseline is then
+    unavailable, never guessed); `pdf` is the paper's canonical
+    `papers/<ck>/<ck>.pdf` (existence is the page-count reader's question).
+    """
+    citekey: str
+    library: Path | None
+    pdf: Path | None
+
+
+class SubjectUnresolved(ValueError):
+    """The tex is not at papers/<ck>/ and no --citekey names its paper."""
+
+
+def _resolve_subject(
+    tex_path: Path,
+    citekey: str | None = None,
+    library: str | Path | None = None,
+) -> Subject:
+    """The ONE place a tex's citekey / library / PDF are derived.
+
+    Canonical layout (`<library>/papers/<ck>/main.tex`): all three follow
+    from the path, and an explicit `--citekey`/`--library` still wins.
+    Anywhere else the path says nothing about the paper, so `citekey` is
+    REQUIRED (raises `SubjectUnresolved`) and the library comes from
+    `--library` or the one resolver chain (`_library_root`).
+    """
+    canonical = tex_path.parent.parent.name == "papers"
+    if citekey is None:
+        if not canonical:
+            raise SubjectUnresolved(
+                f"{tex_path} is not at papers/<citekey>/main.tex, so its "
+                "paper cannot be read from the path — pass --citekey <ck> "
+                "(and --library if not run from the library root)."
+            )
+        citekey = tex_path.parent.name
+    lib: Path | None
+    if library is not None:
+        lib = resolve_library_root(library)
+    elif canonical:
+        lib = tex_path.resolve().parent.parent.parent
+    else:
+        try:
+            lib = resolve_library_root(None)
+        except LibraryNotFound:
+            lib = None
+    if canonical and tex_path.parent.name == citekey and library is None:
+        paper_dir: Path | None = tex_path.parent
+    else:
+        paper_dir = lib / "papers" / citekey if lib is not None else None
+    pdf = paper_dir / f"{citekey}.pdf" if paper_dir is not None else None
+    return Subject(citekey=citekey, library=lib, pdf=pdf)
+
+
 def _detect_pdf_pages(
-    tex_path: Path | None,
+    sibling_pdf: Path | None,
     pdf_arg: Path | None,
 ) -> int | None:
-    """Auto-detect PDF page count via pdfinfo on sibling .pdf or explicit path.
+    """Auto-detect PDF page count via pdfinfo on an explicit or sibling PDF.
 
     Returns None if no PDF is available or pdfinfo isn't installed.
-    Sibling resolution: tex_path = papers/<citekey>/main.tex → look for
-    papers/<citekey>/<citekey>.pdf (the canonical Library layout).
+    `sibling_pdf` is the subject's canonical `papers/<ck>/<ck>.pdf`
+    (`_resolve_subject`); an existing explicit `--pdf` wins.
     """
     if not shutil.which("pdfinfo"):
         return None
     candidate: Path | None = None
     if pdf_arg is not None and pdf_arg.exists():
         candidate = pdf_arg
-    elif tex_path is not None:
-        citekey = tex_path.parent.name
-        sib = tex_path.parent / f"{citekey}.pdf"
-        if sib.exists():
-            candidate = sib
+    elif sibling_pdf is not None and sibling_pdf.exists():
+        candidate = sibling_pdf
     if candidate is None:
         return None
     try:
@@ -823,6 +890,14 @@ def main() -> int:
                    help="Explicit PDF path for pdfinfo auto-detection.")
     p.add_argument("--no-pdf-check", action="store_true",
                    help="Skip PDF range checks entirely.")
+    p.add_argument("--citekey", type=str, default=None,
+                   help="The paper this tex is. Derived from papers/<citekey>/ "
+                        "when the tex sits there; REQUIRED for any other path "
+                        "(e.g. .virgil/baselines/<ck>-pre-deepindex.tex) so the "
+                        "catalog baseline and sibling PDF are this paper's.")
+    p.add_argument("--library", type=str, default=None,
+                   help="Library root. Default: derived from papers/<ck>/, else "
+                        "the library resolver chain (cwd, config, env).")
     p.add_argument("--journal-cumulative", action="store_true",
                    help="Treat printed pages N..N+K as journal-offset reprint "
                         "(skip range-impossible and range-suspiciously-wide). "
@@ -836,12 +911,25 @@ def main() -> int:
         return 2
     tex = tex_path.read_text()
 
+    try:
+        subject: Subject | None = _resolve_subject(tex_path, args.citekey, args.library)
+    except LibraryNotFound as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    except SubjectUnresolved as e:
+        if args.baseline_from_catalog:
+            # A baseline read keyed by a directory name is the silent
+            # every-gap-is-new failure this flag exists to prevent — refuse.
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        subject = None
+
     baseline: set[str] | None = None
-    if args.baseline_from_catalog:
+    if args.baseline_from_catalog and subject is not None and subject.library is not None:
         try:
-            citekey = tex_path.parent.name
-            library = tex_path.parent.parent.parent
-            baseline = _baseline_kinds_from_catalog(library / ".virgil" / "catalog.json", citekey)
+            baseline = _baseline_kinds_from_catalog(
+                subject.library / ".virgil" / "catalog.json", subject.citekey,
+            )
         except Exception:
             baseline = None
 
@@ -851,7 +939,7 @@ def main() -> int:
             pdf_pages = args.pdf_pages
         else:
             pdf_path = Path(args.pdf) if args.pdf else None
-            pdf_pages = _detect_pdf_pages(tex_path, pdf_path)
+            pdf_pages = _detect_pdf_pages(subject.pdf if subject else None, pdf_path)
 
     # `--journal-cumulative` suppresses the high-end range checks
     # since journal offset reprints legitimately have pgmarks far
