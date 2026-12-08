@@ -78,7 +78,7 @@ import { Button } from "@/components/Button";
 import { NEVER_SPELLCHECK_PROPS } from "@/lib/spellcheck-policy";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
 import { isCancelEscape, isCommitEnter } from "@/lib/key-intent";
-import { ICON_STROKE_SMALL } from "@/components/icons/icon-stroke";
+import { PlusIcon } from "@/components/icons/PlusIcon";
 import { MenuCaret } from "@/components/icons/MenuCaret";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 import { CopyIcon } from "@/components/icons/CopyIcon";
@@ -576,18 +576,7 @@ function BibEntryPickerBody({
                 }}
                 className="gap-1.5"
               >
-                <svg
-                  width="10"
-                  height="10"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={ICON_STROKE_SMALL}
-                  strokeLinecap="round"
-                >
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
+                <PlusIcon size={10} />
                 Use <span className="font-mono">{rawText}</span> as a raw
                 citekey
               </Button>
@@ -795,18 +784,7 @@ function AddButton({
       className="w-5 h-5 flex items-center justify-center rounded-full text-blue-600 bg-blue-50 hover:bg-blue-100 focus-ring"
       {...iconHint({ label: title })}
     >
-      <svg
-        width="12"
-        height="12"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={ICON_STROKE_SMALL}
-        strokeLinecap="round"
-      >
-        <line x1="12" y1="5" x2="12" y2="19" />
-        <line x1="5" y1="12" x2="19" y2="12" />
-      </svg>
+      <PlusIcon size={12} />
     </button>
   );
 }

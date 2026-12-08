@@ -88,6 +88,8 @@ import { useCardStore } from "@/links/_shared/anchored-card-store";
 import { leaseCardExpansion, leaseErrorExpansion } from "./open-lease";
 import { useOmniCard, useOmniCardRegistry } from "../contexts/omni-card-registry";
 import type { CardKind } from "@/cards/types";
+import { PlusIcon } from "@/components/icons/PlusIcon";
+import { KebabIcon } from "@/components/icons/KebabIcon";
 
 /** Gutter headings — each section's panel's `PANEL_REGISTRY.shortLabel`
  *  (task 1475), except where the gutter says it the way Gabriel does. */
@@ -312,9 +314,7 @@ export function ToolGutter(p: ToolGutterProps) {
               // plain block container would lay them side by side).
               menuClassName="flex flex-col w-max min-w-[140px] whitespace-nowrap"
               trigger={() => (
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
+                <PlusIcon size={16} />
               )}
             >
               {({ close }) => (
@@ -343,11 +343,7 @@ export function ToolGutter(p: ToolGutterProps) {
             align="end"
             menuClassName="flex flex-col w-max min-w-[160px] whitespace-nowrap"
             trigger={() => (
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                <circle cx="5" cy="12" r="1.8" />
-                <circle cx="12" cy="12" r="1.8" />
-                <circle cx="19" cy="12" r="1.8" />
-              </svg>
+              <KebabIcon size={16} />
             )}
           >
             {({ close }) => (

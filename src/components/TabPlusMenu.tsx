@@ -37,7 +37,7 @@ import {
   RECENT_PAPERS_MENU_LIMIT,
   selectRecentDocs,
 } from "@/lib/recent-docs";
-import { IconPlus } from "./editor-layout/panel-icons";
+import { PlusIcon } from "./icons/PlusIcon";
 import { FolderIcon, RecentPaperRow } from "./RecentPapersList";
 import { MenuProvider } from "./menu/MenuProvider";
 import { ANCHORED_MENU_PLACEMENTS } from "./menu/AnchoredMenu";
@@ -208,7 +208,7 @@ export function TabPlusMenu({
           close();
         }}
         size="launcher"
-        leading={<PlusIcon />}
+        leading={<PlusIcon className="text-ink-subtle shrink-0" />}
       />
       {exampleAvailable && (
         <MenuActionRow
@@ -272,7 +272,7 @@ export function TabPlusMenu({
         {...iconHint({ label: "Open paper or create new" })}
         {...menuTriggerAria("menu", open)}
       >
-        <IconPlus />
+        <PlusIcon size={16} />
       </button>
       {menu}
     </div>
@@ -331,22 +331,6 @@ function WindowIcon() {
   );
 }
 
-function PlusIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      className="text-ink-subtle shrink-0"
-    >
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
 
 function ExampleIcon() {
   return (

@@ -65,11 +65,12 @@ import { useWriteCoalescer } from "@/hooks/useWriteCoalescer";
 import { CONTENT_WRITE_MAX_WAIT_MS } from "@/lib/sidecar-value";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
 import { isCancelEscape, isCommitEnter } from "@/lib/key-intent";
-import { ICON_STROKE_SMALL } from "@/components/icons/icon-stroke";
+import { PlusIcon } from "@/components/icons/PlusIcon";
 import { cardPrimaryFieldProps } from "@/lib/card-primary-field";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 import { CopyIcon } from "@/components/icons/CopyIcon";
 import { CloseIcon } from "@/components/icons/CloseIcon";
+import { KebabIcon } from "@/components/icons/KebabIcon";
 
 /* ── Command type options per package ─────────────────────────────── */
 
@@ -1232,19 +1233,7 @@ export function CitationCard({
                 className="mt-2 inline-flex items-center gap-1 text-2xs text-[var(--muted)] hover:text-ink-body transition-colors focus-ring rounded"
                 data-hint="Add another reference"
               >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={ICON_STROKE_SMALL}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
+                <PlusIcon size={12} />
                 Add reference…
               </button>
             )}
@@ -1290,16 +1279,7 @@ export function CitationCard({
                 triggerClassName="iconbtn-xs"
                 menuClassName="w-44"
                 trigger={() => (
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                  >
-                    <circle cx="5" cy="12" r="1.6" />
-                    <circle cx="12" cy="12" r="1.6" />
-                    <circle cx="19" cy="12" r="1.6" />
-                  </svg>
+                  <KebabIcon size={12} />
                 )}
               >
                 {/* No `closeOnInsideClick`: these are toggles the user flips in
