@@ -2127,7 +2127,9 @@ footnote number, an example's `(n)`, a to-do's checkbox — sits in one shared
 column and the text edge is the tab stop after it. The only hover FILL is
 `.hover-on-light` on the fold headings; a row hovers by ink and underline. A
 tool body (Outline / Search / Word count) keeps its own layout but its boxed
-rows lie flat (`.tool-gutter-tool` overrides). **There is no strip:** both
+rows lie flat (`.tool-gutter-tool` overrides, keyed on SEMANTIC hooks only —
+`[data-card]`, `[data-tool-box]`, `.panel-header` — never on a utility class's
+spelling; `gutter-flatten-guardrail.test.ts`). **There is no strip:** both
 gutters run to the window edge, the collapse toggle leads the left gutter's
 tools lozenge and closes the right gutter's own lozenge, which sticks over the
 cards (`.gutter-side-head`). In the main editor a collapse keeps the gutter's width and hides only what is

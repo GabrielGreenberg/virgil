@@ -3536,7 +3536,7 @@ export function PanelHeader({
           </svg>
         </button>
       )}
-      <div className="flex-1" />
+      <div className="panel-header-spacer flex-1" />
       {children}
       {menu}
       <PanelClose />
