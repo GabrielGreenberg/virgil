@@ -69,7 +69,7 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
 > `_doctrine.md` §No-paraphrase rule for the full permitted/forbidden
 > taxonomy and the `lee2023structure` failure case.
 
-Operates on `papers/$ARGUMENTS/main.tex` after `/library/di-preflight`
+Operates on `papers/<citekey>/main.tex` after `/library/di-preflight`
 has run.
 
 ## Verdict (emit exactly one, on its own line, after Step 3c)
@@ -112,7 +112,7 @@ opening that doesn't form a valid English word with the section
 heading's context. Run:
 
 ```bash
-python3 .virgil/scripts/library/recover_drop_caps.py papers/$ARGUMENTS
+python3 .virgil/scripts/library/recover_drop_caps.py papers/<citekey>
 ```
 
 The script reads the corresponding PDF page via `pdftotext -layout`
@@ -124,7 +124,7 @@ For scanned-OCR articles where the drop-cap got concatenated to the
 title (e.g., `\section{... PERCEPTION* I}` + body `n perception`):
 
 ```bash
-python3 .virgil/scripts/library/recover_drop_cap_at_title.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/recover_drop_cap_at_title.py papers/<citekey>/main.tex
 ```
 
 **Content vs. metadata mismatch — file is source of truth.** When
@@ -185,7 +185,7 @@ block. The pin is hand-set; `_doctrine.md` §4 carries the
 classified the source as `multi-article-pdf`, run:
 
 ```bash
-python3 .virgil/scripts/library/detect_multi_article.py papers/$ARGUMENTS
+python3 .virgil/scripts/library/detect_multi_article.py papers/<citekey>
 ```
 
 The script identifies adjacent-article spans in `main.tex` (text that
@@ -218,14 +218,14 @@ For OCR'd books with bulk-corruption (many `\subsection{...}` calls
 with lowercase content):
 
 ```bash
-python3 .virgil/scripts/library/strip_ocr_headings.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/strip_ocr_headings.py papers/<citekey>/main.tex
 ```
 
 For diagram-heavy books (Venn diagrams, payoff matrices, formal
 logic) — *reporter; review before editing*:
 
 ```bash
-python3 .virgil/scripts/library/detect_garbage_headings.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/detect_garbage_headings.py papers/<citekey>/main.tex
 ```
 
 For prose-shaped misclassified headings (italicized fragments,
@@ -233,7 +233,7 @@ transitional phrases, ellipses) — these are body sentences
 mis-promoted — *reporter; review before editing*:
 
 ```bash
-python3 .virgil/scripts/library/detect_misclassified_headings.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/detect_misclassified_headings.py papers/<citekey>/main.tex
 ```
 
 > **Known false-positive patterns for the two reporters above.** Both
@@ -274,14 +274,14 @@ python3 .virgil/scripts/library/detect_misclassified_headings.py papers/$ARGUMEN
 For punctuation-only headings (`* *`, `**`, `Δ`):
 
 ```bash
-python3 .virgil/scripts/library/strip_punctuation_only_headings.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/strip_punctuation_only_headings.py papers/<citekey>/main.tex
 ```
 
 For inline section labels (LSA / Journal of Philosophy / Wiley
 styles):
 
 ```bash
-python3 .virgil/scripts/library/promote_inline_section_labels.py papers/$ARGUMENTS/main.tex \
+python3 .virgil/scripts/library/promote_inline_section_labels.py papers/<citekey>/main.tex \
     --style=default   # or `jp` (lowercase roman) or `wiley`
 ```
 
@@ -290,7 +290,7 @@ not yet written; recognize the pattern manually and edit if it
 appears*:
 
 ```bash
-# python3 .virgil/scripts/library/promote_lost_subsections.py papers/$ARGUMENTS/main.tex
+# python3 .virgil/scripts/library/promote_lost_subsections.py papers/<citekey>/main.tex
 # (TODO: script doesn't exist yet. Manually edit affected headings.)
 ```
 
@@ -347,7 +347,7 @@ PDF's TOC.
 **Lost chapter-title recovery (OCR'd books):**
 
 ```bash
-python3 .virgil/scripts/library/recover_chapter_titles.py $ARGUMENTS
+python3 .virgil/scripts/library/recover_chapter_titles.py <citekey>
 ```
 
 > **Verify the result.** After running, scan the diff for repeated
@@ -362,8 +362,8 @@ For book TOC-driven heading insertion:
 
 ```bash
 t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-di-clean-prose.XXXXXX")
-python3 .virgil/scripts/library/extract_book_toc.py $ARGUMENTS --out "$t/toc.json"
-python3 .virgil/scripts/library/book_chapter_locator.py $ARGUMENTS "$t/toc.json"
+python3 .virgil/scripts/library/extract_book_toc.py <citekey> --out "$t/toc.json"
+python3 .virgil/scripts/library/book_chapter_locator.py <citekey> "$t/toc.json"
 rm -rf "$t"
 ```
 
@@ -436,25 +436,25 @@ to live inside math, and would disappear.
 **OCR-garbled Roman numeral pgmarks:**
 
 ```bash
-python3 .virgil/scripts/library/fix_roman_pgmarks.py $ARGUMENTS
+python3 .virgil/scripts/library/fix_roman_pgmarks.py <citekey>
 ```
 
 **Italic OCR `I`/`l`/`O` as digits in year / page-range contexts:**
 
 ```bash
-python3 .virgil/scripts/library/fix_italic_numerals.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/fix_italic_numerals.py papers/<citekey>/main.tex
 ```
 
 **Mid-word page-break gap detection (no auto-fix; reports):**
 
 ```bash
-python3 .virgil/scripts/library/recover_mid_word_breaks.py $ARGUMENTS
+python3 .virgil/scripts/library/recover_mid_word_breaks.py <citekey>
 ```
 
 **Low-confidence pgmark promotion:**
 
 ```bash
-python3 .virgil/scripts/library/recover_low_confidence_pgmarks.py $ARGUMENTS \
+python3 .virgil/scripts/library/recover_low_confidence_pgmarks.py <citekey> \
     --threshold 0.30 --window 1500
 ```
 
@@ -462,14 +462,14 @@ python3 .virgil/scripts/library/recover_low_confidence_pgmarks.py $ARGUMENTS \
 IQR envelope, so journal-offset reprints are safe):
 
 ```bash
-python3 .virgil/scripts/library/strip_impossible_pgmarks.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/strip_impossible_pgmarks.py papers/<citekey>/main.tex
 ```
 
 **Chapter-footnote collision detection** (low-N pgmarks that are
 actually footnote numbers, not page numbers):
 
 ```bash
-python3 .virgil/scripts/library/detect_chapter_footnote_collision.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/detect_chapter_footnote_collision.py papers/<citekey>/main.tex
 ```
 
 **Repair with bypass** (when `master.bib` has `pages = {<lo>-<hi>}`,
@@ -477,7 +477,7 @@ pass `--max-page <hi+5>` to strip year-shaped or stray-page outliers
 without triggering the >50% safeguard):
 
 ```bash
-python3 .virgil/scripts/library/repair_pgmarks.py papers/$ARGUMENTS/main.tex --max-page 250
+python3 .virgil/scripts/library/repair_pgmarks.py papers/<citekey>/main.tex --max-page 250
 ```
 
 For `@book` entries (which normally lack a `pages` field), omit

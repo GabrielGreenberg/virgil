@@ -26,9 +26,12 @@ description: |
   `VIRGIL_LIBRARY_ROOT` → `~/.config/virgil/library-path.json` →
   `~/Virgil-Library/`, each validated) is used.
 
-Every command below refers to the citekey as `"$CITEKEY"` — always
-quoted, never a bare `$ARGUMENTS` (which would also swallow the
-`--library` flag into the positional).
+Every command below writes the citekey as the placeholder `<citekey>` —
+substitute the bare citekey, a literal, never the raw `$ARGUMENTS` string
+(which would also swallow the `--library` flag into the positional). It
+is a placeholder and not a shell variable because shell state does not
+survive between tool calls ([_scratch.md](_scratch.md)): a `CITEKEY` set
+in the Bootstrap would be empty by step 1.
 
 ## Bootstrap (run this first)
 
@@ -36,13 +39,12 @@ This skill operates on the user's Virgil Library. Resolve the library
 root and cd into it before running anything else.
 
 ```bash
-# Set both from the invocation above. CITEKEY is the positional argument
-# (every command below uses "$CITEKEY", never a bare $ARGUMENTS). LIBRARY
-# holds the value of an explicit `--library <path>`, empty when absent.
+# Set from the invocation above: LIBRARY holds the value of an explicit
+# `--library <path>`, empty when absent. (The citekey is not bound here —
+# every command below writes it as the literal placeholder <citekey>.)
 # Build the flag as an ARRAY, not a `${LIBRARY:+--library "$LIBRARY"}`
 # string — under zsh that idiom collapses into ONE argument
 # ("--library /path") and argparse rejects it. Empty array = zero args.
-CITEKEY="<citekey>"
 LIBRARY=""   # e.g. LIBRARY="/Users/me/Papers/Virgil-Library"
 lib_args=()
 [ -n "$LIBRARY" ] && lib_args=(--library "$LIBRARY")
@@ -143,7 +145,7 @@ All paths below are relative to the library root.
    cat > "$t/base.bib" <<'EOF'
    <bibEdit.baseRaw, verbatim>
    EOF
-   python3 .virgil/scripts/library/update_master_bib_entry.py "$CITEKEY" \
+   python3 .virgil/scripts/library/update_master_bib_entry.py "<citekey>" \
      --entry-type "<bibEdit.type>" \
      --fields-file "$t/set.json" \
      --merge-existing \
@@ -201,7 +203,7 @@ All paths below are relative to the library root.
    same one `/library/authenticate-bib` step 6 calls (task 1396):
 
    ```bash
-   python3 .virgil/scripts/library/resync_paper_bib.py "$CITEKEY"
+   python3 .virgil/scripts/library/resync_paper_bib.py "<citekey>"
    echo "resync=$?"
    ```
 
@@ -250,7 +252,7 @@ All paths below are relative to the library root.
      }
    }
    EOF
-   python3 .virgil/scripts/library/update_catalog_entry.py "$CITEKEY" \
+   python3 .virgil/scripts/library/update_catalog_entry.py "<citekey>" \
      --patch-file "$t/patch.json"
    rm -rf "$t"
    ```
@@ -265,7 +267,7 @@ All paths below are relative to the library root.
 
    Note: `bib.fieldChanges` is an array, and deep-merge **replaces**
    arrays. If you need to *append* to the existing fieldChanges, read
-   it first (`jq ".entries[] | select(.citekey == \"$CITEKEY\") |
+   it first (`jq ".entries[] | select(.citekey == \"<citekey>\") |
    .bib.fieldChanges" .virgil/catalog.json`) and include the
    concatenated list in the patch.
 

@@ -68,7 +68,7 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
 
 ## Args
 
-- `<citekey>` (`$ARGUMENTS`) — the paper to validate.
+- `<citekey>` — the paper to validate. Every command below writes it as the placeholder `<citekey>` — substitute the bare citekey, never the raw `$ARGUMENTS` string, which also carries any flag (`--library <path>`) and would land in every path, catalog key and notification.
 - `--library <path>` — override library-path resolution. Useful when
   invoking this skill **from a paper session** with multiple libraries on
   disk; without it the normal chain
@@ -77,7 +77,7 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
   `~/Virgil-Library/`, each validated) is used. The bootstrap above
   threads it into `library_path.py --get`.
 
-Operates on `papers/$ARGUMENTS/main.tex` and the catalog row. The
+Operates on `papers/<citekey>/main.tex` and the catalog row. The
 §9.5 audit punch-list — its command line, its check inventory and its
 empty-state template — lives HERE, in Step 9.5 below.
 [deep-index.md](deep-index.md) §9.5 says only WHEN the orchestrator
@@ -103,7 +103,7 @@ exit). Invoked standalone, the verdict is the whole report.
 ## Step 3i — Pgmark validation (hard gate)
 
 ```bash
-python3 .virgil/scripts/library/pgmark_validate.py papers/$ARGUMENTS/main.tex \
+python3 .virgil/scripts/library/pgmark_validate.py papers/<citekey>/main.tex \
     --baseline-from-catalog --severity error
 ```
 
@@ -209,20 +209,20 @@ gate the pass.
 > has no baseline to compare against and will mark **every**
 > continuity gap as "new". To handle this:
 >
-> 1. **The baseline file** is `.virgil/baselines/$ARGUMENTS-pre-deepindex.tex`.
+> 1. **The baseline file** is `.virgil/baselines/<citekey>-pre-deepindex.tex`.
 >    This skill does not take it: when it is missing, deep-index takes it
 >    once, at the time stated in [deep-index.md](deep-index.md) §No prior
 >    baseline — that section is the one owner of *when* the snapshot is
 >    made; never restate it here.
 > 2. **In §3i**, if the catalog row's `warnings` is empty, run the
 >    validator a **second time** against the baseline file:
->    `python3 .virgil/scripts/library/pgmark_validate.py .virgil/baselines/$ARGUMENTS-pre-deepindex.tex --citekey "$ARGUMENTS" --baseline-from-catalog`
+>    `python3 .virgil/scripts/library/pgmark_validate.py .virgil/baselines/<citekey>-pre-deepindex.tex --citekey "<citekey>" --baseline-from-catalog`
 >    `--citekey` is **required** here: the baseline does not sit at
 >    `papers/<citekey>/main.tex`, so the path cannot name its paper,
 >    and without the flag the validator refuses (exit 2) rather than
 >    read the catalog row of the directory name `baselines`. With it,
 >    the run reads THIS paper's catalog suppressions and checks
->    against `papers/$ARGUMENTS/$ARGUMENTS.pdf` — the same subject as
+>    against `papers/<citekey>/<citekey>.pdf` — the same subject as
 >    the `C` run below, so the two gap sets are comparable. The output
 >    is its own gap set (call it `B`).
 > 3. Re-run on the current `main.tex` to get its gap set (call
@@ -304,7 +304,7 @@ NOT hand-Edit `catalog.json` to add the warning — go through:
 
 ```bash
 python3 .virgil/scripts/library/add_validator_suppression.py \
-    $ARGUMENTS <kind> "<concrete why-it's-correct>"
+    <citekey> <kind> "<concrete why-it's-correct>"
 ```
 
 This acquires `lock_catalog`, dedupes against existing suppressions,
@@ -379,7 +379,7 @@ suppression entry, not a script change:
 ## Step 9.5 — Audit punch-list (drives convergence)
 
 ```bash
-python3 .virgil/scripts/library/audit_deepindex.py papers/$ARGUMENTS --exit-on-suppressed
+python3 .virgil/scripts/library/audit_deepindex.py papers/<citekey> --exit-on-suppressed
 ```
 
 **This block is the SSOT for the invocation** — `deep-index.md` §9.5

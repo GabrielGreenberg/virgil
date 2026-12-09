@@ -87,7 +87,7 @@ All paths are relative to the library root (the current working directory).
 
 ## Args
 
-- `<citekey>` (`$ARGUMENTS`) — the paper to fuse (e.g. `glanzbergmscoherence`).
+- `<citekey>` — the paper to fuse (e.g. `glanzbergmscoherence`). Every command below writes it as the placeholder `<citekey>` — substitute the bare citekey, never the raw `$ARGUMENTS` string, which also carries any flag (`--library <path>`) and would land in every path, catalog key and notification.
 - `--library <path>` — override library-path resolution. Useful when
   invoking this skill **from a paper session** with multiple libraries on
   disk; without it the normal chain
@@ -149,6 +149,7 @@ The exit code and the line that accompanies it are the whole answer
 | 0 | stdout `already fused from <pdf> — no-op (pgmarkCount=<N>)` | Idempotent no-op. | unchanged |
 | 0 | stdout `Fused <N>/<P> pgmarks from <pdf> (aligned <K>)` | Success. On the normal path the script has ALSO written the catalog row, the `fused` notification and the log (it prints `Log: <path>`). | written |
 | 1 | stderr `fusion FAILED: <aborted_reason>` | Refused — see **Failure modes** for each `<aborted_reason>`. | unchanged |
+| 2 | stderr `error: <reason>` (no traceback) | A refusal before any work: the library root did not resolve (`library_root_or_exit`), or an argument was bad (argparse). Relay `<reason>` verbatim and stop — it is not a bug. | unchanged |
 | 2 | a traceback | A crash. Report it verbatim; it is a bug. | check — the crash may follow the write |
 
 On success with the normal path you are done — go to step 4. Step 3's
@@ -186,7 +187,7 @@ cat > "$t/patch.json" <<'EOF'
   }
 }
 EOF
-python3 .virgil/scripts/library/update_catalog_entry.py "$ARGUMENTS" \
+python3 .virgil/scripts/library/update_catalog_entry.py "<citekey>" \
   --patch-file "$t/patch.json" "${RECOMPUTE_FLAGS[@]}"
 rm -rf "$t"
 ```
@@ -215,7 +216,7 @@ very run reproduced. (Continuity findings never abort a fusion — only
 scope violations do — and under `--no-catalog` no log file is written, so
 that printed block is the only place THIS run reports them. You could
 re-derive the same pairs with `python3 .virgil/scripts/library/pgmark_validate.py
-papers/$ARGUMENTS/main.tex --json` and format them yourself; copying the
+papers/<citekey>/main.tex --json` and format them yourself; copying the
 printed block is better, because it comes from the same function the
 catalog-writing path uses and therefore cannot disagree with it.)
 
@@ -248,7 +249,7 @@ t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-fuse-alternate.XXXXXX")
 cat > "$t/notify.json" <<'EOF'
 {
   "kind": "fused",
-  "citekey": "$ARGUMENTS",
+  "citekey": "<citekey>",
   "at": "<ISO>",
   "summary": "Fused <N> pgmarks from <pdf>"
 }

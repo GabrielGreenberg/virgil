@@ -1203,6 +1203,7 @@ def test_the_fence_actually_runs(tmp_path):
 
         script = (
             fence
+            .replace("<citekey>", "smith2001")
             .replace("<pdf-filename>", "alt.pdf")
             .replace("<count from main.tex>", "10")
             .replace("<header|footer|mixed|unknown>", "footer")
@@ -1214,7 +1215,6 @@ def test_the_fence_actually_runs(tmp_path):
         )
         proc = subprocess.run(
             [exe, "-c", script], cwd=str(lib), capture_output=True, text=True,
-            env={**os.environ, "ARGUMENTS": "smith2001"},
         )
         check(
             proc.returncode == 0,

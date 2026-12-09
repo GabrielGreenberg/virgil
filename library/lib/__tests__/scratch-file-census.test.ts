@@ -37,6 +37,21 @@
 //      green on every Mac, red in CI, blocked the v0.1.133 deploy. The one
 //      spelling is a full template, `mktemp [-d] "${TMPDIR:-/tmp}/virgil-x.XXXXXX"`,
 //      and that template is the only `$TMPDIR` path rule 1 lets through.
+//   6. `$ARGUMENTS` IS THE WHOLE INVOCATION, NEVER A VALUE (task 1743). The
+//      loader substitutes the raw argument STRING — for a skill that takes a
+//      flag that is `<citekey> --library <path>` (task 1696), so a recipe that
+//      pasted it as a citekey patched a catalog row keyed `ck --library /p`,
+//      read `papers/ck --library /p/main.tex`, and dispatched `--fresh` into
+//      every subskill. In an INVOKED skill it may appear only in its title
+//      (`# /<silo>/<name> $ARGUMENTS`), as the subject of a fenced peel
+//      (`… "$ARGUMENTS" | awk '{print $1}'`), or NAMED in prose (a code span
+//      that is exactly `$ARGUMENTS`, or a `$ARGUMENTS == …` comparison).
+//      Every path, key, dispatch and JSON value writes `<citekey>`.
+//   7. A CITEKEY BINDING DOES NOT CROSS A FENCE (task 1743). Shell state does
+//      not survive between tool calls (_scratch.md), so a `CITEKEY` / `CK` set
+//      in the Bootstrap is EMPTY by the next block — `papers//main.tex`, a
+//      catalog patch keyed "". A fence that reads one must assign it itself;
+//      otherwise the citekey is the `<citekey>` literal, substituted.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
@@ -83,6 +98,46 @@ function argumentsHits(source: string): string[] {
     .flatMap((line, i) =>
       /\$\{?ARGUMENTS\b/.test(line) ? [`${i + 1}: ${line.trim()}`] : [],
     );
+}
+
+/** A skill's title line: `# /<silo>/<name> $ARGUMENTS`. */
+const TITLE_LINE = /^# \/[\w-]+\/[\w-]+ \$ARGUMENTS\s*$/;
+/** A fenced peel: the one fence use, taking only the positional. */
+const PEEL_LINE = /"\$ARGUMENTS"\s*\|\s*awk '\{print \$1\}'/;
+/** A prose code span that NAMES the variable rather than using it. */
+const NAMING_SPAN = /`\$ARGUMENTS(?: ==[^`]*)?`/g;
+
+/**
+ * Rule 6: each `$ARGUMENTS` use in an invoked skill that pastes the raw
+ * argument string as a value, as `line: text`.
+ */
+function argumentsValueHits(source: string): string[] {
+  const lines = source.split("\n");
+  const fenced = new Set<number>();
+  for (const b of fenceBlocks("", source)) {
+    const end = b.closeLine ?? lines.length;
+    for (let n = b.openLine; n <= end; n++) fenced.add(n);
+  }
+  return lines.flatMap((line, i) => {
+    if (!/\$\{?ARGUMENTS\b/.test(line) || TITLE_LINE.test(line)) return [];
+    const rest = fenced.has(i + 1)
+      ? line.replace(PEEL_LINE, "")
+      : line.replace(NAMING_SPAN, "");
+    return /\$\{?ARGUMENTS\b/.test(rest) ? [`${i + 1}: ${line.trim()}`] : [];
+  });
+}
+
+/** Rule 7: each fence that reads a citekey variable it never assigned. */
+function crossFenceCitekeyHits(source: string): string[] {
+  return fenceBlocks("", source).flatMap((b) => {
+    const body = b.body.join("\n");
+    return ["CITEKEY", "CK"].flatMap((v) =>
+      new RegExp(`\\$\\{?${v}\\b`).test(body) &&
+      !new RegExp(`(?:^|[\\s;(])${v}=`, "m").test(body)
+        ? [`fence@${b.openLine}: $${v} read, never assigned in this fence`]
+        : [],
+    );
+  });
 }
 
 /** Every top-level directory that authors skills: `<silo>/skills/`. */
@@ -137,6 +192,30 @@ describe("scratch-file census (cross-silo, task 1050)", () => {
     expect(argumentsHits('update_catalog_entry.py "<citekey>"')).toEqual([]);
   });
 
+  it("the rule-6/7 detectors are red on the 1743 shapes and green on the fixed ones", () => {
+    const fence = (...l: string[]) => ["```bash", ...l, "```"].join("\n");
+    // Rule 6 — red: the raw string as a key, a path, a dispatch, a JSON value.
+    expect(argumentsValueHits(fence('update_catalog_entry.py "$ARGUMENTS" \\'))).toHaveLength(1);
+    expect(argumentsValueHits(fence("pgmark_validate.py papers/$ARGUMENTS/main.tex"))).toHaveLength(1);
+    expect(argumentsValueHits("Run `/library/di-preflight $ARGUMENTS`.")).toHaveLength(1);
+    expect(argumentsValueHits(fence('  "citekey": "${ARGUMENTS}",'))).toHaveLength(1);
+    expect(argumentsValueHits("Operates on `papers/$ARGUMENTS/main.tex`.")).toHaveLength(1);
+    expect(argumentsValueHits("> python3 x.py papers/$ARGUMENTS/main.tex")).toHaveLength(1);
+    // Rule 6 — green: title, peel, naming the variable in prose.
+    expect(argumentsValueHits("# /library/fuse-alternate $ARGUMENTS")).toEqual([]);
+    expect(argumentsValueHits(fence(`CK="$(printf '%s' "$ARGUMENTS" | awk '{print $1}')"`))).toEqual([]);
+    expect(argumentsValueHits("never the raw `$ARGUMENTS` string")).toEqual([]);
+    expect(argumentsValueHits('**Skip review when `$ARGUMENTS == "auto"`.**')).toEqual([]);
+    // ...but a naming span inside a FENCE is still a use.
+    expect(argumentsValueHits(fence("echo `$ARGUMENTS`"))).toHaveLength(1);
+    // Rule 7 — red: a binding read in a later fence; green: same fence, or the literal.
+    const crossed = [fence('CITEKEY="<citekey>"'), fence('resync_paper_bib.py "$CITEKEY"')].join("\n");
+    expect(crossFenceCitekeyHits(crossed)).toHaveLength(1);
+    expect(crossFenceCitekeyHits(fence('qfile=".virgil/queue/${CK}-importbib.json"'))).toHaveLength(1);
+    expect(crossFenceCitekeyHits(fence('CK="$(printf x)"', 'echo "$CK"'))).toEqual([]);
+    expect(crossFenceCitekeyHits(fence('resync_paper_bib.py "<citekey>"'))).toEqual([]);
+  });
+
   it("no skill markdown in any silo names a fixed scratch path", () => {
     const offenders = files.flatMap((f) =>
       fixedScratchHits(read(f)).map((h) => `${f}:${h}`),
@@ -177,6 +256,27 @@ describe("scratch-file census (cross-silo, task 1050)", () => {
         ),
       );
     expect(offenders, "spell the input as a placeholder (`<citekey>`)").toEqual([]);
+  });
+
+  it("no invoked skill pastes $ARGUMENTS as a value (rule 6, task 1743)", () => {
+    const offenders = files
+      .filter((f) => !path.basename(f).startsWith("_"))
+      .flatMap((f) => argumentsValueHits(read(f)).map((h) => `${f}:${h}`));
+    expect(
+      offenders,
+      "`$ARGUMENTS` is the whole invocation (flags included) — write the citekey " +
+        "as `<citekey>`; peel it with awk '{print $1}' only where a fence must compute it",
+    ).toEqual([]);
+  });
+
+  it("no fence reads a citekey variable another fence set (rule 7, task 1743)", () => {
+    const offenders = files.flatMap((f) =>
+      crossFenceCitekeyHits(read(f)).map((h) => `${f}:${h}`),
+    );
+    expect(
+      offenders,
+      "shell state does not survive between tool calls (_scratch.md) — write `<citekey>`",
+    ).toEqual([]);
   });
 
   it("ships _scratch.md byte-identical in each silo, and _op-json.md points at it", () => {

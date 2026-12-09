@@ -103,27 +103,33 @@ fi
 echo "Importing bibliography for: $CK"
 ```
 
+That block prints the citekey. Shell state does not survive between tool
+calls ([_scratch.md](_scratch.md)), so `CK` is gone by the next block:
+every block below writes the citekey as the placeholder `<citekey>` —
+substitute the printed citekey, a literal, the same one for the whole
+run. Never the raw `$ARGUMENTS` string, which may carry a flag.
+
 If the request came from the queue, read the file and **echo any `note`
 verbatim** before acting — the user may have attached instructions:
 
 ```bash
-qfile=".virgil/queue/${CK}-importbib.json"
+qfile=".virgil/queue/<citekey>-importbib.json"
 [ -f "$qfile" ] && python3 -c "import json; d=json.load(open('$qfile')); n=d.get('note'); print('NOTE:', n) if n else None"
 ```
 
 Then **claim** the request through the queue door before working it, so
 a racing run (or the app) won't take it and a request the user re-files
-while you work is not retired unworked. `REQ` is the claimed request's
-`requestedAt` and `CID` its `claimId` (task 1622 — the token makes every
+while you work is not retired unworked. The block prints the claimed
+request's `requestedAt` and its `claimId` (task 1622 — the token makes every
 settle act on YOUR claim only, never on a re-claim another worker took
 after yours lapsed) — both empty when nothing was claimable (invoked
 directly with nothing queued, or another worker holds it); every settle
-hands both back:
+hands both back, written below as the placeholders `<requestedAt>` and
+`<claimId>` — substitute the printed values (an empty string when empty):
 
 ```bash
-CLAIM="$(python3 .virgil/scripts/library/queue_slot.py claim --kind import-bib --citekey "$CK")"
-REQ="$(printf '%s' "$CLAIM" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("requestedAt") or "")')"
-CID="$(printf '%s' "$CLAIM" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("claimId") or "")')"
+python3 .virgil/scripts/library/queue_slot.py claim --kind import-bib --citekey "<citekey>" \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("requestedAt:", d.get("requestedAt") or ""); print("claimId:", d.get("claimId") or "")'
 ```
 
 **A run that STOPS without finishing RELEASES the claim** (task 1575) —
@@ -131,7 +137,7 @@ the merge engine exiting non-zero, or any error that ends the run before
 step 4. Report first, then:
 
 ```bash
-python3 .virgil/scripts/library/queue_slot.py release --kind import-bib --citekey "$CK" --requested-at "$REQ" --claim-id "$CID" --error "<one line: why you stopped>"
+python3 .virgil/scripts/library/queue_slot.py release --kind import-bib --citekey "<citekey>" --requested-at "<requestedAt>" --claim-id "<claimId>" --error "<one line: why you stopped>"
 ```
 
 A claim left behind stays `running` for an hour (the app refuses the
@@ -151,7 +157,7 @@ by the next drain, `poisoned` after three failures.
 
 1. **Confirm there is something to import.**
    ```bash
-   test -f "papers/${CK}/references.bib" || { echo "no references.bib for ${CK} — nothing to import"; }
+   test -f "papers/<citekey>/references.bib" || { echo "no references.bib for <citekey> — nothing to import"; }
    ```
    If absent, retire the request (step 4) and stop with that message.
 
@@ -168,7 +174,7 @@ by the next drain, `poisoned` after three failures.
    `(no references.bib)` / `(empty references.bib)` appended on the two
    early exits).
    ```bash
-   python3 .virgil/scripts/library/merge_paper_references.py "${CK}"
+   python3 .virgil/scripts/library/merge_paper_references.py "<citekey>"
    ```
    A non-zero exit is a stop: report its stderr verbatim, release the
    claim (above), and stop — never retire a fold that did not run.
@@ -219,9 +225,9 @@ by the next drain, `poisoned` after three failures.
 
 4. **Mark the request done** — through the queue door, never by deleting
    the file. It retires only the request you claimed (a re-filed one stays
-   queued as `"superseded"`); with `REQ` empty it retires nothing:
+   queued as `"superseded"`); with `<requestedAt>` empty it retires nothing:
    ```bash
-   python3 .virgil/scripts/library/queue_slot.py retire --kind import-bib --citekey "$CK" --requested-at "$REQ" --claim-id "$CID"
+   python3 .virgil/scripts/library/queue_slot.py retire --kind import-bib --citekey "<citekey>" --requested-at "<requestedAt>" --claim-id "<claimId>"
    ```
 
 5. **Report.** One line:

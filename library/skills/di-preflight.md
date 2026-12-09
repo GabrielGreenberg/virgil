@@ -62,7 +62,7 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
 ---
 
 Runs the gates that decide whether `/library/deep-index` can proceed
-on `papers/$ARGUMENTS/`, and which genre branches downstream subskills
+on `papers/<citekey>/`, and which genre branches downstream subskills
 should follow.
 
 > Shared doctrine: read [_doctrine.md](_doctrine.md) (scope,
@@ -71,7 +71,7 @@ should follow.
 
 ## Args
 
-- `<citekey>` (`$ARGUMENTS`) — the paper to preflight.
+- `<citekey>` — the paper to preflight. Every command below writes it as the placeholder `<citekey>` — substitute the bare citekey, never the raw `$ARGUMENTS` string, which also carries any flag (`--library <path>`) and would land in every path, catalog key and notification.
 - `--library <path>` — override library-path resolution. Useful when
   invoking this skill **from a paper session** with multiple libraries on
   disk; without it the normal chain
@@ -117,7 +117,7 @@ can clean up. **Determine why before reporting it** — "scanned PDF" is a
 guess, and the causes take different repairs:
 
 ```bash
-python3 .virgil/scripts/library/recover_ocr_pipeline.py $ARGUMENTS --check-only
+python3 .virgil/scripts/library/recover_ocr_pipeline.py <citekey> --check-only
 ```
 
 `--check-only` is read-only: it samples the first three pages for text
@@ -127,12 +127,12 @@ density and prints either "PDF already has text layer; no OCR needed." or
 - **Needs OCR** — the source has no text layer. Block with:
   `extraction-empty-body — body has <N> bytes; PDF has no text layer.
   Recover with: python3 .virgil/scripts/library/recover_ocr_pipeline.py
-  $ARGUMENTS && /library/index-paper $ARGUMENTS --re-extract`
+  <citekey> && /library/index-paper <citekey> --re-extract`
 - **Has a text layer** — extraction failed on a PDF that *does* carry
   text, so OCR is the wrong repair. Block with:
   `extraction-empty-body — body has <N> bytes; source has a text layer,
   so this is an extraction failure. Re-run /library/index-paper
-  $ARGUMENTS --re-extract.`
+  <citekey> --re-extract.`
 - **`error: PDF not found`** — the paper's source is a DOCX (or the PDF
   is missing), so the OCR question doesn't arise at all. Same block as
   the text-layer case: it is an extraction failure, and the exit code is
@@ -159,8 +159,8 @@ PDF is an `/library/index-paper` job surfaced at preflight. So this gate
 ## Step 0.1 — Lending-slip / JSTOR boilerplate strip (one-time)
 
 ```bash
-python3 .virgil/scripts/library/detect_lending_slip.py $ARGUMENTS --strip-from-tex
-python3 .virgil/scripts/library/strip_jstor_boilerplate.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/detect_lending_slip.py <citekey> --strip-from-tex
+python3 .virgil/scripts/library/strip_jstor_boilerplate.py papers/<citekey>/main.tex
 ```
 
 Removes ILLIAD / OCLC / interlibrary-loan front matter and JSTOR
@@ -170,7 +170,7 @@ on the article's real first page.
 ## Step 0.2 — Content / metadata mismatch detection
 
 ```bash
-python3 .virgil/scripts/library/detect_metadata_mismatch.py $ARGUMENTS --json
+python3 .virgil/scripts/library/detect_metadata_mismatch.py <citekey> --json
 ```
 
 Note: `detect_metadata_mismatch.py` matches against the **PDF cover
@@ -187,11 +187,11 @@ Outputs a `kind` in {`none`, `title-only-missing`,
 ```bash
 # Always dry-run first — the candidate-title extraction can grab
 # blurb attributions, ISBN footers, or other noisy cover-page lines.
-python3 .virgil/scripts/library/apply_metadata_mismatch_policy.py $ARGUMENTS --dry-run
+python3 .virgil/scripts/library/apply_metadata_mismatch_policy.py <citekey> --dry-run
 # Eyeball the "Would set fields: {...}" output. If the candidate
 # title looks like a real book title (not a person's name, not an
 # ISBN, not "A Classic Series"), commit:
-python3 .virgil/scripts/library/apply_metadata_mismatch_policy.py $ARGUMENTS
+python3 .virgil/scripts/library/apply_metadata_mismatch_policy.py <citekey>
 ```
 
 If the on-disk bib entry already has `@book` AND the bib title
@@ -234,7 +234,7 @@ t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-di-preflight.XXXXXX")
 cat > "$t/mismatch-warning.json" <<'EOF'
 { "indexed": { "warnings": ["metadata-mismatch: <kind>"] } }
 EOF
-python3 .virgil/scripts/library/update_catalog_entry.py "$ARGUMENTS" \
+python3 .virgil/scripts/library/update_catalog_entry.py "<citekey>" \
   --patch-file "$t/mismatch-warning.json" \
   --recompute-warning-kind metadata-mismatch
 rm -rf "$t"
@@ -253,7 +253,7 @@ case — it is a flag, not a halt.
 ## Step 0.3 — Multi-article detection
 
 ```bash
-python3 .virgil/scripts/library/detect_multi_article.py papers/$ARGUMENTS
+python3 .virgil/scripts/library/detect_multi_article.py papers/<citekey>
 ```
 
 Identifies adjacent-article spans for surgical removal (see
@@ -273,9 +273,9 @@ is intended for JSTOR / custom-CMap PDFs only. **Run only when at least
 one of the following is true:**
 
 1. `detect_genre.py` (Step 0.5) returned `scanned-ocr`; OR
-2. `pdffonts papers/$ARGUMENTS/$ARGUMENTS.pdf` shows custom Type-3 fonts
+2. `pdffonts papers/<citekey>/<citekey>.pdf` shows custom Type-3 fonts
    (a strong CMap-shift signal); OR
-3. A spot read of `papers/$ARGUMENTS/main.tex` shows characters in
+3. A spot read of `papers/<citekey>/main.tex` shows characters in
    `~}|{` etc. predominating where lowercase letters should appear.
 
 If none of those hold, SKIP the Caesar step. When unsure, invoke with
@@ -284,9 +284,9 @@ and only commit if the decoded preview reads as English prose.
 
 ```bash
 # Only if Caesar conditions above hold:
-python3 .virgil/scripts/library/decode_caesar_pdf.py papers/$ARGUMENTS/main.tex --dry-run
+python3 .virgil/scripts/library/decode_caesar_pdf.py papers/<citekey>/main.tex --dry-run
 # review output, then re-run without --dry-run to commit
-python3 .virgil/scripts/library/decode_caesar_pdf.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/decode_caesar_pdf.py papers/<citekey>/main.tex
 ```
 
 For running-header cleanup, `strip_ocr_running_headers.py` is **not
@@ -301,7 +301,7 @@ anywhere in the file, including inside braces.
 - Default invocation is `--from-toc` ONLY. Skip this script when no
   TOC is present in the body — passing `--from-toc` with no TOC
   errors out with "No phrases provided," so probe first:
-  `grep -c '\\tableofcontents\|^\\section\*\?{Contents}' papers/$ARGUMENTS/main.tex`.
+  `grep -c '\\tableofcontents\|^\\section\*\?{Contents}' papers/<citekey>/main.tex`.
 - **Skip `strip_ocr_running_headers` entirely when entry type is
   `@book` or `@inbook` AND a body-level TOC is present.** Books'
   TOC entries contain chapter-title strings that the script's
@@ -319,24 +319,24 @@ anywhere in the file, including inside braces.
   was blanked, restore and defer header cleanup to di-clean-prose:
 
 ```bash
-TOC_PRESENT=$(grep -c '\\tableofcontents\|^\\section\*\?{Contents}' papers/$ARGUMENTS/main.tex || echo 0)
+TOC_PRESENT=$(grep -c '\\tableofcontents\|^\\section\*\?{Contents}' papers/<citekey>/main.tex || echo 0)
 BIB_TYPE=$(python3 -c "
 import re, sys
 with open('master.bib') as f:
     src = f.read()
-m = re.search(r'@(\w+)\{$ARGUMENTS\b', src)
+m = re.search(r'@(\w+)\{<citekey>\b', src)
 print(m.group(1).lower() if m else 'unknown')
 ")
 if [ "$TOC_PRESENT" -gt 0 ] && [ "$BIB_TYPE" != "book" ] && [ "$BIB_TYPE" != "inbook" ]; then
-  cp papers/$ARGUMENTS/main.tex papers/$ARGUMENTS/main.tex.bak
-  python3 .virgil/scripts/library/strip_ocr_running_headers.py papers/$ARGUMENTS/main.tex \
+  cp papers/<citekey>/main.tex papers/<citekey>/main.tex.bak
+  python3 .virgil/scripts/library/strip_ocr_running_headers.py papers/<citekey>/main.tex \
       --from-toc
-  if diff papers/$ARGUMENTS/main.tex papers/$ARGUMENTS/main.tex.bak \
+  if diff papers/<citekey>/main.tex papers/<citekey>/main.tex.bak \
         | grep -E '\\(title|section|chapter)\{ *\}'; then
     echo "FAIL: heading args blanked — restoring; deferring to di-clean-prose"
-    cp papers/$ARGUMENTS/main.tex.bak papers/$ARGUMENTS/main.tex
+    cp papers/<citekey>/main.tex.bak papers/<citekey>/main.tex
   fi
-  rm papers/$ARGUMENTS/main.tex.bak
+  rm papers/<citekey>/main.tex.bak
 else
   echo "Skipping strip_ocr_running_headers (no TOC, or @book/@inbook) — defer to di-clean-prose"
 fi
@@ -345,7 +345,7 @@ fi
 ## Step 0.5 — Genre routing
 
 ```bash
-python3 .virgil/scripts/library/detect_genre.py papers/$ARGUMENTS
+python3 .virgil/scripts/library/detect_genre.py papers/<citekey>
 ```
 
 `detect_genre.py` prints one of six primary labels to stdout:
@@ -417,7 +417,7 @@ pass added or removed markers without updating the catalog; the
 audit needs to see the new total.
 
 ```bash
-python3 .virgil/scripts/library/verify_pgmark_coverage.py $ARGUMENTS \
+python3 .virgil/scripts/library/verify_pgmark_coverage.py <citekey> \
     --update-catalog
 ```
 
