@@ -468,6 +468,7 @@ describe("task 1751 — a strip joins only the event that owns its mark", () => 
       delete: async () => true,
     } as unknown as MarginItemHandlers;
     await deleteMarginItem({
+      kind: "note",
       cardId: "nB",
       paragraphId: "p2",
       anchorPids: ["p2", "p3"],
