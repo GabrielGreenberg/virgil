@@ -168,15 +168,17 @@ directory).
    stale flag is cleared — you need not delete it.
    That is the find-or-surface rule
    ([_find-or-surface.md](_find-or-surface.md)), the same one the
-   `--llm-rescue` prompt carries.
+   LLM rescue's prompt (`triage_llm_rescue.py`) carries.
 
    **Skip review when `$ARGUMENTS == "auto"`.** Use this only after a
    prior batch has been reviewed and the input is known-good (e.g.,
    re-running after a partial failure).
 
-   **Optional: `--llm-rescue` for the residual — run it HERE, before
-   step 3.** It rewrites the JSONL, so it is only worth anything if
-   apply then reads its output.
+   **Optional: the LLM rescue (`triage_llm_rescue.py`) for the residual —
+   run it HERE, before step 3.** It is a script with three subcommands
+   (`emit-prompts`, `merge-responses`, `crossref-year-backfill`), not a flag
+   of any other script. It writes a NEW JSONL, so it is only worth anything
+   if apply then reads that output.
 
    After `--marker-rescue` runs, some rows (typically 5-15% of a
    placeholder-named backlog) still have no usable citekey — the title
@@ -215,11 +217,20 @@ directory).
    that quarantines them to `unsorted/_needs-metadata/`; nothing is moved
    before apply runs.
 
-3. **Apply.** Pipe the (possibly edited) JSONL — `triage.final.jsonl` if
-   you ran `--llm-rescue` — into the apply script:
+3. **Apply** the (possibly edited) JSONL — run exactly ONE of these:
    ```bash
+   # You did NOT run the LLM rescue:
    python3 .virgil/scripts/library/triage_apply.py --input <runDir>/triage.jsonl
    ```
+   ```bash
+   # You DID run the LLM rescue — apply its output, or the rescue is lost:
+   python3 .virgil/scripts/library/triage_apply.py --input <runDir>/triage.final.jsonl
+   ```
+   **Apply failed when it exits non-zero.** It exits 1 when any row ends in
+   a failure status (`python3 .virgil/scripts/library/triage_apply.py --print-failure-statuses`:
+   a row that raised, an unsafe citekey, an unreadable `master.bib`) and
+   prints `APPLY FAILED for …`; a `collision` or a park is a settled
+   outcome, not a failure.
    For each row this:
    - **whole-handbook** → moves file to `unsorted/_pending/`,
      emits a `triage-needs-chapter-info` notification (a record only —
@@ -299,9 +310,13 @@ directory).
      (hand-dropped) has nothing to close
    - bumps `.virgil/catalog-version.txt` once at the end
 
-   Capture the script's per-row output and final summary in your reply,
-   then remove the run's scratch: `rm -rf <runDir>` (keep it instead if
-   apply failed — the fix is to edit that JSONL and re-run, below).
+   Capture the script's per-row output and final summary in your reply.
+   Only if apply exited 0, as its own step, remove the run's scratch:
+   ```bash
+   rm -rf <runDir>
+   ```
+   On a non-zero exit KEEP `<runDir>` — the fix is to edit that JSONL and
+   re-run, below.
 
 4. **Drain the queue.** After triage, the queue holds the pending
    `index` / `reindex` requests apply wrote, plus an `authenticate` request per

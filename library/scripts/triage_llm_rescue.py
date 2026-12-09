@@ -9,13 +9,19 @@ cheap enough (~$0.01-0.05/row with Sonnet) to run as a final pass
 before `triage_apply.py`. Optionally backfills missing pub-years via
 Crossref (5 req/sec rate-limited).
 
-Designed to be invoked from `/library/triage-pending` via the
-`--llm-rescue` mode. The skill prompt should:
+Invoked from `/library/triage-pending` step 2 (its optional "LLM rescue";
+there is no `--llm-rescue` flag on any script). The skill runs, in order:
 
-1. Run `triage_batch.py --marker-rescue` → `triage.rescued.jsonl`.
-2. Run `triage_llm_rescue.py triage.rescued.jsonl triage.llm.jsonl`
-   to spawn per-row LLM subagents and merge back.
-3. Run `triage_apply.py < triage.llm.jsonl`.
+1. `triage_llm_rescue.py emit-prompts <runDir>/triage.jsonl --out-dir <dir>`
+   — stage one prompt per row that needs rescue.
+2. one subagent per prompt, each writing its JSON response to
+   `<dir>/responses/row-NNNN.json`.
+3. `triage_llm_rescue.py merge-responses <runDir>/triage.jsonl
+   --responses-dir <dir>/responses --output <runDir>/triage.llm.jsonl`.
+4. `triage_llm_rescue.py crossref-year-backfill <runDir>/triage.llm.jsonl
+   --output <runDir>/triage.final.jsonl`.
+5. `triage_apply.py --input <runDir>/triage.final.jsonl` — the FINAL file,
+   or the rescue is discarded.
 
 This script does not call the LLM directly — it dispatches per-row
 prompts to the Claude Agent SDK via the standard `Agent` tool from

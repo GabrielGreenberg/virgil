@@ -229,4 +229,46 @@ describe("triage vocabularies", () => {
       "Its per-row statuses are stated in",
     );
   });
+
+  it("keeps each skill's apply command identical to its prose (task 1742)", () => {
+    const fences = (text: string) =>
+      [...text.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1]);
+    for (const rel of ["library/skills/triage-pending.md", "library/skills/triage-pdf.md"]) {
+      const skill = read(rel);
+      // The scratch removal is its OWN step, never in the apply block —
+      // run literally, it deleted the JSONL the "keep it if apply failed"
+      // line says to edit.
+      for (const block of fences(skill)) {
+        if (block.includes("triage_apply.py")) {
+          expect(block, `${rel}: rm in the apply block`).not.toMatch(/\brm\s+-rf/);
+        }
+      }
+      // A failed apply is stated by ONE test: the exit code, whose set
+      // the script declares.
+      expect(skill, rel).toContain("triage_apply.py --print-failure-statuses");
+      expect(skill, rel).toMatch(/Apply failed when it exits non-zero/);
+    }
+    const pending = read("library/skills/triage-pending.md");
+    // The rescue's output is what a rescued run applies — as a COMMAND.
+    expect(
+      fences(pending).some((b) => /triage_apply\.py --input <runDir>\/triage\.final\.jsonl/.test(b)),
+    ).toBe(true);
+    // The rescue is a script, never a flag.
+    for (const rel of [
+      "library/skills/triage-pending.md",
+      "library/scripts/triage_llm_rescue.py",
+      "library/scripts/triage_batch.py",
+    ]) {
+      expect(read(rel).replace(/no `--llm-rescue` flag/g, ""), rel).not.toMatch(/`?--llm-rescue\b/);
+    }
+  });
+
+  it("declares the failure statuses as a subset of the row statuses (task 1742)", () => {
+    const src = pyCode(read(APPLY));
+    const failures = declaredTuple(src, "ROW_FAILURE_STATUSES");
+    const statuses = declaredTuple(src, "ROW_STATUSES");
+    expect(failures).toContain("error");
+    for (const f of failures) expect(statuses).toContain(f);
+    expect(printed(APPLY, "--print-failure-statuses")).toEqual(failures);
+  });
 });

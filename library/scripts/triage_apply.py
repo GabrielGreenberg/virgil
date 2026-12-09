@@ -25,6 +25,14 @@ Bumps catalog-version.txt once at the end so the frontend re-renders. Designed
 to be idempotent on the queue side — a pending request of the same kind is left
 alone, a stale `.done` is retired, and a refused write is reported per row.
 
+Exit status (task 1742): 0 when every row settled; 1 when any row ended in a
+`ROW_FAILURE_STATUSES` status (a row that raised → `error`, an
+`unsafe-citekey` refusal, an unreadable master.bib) — the cases whose fix is
+to edit the JSONL (or the library) and re-run. So a skill can gate its
+`rm -rf <runDir>` on the exit code. A deliberate refusal (`collision`) or a
+park (`needs-metadata`, …) is a settled outcome, not a failure. The set is
+printed by `--print-failure-statuses`.
+
 Usage:
   python3 triage_apply.py --input triage.jsonl [--library ~/Virgil-Library]
   python3 triage_batch.py | python3 triage_apply.py
@@ -186,6 +194,17 @@ ROW_STATUSES: tuple[str, ...] = (
     "bib-folded",
     "bib-skipped-no-citekey",
     "bib-parse-failed",
+    "bib-master-unreadable",
+    "error",
+)
+
+# The subset of `ROW_STATUSES` that means apply FAILED for the row (task 1742):
+# nothing was settled and the remedy is to fix the JSONL (or the library) and
+# re-run. Any such row makes `main()` exit 1, so the triage skills keep
+# `<runDir>` on a non-zero exit and remove it only on 0. A `collision` is a
+# deliberate refusal and a park is an honest outcome — neither is here.
+ROW_FAILURE_STATUSES: tuple[str, ...] = (
+    "unsafe-citekey",
     "bib-master-unreadable",
     "error",
 )
@@ -949,7 +968,17 @@ def main() -> int:
                        "Print the per-row status vocabulary (one per line) "
                        "and exit. The DOOR both triage skills cite."
                    ))
+    p.add_argument("--print-failure-statuses", action="store_true",
+                   help=(
+                       "Print the row statuses that make apply exit 1 (one "
+                       "per line) and exit."
+                   ))
     args = p.parse_args()
+
+    if args.print_failure_statuses:
+        for status in ROW_FAILURE_STATUSES:
+            print(status)
+        return 0
 
     if args.print_row_statuses:
         for status in ROW_STATUSES:
@@ -1053,6 +1082,11 @@ def main() -> int:
         bump_catalog_version(library)
 
     print(f"\nDone. {len(rows)} rows: " + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())))
+    failed = {k: n for k, n in counts.items() if k in ROW_FAILURE_STATUSES}
+    if failed:
+        print("APPLY FAILED for " + ", ".join(f"{n} {k}" for k, n in sorted(failed.items()))
+              + " — keep the run's JSONL, fix those rows, re-run.", file=sys.stderr)
+        return 1
     return 0
 
 
