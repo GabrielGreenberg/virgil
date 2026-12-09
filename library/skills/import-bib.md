@@ -38,8 +38,8 @@ safe to invoke directly.
 > [_find-or-surface.md](_find-or-surface.md). The per-entry fold engine
 > **authenticates** each imported entry before writing it to
 > `master.bib` — so this skill can add a sourced row. Never fake one:
-> let each entry's terminal auth state (`unverified` / `failed` /
-> `canonical`) be the surfaced gap, and do not upgrade a low-confidence
+> let each entry's auth outcome, when it is not `authenticated`
+> (`unverified` / `failed` / `canonical`), be the surfaced gap, and do not upgrade a low-confidence
 > match to `authenticated` by hand.
 
 ## Bootstrap (run this first)
