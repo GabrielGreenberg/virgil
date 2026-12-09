@@ -126,11 +126,11 @@ import { TextSelection } from "@tiptap/pm/state";
 // walks. No runtime — erased at compile time.
 import type { Slice, Fragment, Node as PMNode } from "@tiptap/pm/model";
 import { setHeadingLevelInRange } from "@/lib/tiptap/heading-level";
-// VALUE import: the canonical collision-free short-id minter. `texRun` (the
-// raw-LaTeX block creator) mints a fresh `uuid` for the new `texBlock` the SAME
-// way every other node creator does (slash `\cite`/`\title`, the grid's
-// `freshTexBlockAttrs`). A plain string-id leaf — no React/DOM/TipTap — so the
-// value import is free for every consumer of this registry.
+// VALUE import: the collision-free short-id minter, used by `buildExampleNode`
+// against its caller's `existing` id set. Block creators that mint against the
+// whole doc (`texRun`, `figureRun`, …) go through `mintDocUuid` instead (task
+// 1587). A plain string-id leaf — no React/DOM/TipTap — so the value import is
+// free for every consumer of this registry.
 import { generateShortId } from "@/lib/uuid";
 import {
   dominantExampleDialect,
@@ -155,9 +155,8 @@ import { collectDocUuids, mintDocUuid } from "@/lib/anchor-uuid";
 import { freshForestSource } from "@/lib/forest/grammar";
 import { insertInlineAtom } from "@/lib/tiptap/insert-inline-atom";
 // VALUE imports: the figure/graphics fresh-attrs builders. `figureRun` /
-// `graphicsRun` seed the new block with the SAME stub attrs the former
-// `insertFigureBlock` / `insertGraphicsBlock` did (so the empty
-// `\includegraphics` shape is byte-identical). Imported from `figure-attrs.ts`
+// `graphicsRun` seed the new block with the stub attrs (the empty
+// `\includegraphics` shape). Imported from `figure-attrs.ts`
 // (the React-free leaf, CHIP 6a) — NOT from `figure-block.ts` /
 // `graphics-block.ts`, whose React NodeView + `@/lib/storage` graph must NOT be
 // pulled into this registry (it's imported in node-env / jsdom vitests without
@@ -3080,9 +3079,10 @@ function mathRun(kind: "inline" | "display"): (ctx: ActionContext) => void {
 // an opaque block atom at the caret (replacing a non-empty selection per the
 // `smartInsertBlock` documented policy — an atom can't absorb inline content),
 // then open the SOURCE popover so the user can fill in the empty
-// `\includegraphics` path. They are the SSOT the standalone `insertFigureBlock`
-// / `insertGraphicsBlock` helpers DELEGATE to (so the grid path, the helper
-// path, and any future FILE-DROP path all share `smartInsertBlock`, DA-2).
+// `\includegraphics` path. They are the ONLY figure/graphics insert doors —
+// the standalone helpers that built their own `canEdit`-less `ActionContext`
+// are deleted (task 1746, the task-638 shape) — so the grid path and any future
+// FILE-DROP path share `smartInsertBlock` (DA-2) and the collab gate.
 //
 // Popover-open (the dual-use `virgil-figure-click` split): when `ctx.
 // openFigurePopover` is supplied (the grid cell threads EditorLayout's
@@ -3133,8 +3133,7 @@ export function figureRun(ctx: ActionContext): void {
     content: [{ type: "figureCaption" }],
   });
   if (pos < 0) return;
-  // One rAF so the NodeView's DOM exists to measure its rect (matches the prior
-  // `insertFigureBlock` timing).
+  // One rAF so the NodeView's DOM exists to measure its rect.
   requestAnimationFrame(() => {
     const found = relocateBlock(editor, "figureBlock", uuid) ?? pos;
     const dom = editor.view.nodeDOM(found);

@@ -75,7 +75,9 @@ export const SmartQuotes = Extension.create({
       // caret, O(match)), so typing and saving cannot disagree: `\"` (the
       // umlaut accent) stays a straight byte, and `/"` opens.
       new InputRule({
-        find: /"$/,
+        // `\u0022` is `"` — spelled as an escape so the repo's source scanners
+        // (which do not parse regex literals) do not read a string opening here.
+        find: /\u0022$/,
         handler: ({ state, range, match }) => {
           if (!rangeHoldsOnlyText(state.doc, range.from, range.to)) return null;
           const role = straightQuoteRole(match.input ?? "", match.index ?? 0);

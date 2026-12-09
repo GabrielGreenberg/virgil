@@ -5758,3 +5758,38 @@ with no use anywhere (`archive-holdings.ts::holdingsApplyTo`,
 `__resetMaterializeCountForTest`, `insertFigureBlock`, `insertGraphicsBlock`,
 `transientHighlightKeyFor`). Wiring that census — and an out-of-file leg for
 the over-published shape — is its own task.
+
+## The tiptap spine census (task 1746)
+
+The residual above is closed.
+[`tiptap-export-census.test.ts`](../../../src/lib/tiptap/__tests__/tiptap-export-census.test.ts)
+censuses every git-tracked non-test module under `src/lib/tiptap/` through the
+shared [`_export-census.ts`](../../../src/lib/__tests__/_export-census.ts), so a
+new module there is censused the day it lands. Its first run named thirteen
+findings. Eight were deleted:
+
+- `insertFigureBlock` / `insertGraphicsBlock`. These were not only dead but
+  latent doors to task 638's defect. Each built its own `ActionContext` without
+  `canEdit`, which `isCollabReadOnly` reads as "not read-only". `figureRun` /
+  `graphicsRun`, reached through the surfaces' registry runners, are now the
+  only figure and graphics insert doors.
+- `freshTexBlockAttrs`. It was a second mint door (`generateShortId` over a
+  caller's set) beside the live `texRun`'s doc-wide `mintDocUuid` (task 1587).
+- `holdingsApplyTo` (`holdingsScopeOf` is the one question), `CARD_FATES`,
+  `isCardEventTransaction`, `SOURCE_POD_STATIC_CLASS` (a back-compat alias),
+  and `isClipboardHoldingId` (test-only; its suite now asks the prefix
+  directly).
+
+Five are allowlisted with reasons: two `__reset…ForTest(s)` isolation seams, the
+two `BORROWED_*_ATOM_NAMES` parity-contract lists, and `transientHighlightKeyFor`
+(the stated inspection door). The stale-allowlist leg keeps those honest in
+both directions.
+
+Two scanner blind spots surfaced and were closed at the source. First, a
+template-literal interpolation (`` `${CLIPBOARD_HOLDING_PREFIX}…` ``) is
+blanked by `codeOnly`, so the in-file use read as no use. It is now spelled as a
+concatenation. Second, a regex literal holding `"` (`smart-quotes.ts`'s
+`/"$/`) opens a "string" for `swallowedLines`. It is now spelled `/"$/`.
+
+The out-of-file leg for over-published names (task 1649's other half) is still
+not wired.

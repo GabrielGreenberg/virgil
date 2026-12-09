@@ -54,9 +54,6 @@ export const SOURCE_POD_PREVIEW_CLASSES = {
   empty: "source-pod-card-preview-empty",
 } as const;
 
-/** Back-compat name for the `<pre>` class (task 388). */
-export const SOURCE_POD_STATIC_CLASS = SOURCE_POD_PREVIEW_CLASSES.source;
-
 /** What a source pod's card preview SHOWS — the one model both renderers read. */
 export interface SourcePodPreviewModel {
   /** The user's title, or null when the pod has none. */

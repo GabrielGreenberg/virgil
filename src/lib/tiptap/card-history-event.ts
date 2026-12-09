@@ -73,11 +73,6 @@ try {
   /* already registered (module re-evaluated) */
 }
 
-/** Does this transaction carry a card event? */
-export function isCardEventTransaction(tr: Transaction): boolean {
-  return tr.getMeta(CARD_EVENT_META) === true;
-}
-
 interface EditorLike {
   readonly state: EditorState;
   readonly view?: EditorView;

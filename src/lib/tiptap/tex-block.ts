@@ -1,5 +1,4 @@
 import { Node, mergeAttributes, ReactNodeViewRenderer } from "@tiptap/react";
-import { generateShortId } from "@/lib/uuid";
 import TexBlockNodeView from "@/components/TexBlockNodeView";
 import { UUID_ATTR_SPEC } from "./uuid-attr";
 import { sourcePodPreview, sourcePodStaticBody, SOURCE_POD_PREVIEW_CLASSES } from "./source-pod-static";
@@ -119,8 +118,4 @@ export const TexBlock = Node.create<TexBlockOptions>({
     });
   },
 });
-
-export function freshTexBlockAttrs(existing: Set<string>): { uuid: string; code: string } {
-  return { uuid: generateShortId(existing), code: "" };
-}
 

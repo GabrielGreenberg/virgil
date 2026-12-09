@@ -69,8 +69,6 @@ export { CARD_FATE_META };
 /** The three answers the dialog offers. Cancel is not a fate: it is `null`. */
 export type CardFate = "delete" | "unanchor" | "attach-previous";
 
-export const CARD_FATES: readonly CardFate[] = ["delete", "unanchor", "attach-previous"];
-
 /** A paragraph-anchored (Mode A / margin-marker) card's block that vanishes. */
 export interface LostBlock {
   uuid: string;
