@@ -26,6 +26,7 @@ vi.mock("@/lib/borrowed-render", async (orig) => {
   };
 });
 
+import type { ReactElement } from "react";
 import { render, cleanup } from "@testing-library/react";
 import {
   StaticBorrowedText,
@@ -43,7 +44,7 @@ afterEach(() => {
   h.refuse = false;
 });
 
-type Path = { name: string; marker: string; mount: (variant: "footnote" | "note") => JSX.Element };
+type Path = { name: string; marker: string; mount: (variant: "footnote" | "note") => ReactElement };
 const PATHS: Path[] = [
   {
     name: "T0 summary",
