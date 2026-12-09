@@ -54,19 +54,19 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
 
 > Shared doctrine: read [_doctrine.md](_doctrine.md).
 
-Operates on `papers/$ARGUMENTS/main.tex` and
-`papers/$ARGUMENTS/virgil/notes.json`.
+Operates on `papers/<citekey>/main.tex` and
+`papers/<citekey>/virgil/notes.json`.
 
 ## Step 3.h₁ — User notes
 
-If `.virgil/queue/$ARGUMENTS-deepindex.json` (or the legacy
-`.virgil/queue/$ARGUMENTS-richindex.json`) carries a `note` field, or
-a coexisting `.virgil/queue/$ARGUMENTS-paperreview.json` exists, print
+If `.virgil/queue/<citekey>-deepindex.json` (or the legacy
+`.virgil/queue/<citekey>-richindex.json`) carries a `note` field, or
+a coexisting `.virgil/queue/<citekey>-paperreview.json` exists, print
 the note verbatim in a delimited block:
 
 ```
 ════════════════════════════════════════════════════════════
-DEEP-INDEX NOTE · $ARGUMENTS
+DEEP-INDEX NOTE · <citekey>
 ────────────────────────────────────────────────────────────
 <full verbatim note>
 ════════════════════════════════════════════════════════════
@@ -78,7 +78,7 @@ lives inside di-examples because the dispatch happens during the
 deep-index pass.
 
 A second channel of user requests reaches the paper as sidecar
-entries in `papers/$ARGUMENTS/virgil/notes.json`. Read that file for
+entries in `papers/<citekey>/virgil/notes.json`. Read that file for
 `kind: "todo" | "suggestion" | "footnote" | "citation" | "note"`
 entries that ask for body edits. **di-examples does NOT invoke the
 editor skills inline.** The contract is:
@@ -140,7 +140,7 @@ PDF text) to `\begingl…\endgl`.
 **Formal-semantics math pre-pass** (Davidson, Schlenker, etc.):
 
 ```bash
-python3 .virgil/scripts/library/mathify_formal_semantics.py papers/$ARGUMENTS/main.tex \
+python3 .virgil/scripts/library/mathify_formal_semantics.py papers/<citekey>/main.tex \
     --predicates demonstration,agent,theme,locating,similar,move,see
 ```
 
@@ -156,7 +156,7 @@ like `...thus the formula (2) σ31 satisfies P31...` slip past it
 (abusch2013applying memo).
 
 ```bash
-python3 .virgil/scripts/library/split_inline_numbered_examples.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/split_inline_numbered_examples.py papers/<citekey>/main.tex
 ```
 
 The split is idempotent; safe to re-run.
@@ -166,7 +166,7 @@ examples):
 
 ```bash
 proposals=$(mktemp "${TMPDIR:-/tmp}/virgil-di-examples.XXXXXX")
-python3 .virgil/scripts/library/bulk_convert_numbered_examples.py papers/$ARGUMENTS/main.tex \
+python3 .virgil/scripts/library/bulk_convert_numbered_examples.py papers/<citekey>/main.tex \
     --out "$proposals"
 echo "proposals: $proposals"
 ```
@@ -177,7 +177,7 @@ the reviewed list, and remove the scratch file (`$proposals` is the
 path echoed above — set it again if this is a new shell):
 
 ```bash
-python3 .virgil/scripts/library/bulk_convert_numbered_examples.py papers/$ARGUMENTS/main.tex \
+python3 .virgil/scripts/library/bulk_convert_numbered_examples.py papers/<citekey>/main.tex \
     --apply --proposals "$proposals"; rc=$?
 rm -f "$proposals"
 exit "$rc"
@@ -199,7 +199,7 @@ the carried text is prose that does not belong in the example, delete the
 record and fix the paragraphing by hand.
 
 **Re-run safety.** A paper with prior conversion state (`grep -c 'exno='
-papers/$ARGUMENTS/main.tex` is `>5`) yields proposals enriched for false
+papers/<citekey>/main.tex` is `>5`) yields proposals enriched for false
 positives. The MECHANICAL rejections are enforced by the script and need
 no review: a candidate inside an existing `\ex…\xe` / `\pex…\xe` block,
 or whose body contains `\pgmark{`, `\vexid{`, `\xe`, `\ex[` or `\pex[`, is
@@ -685,7 +685,7 @@ already in the source PDF; we just need to locate and inject them):
 >
 > ```bash
 > python3 .virgil/scripts/library/recover_missing_pgmarks.py \
->   papers/$ARGUMENTS/main.tex papers/$ARGUMENTS/$ARGUMENTS.pdf
+>   papers/<citekey>/main.tex papers/<citekey>/<citekey>.pdf
 > ```
 >
 > The script auto-pins the PDF-page → printed-page offset by
@@ -713,7 +713,7 @@ already in the source PDF; we just need to locate and inject them):
 >
 > ```bash
 > python3 .virgil/scripts/library/recover_page_break_fragments.py \
->   papers/$ARGUMENTS/main.tex papers/$ARGUMENTS/$ARGUMENTS.pdf
+>   papers/<citekey>/main.tex papers/<citekey>/<citekey>.pdf
 > ```
 >
 > The script reports each candidate with the recovered fragment
@@ -736,14 +736,14 @@ already in the source PDF; we just need to locate and inject them):
 > between digits `27—8`), run:
 >
 > ```bash
-> python3 .virgil/scripts/library/clean_index_ocr.py papers/$ARGUMENTS/main.tex
+> python3 .virgil/scripts/library/clean_index_ocr.py papers/<citekey>/main.tex
 > ```
 >
 > If any `\footnote{...}` body ends with a stray printed page-number
 > (`...Convention C unless I say otherwise. 137}`), run:
 >
 > ```bash
-> python3 .virgil/scripts/library/clean_fn_trailing_pagenum.py papers/$ARGUMENTS/main.tex
+> python3 .virgil/scripts/library/clean_fn_trailing_pagenum.py papers/<citekey>/main.tex
 > ```
 >
 > Both scripts are idempotent and safe to run on already-clean

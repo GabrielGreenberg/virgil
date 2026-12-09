@@ -75,7 +75,7 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
 > to prevent. See `_doctrine.md` §No-paraphrase rule for full
 > taxonomy.
 
-Operates on `papers/$ARGUMENTS/main.tex`.
+Operates on `papers/<citekey>/main.tex`.
 
 ## Failure modes
 
@@ -113,14 +113,14 @@ Pre-pass to normalize OCR no-separator and glued-multi-footnote
 patterns:
 
 ```bash
-python3 .virgil/scripts/library/split_leaked_footnotes.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/split_leaked_footnotes.py papers/<citekey>/main.tex
 ```
 
 Standard reattacher (now with bibliography-section / citation-arg /
 pgmark-preservation / TOC-skip guards + automatic Tier-4 fallback):
 
 ```bash
-python3 .virgil/scripts/library/reattach_leaked_footnotes.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/reattach_leaked_footnotes.py papers/<citekey>/main.tex
 ```
 
 The script walks `main.tex` for paragraph-start patterns
@@ -134,7 +134,7 @@ the call site. Reports placed vs. unplaced counts.
 Unicode-superscript-prefixed leaks (modern OUP/Cambridge/Springer):
 
 ```bash
-python3 .virgil/scripts/library/reattach_super_footnotes.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/reattach_super_footnotes.py papers/<citekey>/main.tex
 ```
 
 **PDF-native sources with footnote bodies leaked as paragraph prose.**
@@ -167,13 +167,13 @@ parses the bodies, and matches inline call sites within the parent
 chapter):
 
 ```bash
-python3 .virgil/scripts/library/reattach_chapter_end_notes.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/reattach_chapter_end_notes.py papers/<citekey>/main.tex
 ```
 
 End-of-book Notes with `\subsection{Chapter N}` sub-dividers:
 
 ```bash
-python3 .virgil/scripts/library/reattach_unified_chapter_notes.py $ARGUMENTS
+python3 .virgil/scripts/library/reattach_unified_chapter_notes.py <citekey>
 ```
 
 End-of-book unified `\section{Notes}` with `Notes to Chapter N`
@@ -182,19 +182,19 @@ commands — Chalmers/Dennett/Searle/Hofstadter monograph pattern,
 chalmersramsey memo):
 
 ```bash
-python3 .virgil/scripts/library/reattach_unified_endnotes.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/reattach_unified_endnotes.py papers/<citekey>/main.tex
 ```
 
 End-of-document Notes with no per-chapter dividers:
 
 ```bash
-python3 .virgil/scripts/library/reattach_document_end_notes.py $ARGUMENTS
+python3 .virgil/scripts/library/reattach_document_end_notes.py <citekey>
 ```
 
 Popular-science page+hint endnotes (`<page>\t<hint>: <citation>`):
 
 ```bash
-python3 .virgil/scripts/library/reattach_page_hint_endnotes.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/reattach_page_hint_endnotes.py papers/<citekey>/main.tex
 ```
 
 ## Pre-Tier 1 preflight (verify offsets and check for duplicates)
@@ -209,7 +209,7 @@ page-number footer matches the lowest existing `\pgmark{N}` in
 ```bash
 # Find the PDF page whose footer says <N>; offset = pdf_page - N
 for p in $(seq $N $((N+30))); do
-  pdftotext -layout -f $p -l $p papers/$ARGUMENTS/$ARGUMENTS.pdf - 2>/dev/null \
+  pdftotext -layout -f $p -l $p papers/<citekey>/<citekey>.pdf - 2>/dev/null \
     | awk -v n=$N '$0 ~ "^[[:space:]]*"n"[[:space:]]*$" { print p; exit }'
 done
 ```
@@ -238,7 +238,7 @@ page, computed from the printed page plus the verified offset
 above):
 
 ```bash
-pdftotext -layout -f $N -l $N papers/$ARGUMENTS/$ARGUMENTS.pdf -
+pdftotext -layout -f $N -l $N papers/<citekey>/<citekey>.pdf -
 ```
 
 Layout mode preserves vertical position and often surfaces
@@ -249,8 +249,8 @@ For batch footnote recovery across many pages, prefer the
 `extract_pdf_footnotes.py` + `reattach_footnotes.py` pipeline:
 
 ```bash
-python3 .virgil/scripts/library/extract_pdf_footnotes.py papers/$ARGUMENTS/$ARGUMENTS.pdf papers/$ARGUMENTS/main.tex papers/$ARGUMENTS/virgil/footnotes-extracted.json
-python3 .virgil/scripts/library/reattach_footnotes.py papers/$ARGUMENTS/main.tex papers/$ARGUMENTS/virgil/footnotes-extracted.json
+python3 .virgil/scripts/library/extract_pdf_footnotes.py papers/<citekey>/<citekey>.pdf papers/<citekey>/main.tex papers/<citekey>/virgil/footnotes-extracted.json
+python3 .virgil/scripts/library/reattach_footnotes.py papers/<citekey>/main.tex papers/<citekey>/virgil/footnotes-extracted.json
 ```
 
 The first script auto-detects chapter boundaries via `\section{}`
@@ -263,7 +263,7 @@ to strip any leaked printed-page-number footers that got swept into
 footnote bodies. Footnotes the auto-pipeline doesn't place fall
 through to Tier 2/3.
 
-> The source PDF basename matches `$ARGUMENTS` for PDFs indexed via
+> The source PDF basename matches `<citekey>` for PDFs indexed via
 > the standard pipeline. If the on-disk filename differs (e.g.
 > `<citekey>.PDF` or a triage-renamed alternate), substitute the
 > actual filename in the first arg.
@@ -282,11 +282,11 @@ If `ocrmypdf` is available, generate a fresh OCR layer for just the
 relevant page(s):
 
 ```bash
-mkdir -p .virgil/work/$ARGUMENTS
+mkdir -p .virgil/work/<citekey>
 ocrmypdf --pages $N --force-ocr -O 0 --output-type pdf \
-  papers/$ARGUMENTS/$ARGUMENTS.pdf \
-  .virgil/work/$ARGUMENTS/page-$N.pdf
-pdftotext -layout .virgil/work/$ARGUMENTS/page-$N.pdf -
+  papers/<citekey>/<citekey>.pdf \
+  .virgil/work/<citekey>/page-$N.pdf
+pdftotext -layout .virgil/work/<citekey>/page-$N.pdf -
 ```
 
 Skip silently if `ocrmypdf` is missing (`command -v ocrmypdf` →
@@ -300,11 +300,11 @@ tool natively shows PNG/JPEG images, so you can look at the page as
 a human would and locate the superscript marker by eye:
 
 ```bash
-mkdir -p .virgil/work/$ARGUMENTS
-python3 -c "import fitz; doc=fitz.open('papers/$ARGUMENTS/$ARGUMENTS.pdf'); doc[$N-1].get_pixmap(matrix=fitz.Matrix(2,2)).save('.virgil/work/$ARGUMENTS/page-$N.png'); doc.close()"
+mkdir -p .virgil/work/<citekey>
+python3 -c "import fitz; doc=fitz.open('papers/<citekey>/<citekey>.pdf'); doc[$N-1].get_pixmap(matrix=fitz.Matrix(2,2)).save('.virgil/work/<citekey>/page-$N.png'); doc.close()"
 ```
 
-Then `Read .virgil/work/$ARGUMENTS/page-$N.png` and locate the
+Then `Read .virgil/work/<citekey>/page-$N.png` and locate the
 superscript marker visually. Use the visible word adjacent to the
 superscript to find the corresponding word in `main.tex` (the OCR
 text and the indexed body should share most of the lexical content)
@@ -322,7 +322,7 @@ script against all remaining `[orphan fn N]`-tagged notes from prior
 passes:
 
 ```bash
-python3 .virgil/scripts/library/resolve_orphan_footnotes.py $ARGUMENTS
+python3 .virgil/scripts/library/resolve_orphan_footnotes.py <citekey>
 ```
 
 6-pattern matcher (`.N` / `<word>N` / `,N` / ` N` / `<close-punct>N`
@@ -337,7 +337,7 @@ unattached after this batch run falls through to Tier 4.
 > **Coverage caveat.** The script's wrapper regex caps nested-brace
 > depth at 2, so dense footnotes (multiple `\cite{...}` inside an
 > orphan body) may be silently skipped. If
-> `grep -cE '\[orphan fn [0-9]+\]' papers/$ARGUMENTS/main.tex`
+> `grep -cE '\[orphan fn [0-9]+\]' papers/<citekey>/main.tex`
 > exceeds the script's reported total by more than 2×, treat the
 > unmatched orphans as accepted Tier-4 outcomes — approximate
 > placement with an `[orphan fn N]` prefix is strictly better than
@@ -349,7 +349,7 @@ For orphans whose body has a distinctive term that appears exactly
 once in the enclosing chapter:
 
 ```bash
-python3 .virgil/scripts/library/relocate_orphan_footnotes.py $ARGUMENTS
+python3 .virgil/scripts/library/relocate_orphan_footnotes.py <citekey>
 ```
 
 ## Tier 4 — Orphan-prefix attachment (always succeeds)
@@ -422,7 +422,7 @@ plainly in your reply that the line was computed and is persisted by a
 asymmetry with clean-bibliography is chosen, not drift.
 
 **How to derive `<count>` (must be deterministic across re-runs).**
-Run `pdfinfo papers/$ARGUMENTS/$ARGUMENTS.pdf | grep '^Pages:'` to
+Run `pdfinfo papers/<citekey>/<citekey>.pdf | grep '^Pages:'` to
 get the page count K. Then extract every line of `pdftotext` output
 that is a bare positive integer between 1 and 200 (inclusive) —
 footnote numbers virtually never exceed 200, and this hard cap
@@ -461,7 +461,7 @@ For footnotes ending mid-sentence (the body continuation got
 dropped at the page boundary):
 
 ```bash
-python3 .virgil/scripts/library/recover_truncated_footnote.py $ARGUMENTS --apply
+python3 .virgil/scripts/library/recover_truncated_footnote.py <citekey> --apply
 ```
 
 ## Post-recovery cleanup (always run, idempotent)
@@ -469,20 +469,20 @@ python3 .virgil/scripts/library/recover_truncated_footnote.py $ARGUMENTS --apply
 Strip over-escapes inside footnote bodies:
 
 ```bash
-python3 .virgil/scripts/library/unescape_footnote_bodies.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/unescape_footnote_bodies.py papers/<citekey>/main.tex
 ```
 
 Lift any `\footnote{}` that landed inside `\cite{}` brace args:
 
 ```bash
-python3 .virgil/scripts/library/fix_footnote_in_citation_args.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/fix_footnote_in_citation_args.py papers/<citekey>/main.tex
 ```
 
 Pull `\pgmark{}` literals out of footnote bodies (otherwise the
 renderer silently swallows them):
 
 ```bash
-python3 .virgil/scripts/library/fix_pgmark_in_footnotes.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/fix_pgmark_in_footnotes.py papers/<citekey>/main.tex
 ```
 
 ## Update `entry.indexed.footnoteCount` after re-attachment

@@ -97,8 +97,11 @@ and stop — don't try to recover by hand.
 
 ## Arguments
 
-`$ARGUMENTS` is the citekey (e.g. `cumming2008`), optionally followed
-by `--fresh` to restart from baseline. The default (no flag) is
+The invocation is the citekey (e.g. `cumming2008`), optionally followed
+by `--fresh` to restart from baseline. Every command below writes the
+citekey as the placeholder `<citekey>` — substitute the bare citekey,
+never the raw `$ARGUMENTS` string (which would carry `--fresh` into
+every path, catalog key and notification). The default (no flag) is
 **resume mode** — continue from where a prior pass left off if
 `indexed.state == "deepIndexed"`. See the §Preflight section.
 
@@ -128,7 +131,7 @@ per §Step 0.
 the app) won't take it and a request the user re-files while you work is
 not retired unworked (task 1431):
 ```bash
-python3 .virgil/scripts/library/queue_slot.py claim --kind deepIndex --citekey $ARGUMENTS
+python3 .virgil/scripts/library/queue_slot.py claim --kind deepIndex --citekey <citekey>
 ```
 It prints `{"result": "claimed", "requestedAt": …, "claimId": …}` — keep
 BOTH for §7 (the `claimId` makes your settle act on YOUR claim only, never
@@ -139,7 +142,7 @@ If a coexisting `paper-review` request will be incorporated in this pass
 (§2), claim it the same way and keep ITS `requestedAt` and `claimId` too —
 it is a second claim, settled by its own token everywhere below:
 ```bash
-python3 .virgil/scripts/library/queue_slot.py claim --kind paper-review --citekey $ARGUMENTS
+python3 .virgil/scripts/library/queue_slot.py claim --kind paper-review --citekey <citekey>
 ```
 
 **Renew the claim at the start of EVERY convergence pass** (task 1622).
@@ -147,8 +150,8 @@ The loop has no cap, and a claim not renewed for an hour reads as
 abandoned — another worker may re-claim the paper and run beside you.
 Renew EVERY claim you hold — the `paper-review` one too, when you took it:
 ```bash
-python3 .virgil/scripts/library/queue_slot.py renew --kind deepIndex --citekey $ARGUMENTS --requested-at "<requestedAt from §Claim, or empty>" --claim-id "<claimId from §Claim, or empty>"
-python3 .virgil/scripts/library/queue_slot.py renew --kind paper-review --citekey $ARGUMENTS --requested-at "<paper-review requestedAt, or empty>" --claim-id "<paper-review claimId, or empty>"
+python3 .virgil/scripts/library/queue_slot.py renew --kind deepIndex --citekey <citekey> --requested-at "<requestedAt from §Claim, or empty>" --claim-id "<claimId from §Claim, or empty>"
+python3 .virgil/scripts/library/queue_slot.py renew --kind paper-review --citekey <citekey> --requested-at "<paper-review requestedAt, or empty>" --claim-id "<paper-review claimId, or empty>"
 ```
 `{"result": "renewed"}` — carry on. `"lost"` — that claim is no longer
 yours (the user re-filed, or it lapsed and was re-claimed): finish the
@@ -159,11 +162,11 @@ claimed nothing; carry on.)
 `PREFLIGHT_BLOCKED` stop, a validator abort, any `DEEP_INDEX_STALLED`
 pass, any error that ends the run before §7. Report first, then:
 ```bash
-python3 .virgil/scripts/library/queue_slot.py release --kind deepIndex --citekey $ARGUMENTS --requested-at "<requestedAt from §Claim, or empty>" --claim-id "<claimId from §Claim, or empty>" --error "<one line: the stall reason or error>"
+python3 .virgil/scripts/library/queue_slot.py release --kind deepIndex --citekey <citekey> --requested-at "<requestedAt from §Claim, or empty>" --claim-id "<claimId from §Claim, or empty>" --error "<one line: the stall reason or error>"
 ```
 and the same for a claimed `paper-review`, with ITS token:
 ```bash
-python3 .virgil/scripts/library/queue_slot.py release --kind paper-review --citekey $ARGUMENTS --requested-at "<paper-review requestedAt, or empty>" --claim-id "<paper-review claimId, or empty>" --error "<one line: the stall reason or error>"
+python3 .virgil/scripts/library/queue_slot.py release --kind paper-review --citekey <citekey> --requested-at "<paper-review requestedAt, or empty>" --claim-id "<paper-review claimId, or empty>" --error "<one line: the stall reason or error>"
 ```
 A claim left behind stays `running` for an hour — the
 app refuses the user's re-file as "already being processed" and merge-bibs
@@ -219,7 +222,7 @@ as OK.
 2. Append ONE `deep-index-blocked` notification through the §6 door
    (`append_inbox_item.py --item-file`), with §6's shape and two changes:
    `"kind": "deep-index-blocked"` and
-   `"summary": "Deep-index stalled on $ARGUMENTS: <token> — <the cause line the subskill printed above its verdict>"`.
+   `"summary": "Deep-index stalled on <citekey>: <token> — <the cause line the subskill printed above its verdict>"`.
 3. Write the §Output-format stalled banner with `Reason: <token>` copied
    verbatim, and persist `DEEP_INDEX_STALLED` as the summary log's last line.
 4. Release the claim(s) per §Claim with `--error "<token>"`.
@@ -237,7 +240,7 @@ to convergence from there.
 
 Read:
 
-- The most recent `.virgil/logs/$ARGUMENTS/<ISO>-deepindex.summary.md`
+- The most recent `.virgil/logs/<citekey>/<ISO>-deepindex.summary.md`
   — specifically its `## Outstanding work` section (the schema from
   §9 below) and `## Audit punch-list` section. Both become the
   starting agenda for the first pass of this invocation.
@@ -262,7 +265,7 @@ churn.
 
 **Repair-pgmarks resume baseline.** Whenever §1 calls
 `repair_pgmarks.py`, pass
-`--resume-baseline .virgil/baselines/$ARGUMENTS-pre-deepindex.tex`
+`--resume-baseline .virgil/baselines/<citekey>-pre-deepindex.tex`
 so the 50% safeguard computes its ratio against the baseline
 pgmark count, not the (already-reduced) in-place count. Without it
 the willats1997art catastrophic-deletion failure mode recurs on any
@@ -281,17 +284,16 @@ notes on what was tried). This makes multi-pass convergence
 auditable across invocations.
 
 **`--fresh` flag.** If the user invokes
-`/library/deep-index $CITEKEY --fresh`, treat `$ARGUMENTS` as the
-citekey and restart from the baseline before doing anything else:
+`/library/deep-index <citekey> --fresh`, restart from the baseline before doing anything else:
 
 ```bash
-cp .virgil/baselines/$CITEKEY-pre-deepindex.tex papers/$CITEKEY/main.tex
+cp .virgil/baselines/<citekey>-pre-deepindex.tex papers/<citekey>/main.tex
 ```
 
 …then proceed normally. Only use `--fresh` when the user explicitly
 asks; resume is always the default.
 
-**No prior baseline?** If `.virgil/baselines/$ARGUMENTS-pre-deepindex.tex`
+**No prior baseline?** If `.virgil/baselines/<citekey>-pre-deepindex.tex`
 doesn't exist (paper indexed before baselines were added), copy
 `main.tex` to that path **before Step 0** — the first step that can modify
 the file, since [di-preflight.md](di-preflight.md) §0.1 strips
@@ -304,7 +306,7 @@ against an already-modified file. Future re-runs can then
 
 ### Step 0 — Preflight gates → `/library/di-preflight`
 
-Run `/library/di-preflight $ARGUMENTS`. This is a **dispatch, exactly
+Run `/library/di-preflight <citekey>`. This is a **dispatch, exactly
 like the §3 subskills** — the No-shortcut contract in §3 covers it: use
 the `Skill` tool, do not inline-equivalent the work.
 
@@ -360,11 +362,11 @@ subskill: treat it as a block, never as OK.
 ### 1. Run deterministic preprocessing
 
 ```bash
-python3 .virgil/scripts/library/normalize_whitespace.py papers/$ARGUMENTS/main.tex
-python3 .virgil/scripts/library/fix_invisibles.py papers/$ARGUMENTS/main.tex
-python3 .virgil/scripts/library/deep_preprocess.py papers/$ARGUMENTS/main.tex
-python3 .virgil/scripts/library/repair_pgmarks.py papers/$ARGUMENTS/main.tex \
-    --resume-baseline .virgil/baselines/$ARGUMENTS-pre-deepindex.tex
+python3 .virgil/scripts/library/normalize_whitespace.py papers/<citekey>/main.tex
+python3 .virgil/scripts/library/fix_invisibles.py papers/<citekey>/main.tex
+python3 .virgil/scripts/library/deep_preprocess.py papers/<citekey>/main.tex
+python3 .virgil/scripts/library/repair_pgmarks.py papers/<citekey>/main.tex \
+    --resume-baseline .virgil/baselines/<citekey>-pre-deepindex.tex
 ```
 
 Four deterministic passes:
@@ -438,11 +440,11 @@ elided in the log.
 
 Read all of these:
 
-- `papers/$ARGUMENTS/main.tex` (the preprocessed result)
+- `papers/<citekey>/main.tex` (the preprocessed result)
 - The source PDF for structural reference: if any `.pdf` exists in
-  `papers/$ARGUMENTS/` — even when the catalog's primary source is a
+  `papers/<citekey>/` — even when the catalog's primary source is a
   DOCX (a PDF *alternate* counts) — run
-  `pdftotext papers/$ARGUMENTS/$ARGUMENTS.pdf -` and read **the first
+  `pdftotext papers/<citekey>/<citekey>.pdf -` and read **the first
   ~8 pages OR up to and including the first body-text heading,
   whichever is more**. For journal articles 8 pages is plenty; for
   books, 8 pages is usually still front-matter (cover, series listing,
@@ -457,9 +459,9 @@ Read all of these:
 - `master.bib` — find the entry for this citekey (authoritative
   title, author, year, journal, etc.)
 - Check for user notes:
-  - `.virgil/queue/$ARGUMENTS-deepindex.json` — if present with a `note` field
-    (legacy `.virgil/queue/$ARGUMENTS-richindex.json` is also accepted on read)
-  - `.virgil/queue/$ARGUMENTS-paperreview.json` — if present, a coexisting
+  - `.virgil/queue/<citekey>-deepindex.json` — if present with a `note` field
+    (legacy `.virgil/queue/<citekey>-richindex.json` is also accepted on read)
+  - `.virgil/queue/<citekey>-paperreview.json` — if present, a coexisting
     paper-review request to incorporate
 
 ### 3. Apply AI-driven structural improvements
@@ -497,7 +499,7 @@ each subskill writing its own audit trail to the run summary.
 
 #### Steps 3a / 3b / 3c — Prose cleanup → `/library/di-clean-prose`
 
-Run `/library/di-clean-prose $ARGUMENTS`. Covers header / `\maketitle`
+Run `/library/di-clean-prose <citekey>`. Covers header / `\maketitle`
 cleanup (3a), heading hierarchy (3b), and `\pgmark` alignment (3c).
 See [di-clean-prose.md](di-clean-prose.md) for full narrative.
 **If di-clean-prose reports `CLEAN_PROSE_BLOCKED reason=<token>`** (the
@@ -506,28 +508,28 @@ rewrite), stop the pass through §Stall exit — do not run §3d onward.
 
 #### Step 3d — Footnote recovery (Tier 0 → Tier 4) → `/library/recover-footnotes`
 
-Run `/library/recover-footnotes $ARGUMENTS`. Covers the full tier
+Run `/library/recover-footnotes <citekey>`. Covers the full tier
 ladder for leaked-prose / endnote-style / PDF re-extraction / OCR /
 rasterize / semantic-relocation / orphan-prefix fallback.
 See [recover-footnotes.md](recover-footnotes.md) for full narrative.
 
 #### Steps 3e / 3f / 3g — Bibliography → `/library/clean-bibliography`
 
-Run `/library/clean-bibliography $ARGUMENTS`. Covers References
+Run `/library/clean-bibliography <citekey>`. Covers References
 itemization (every style — 3e), `references.bib` emission (3f), and
 inline citation rewriting (every style — 3g).
 See [clean-bibliography.md](clean-bibliography.md) for full narrative.
 
 #### Step 3h — User notes + numbered examples → `/library/di-examples`
 
-Run `/library/di-examples $ARGUMENTS`. Covers user-note processing
+Run `/library/di-examples <citekey>`. Covers user-note processing
 (3.h₁), numbered-example / formal-semantics math conversion (3.h₂),
 and the Recovery 1–3 pre-validation tiers (run before §3i).
 See [di-examples.md](di-examples.md) for full narrative.
 
 #### Step 3i — Validate pgmark placement & continuity (hard gate) → `/library/di-validate`
 
-Run `/library/di-validate $ARGUMENTS`. Hard validator gate: scope
+Run `/library/di-validate <citekey>`. Hard validator gate: scope
 violations are always blockers; continuity findings block only when
 "new vs. baseline." See [di-validate.md](di-validate.md) for full
 narrative. **If di-validate reports `VALIDATE_BLOCKED reason=<token>`**
@@ -536,7 +538,7 @@ the pass through §Stall exit.
 
 ### 4. Write output
 
-Save the improved document back to `papers/$ARGUMENTS/main.tex`.
+Save the improved document back to `papers/<citekey>/main.tex`.
 
 ### 5. Update catalog
 
@@ -657,7 +659,7 @@ cat > "$t/patch.json" <<'EOF'
   }
 }
 EOF
-python3 .virgil/scripts/library/update_catalog_entry.py "$ARGUMENTS" \
+python3 .virgil/scripts/library/update_catalog_entry.py "<citekey>" \
   --patch-file "$t/patch.json" \
   --recompute-warning-kind footnote-recovery-needed \
   --recompute-warning-kind examples-not-converted \
@@ -681,9 +683,9 @@ t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-deep-index.XXXXXX")
 cat > "$t/notify.json" <<'EOF'
 {
   "kind": "indexed",
-  "citekey": "$ARGUMENTS",
+  "citekey": "<citekey>",
   "at": "<ISO>",
-  "summary": "Deep-indexed $ARGUMENTS"
+  "summary": "Deep-indexed <citekey>"
 }
 EOF
 python3 .virgil/scripts/library/append_inbox_item.py \
@@ -697,7 +699,7 @@ Retire the request through the queue-slot door (task 618) — never delete
 the queue file by hand:
 
 ```bash
-python3 .virgil/scripts/library/queue_slot.py retire --kind deepIndex --citekey $ARGUMENTS --requested-at "<requestedAt from §Claim, or empty>" --claim-id "<claimId from §Claim, or empty>"
+python3 .virgil/scripts/library/queue_slot.py retire --kind deepIndex --citekey <citekey> --requested-at "<requestedAt from §Claim, or empty>" --claim-id "<claimId from §Claim, or empty>"
 ```
 
 It finds the request in `<citekey>-deepindex.json` or the legacy
@@ -707,7 +709,7 @@ stays queued: `"superseded"`). If a coexisting `paper-review` request was
 also claimed and processed in this pass, retire it the same way, with ITS
 token:
 ```bash
-python3 .virgil/scripts/library/queue_slot.py retire --kind paper-review --citekey $ARGUMENTS --requested-at "<paper-review requestedAt, or empty>" --claim-id "<paper-review claimId, or empty>"
+python3 .virgil/scripts/library/queue_slot.py retire --kind paper-review --citekey <citekey> --requested-at "<paper-review requestedAt, or empty>" --claim-id "<paper-review claimId, or empty>"
 ```
 `{"result":
 "nothing-queued"}` / `"not-claimed"` is fine — a deep index run directly,
@@ -715,10 +717,10 @@ not from the queue, has nothing to retire.
 
 ### 8. Log
 
-Write a summary to `.virgil/logs/$ARGUMENTS/<ISO>-deepindex.summary.md`:
+Write a summary to `.virgil/logs/<citekey>/<ISO>-deepindex.summary.md`:
 
 ```markdown
-# Deep-index summary: $ARGUMENTS
+# Deep-index summary: <citekey>
 
 **Date:** <ISO>
 **Genre:** <label from Step 0.5, e.g. `article-vancouver`> — <one line on what Step 0 stripped/flagged, or "preflight clean">
@@ -756,7 +758,7 @@ sub-heading (one line per warning, mirroring the
 ### 9. Outstanding work (REQUIRED — always emit, even if empty)
 
 Append a `## Outstanding work` section to the SAME summary log file
-from step 8 (i.e., `.virgil/logs/$ARGUMENTS/<ISO>-deepindex.summary.md`).
+from step 8 (i.e., `.virgil/logs/<citekey>/<ISO>-deepindex.summary.md`).
 The categories, `<why deferred>` schema, and tier-exhaustion checklist
 live in [di-validate.md](di-validate.md) §Outstanding-work classification
 — do not duplicate here. The three allowed categories are
@@ -804,15 +806,15 @@ Pass-fingerprint includes this list as a set; see
 ### 10. Streamlining memo (REQUIRED — always emit, even if empty)
 
 Write a memo to
-`.virgil/memos/<YYYY-MM-DD>-deepindex-streamlining-$ARGUMENTS.md` with
+`.virgil/memos/<YYYY-MM-DD>-deepindex-streamlining-<citekey>.md` with
 concrete proposals for streamlining future deep-index runs based on
 what you observed this pass:
 
 ```markdown
-# Deep-index streamlining memo: $ARGUMENTS
+# Deep-index streamlining memo: <citekey>
 
 **Date:** <ISO>
-**Run summary:** [link to `.virgil/logs/$ARGUMENTS/<ISO>-deepindex.summary.md`]
+**Run summary:** [link to `.virgil/logs/<citekey>/<ISO>-deepindex.summary.md`]
 
 ## Bottlenecks this run
 
@@ -837,7 +839,7 @@ If nothing surfaced — the run was straightforward, the existing
 scripts and tier ladder handled everything — write:
 
 ```markdown
-# Deep-index streamlining memo: $ARGUMENTS
+# Deep-index streamlining memo: <citekey>
 
 **Date:** <ISO>
 
@@ -861,7 +863,7 @@ Emit exactly one of three banners depending on terminal state — see
 no items in any bucket, including zero narrow items):
 
 ```
-✓✓ Deep indexing fully resolved: $ARGUMENTS
+✓✓ Deep indexing fully resolved: <citekey>
 
   Document: <N> chapters / sections, <M> pages
   Footnotes: <K> inline, <J> approximate placement with [orphan fn N] prefix (or "0 orphaned")
@@ -878,7 +880,7 @@ contains only narrow out-of-scope items — `source-missing`,
 `figure-reconstruction`, or `validator-false-positive`):
 
 ```
-✓ Deep indexing complete: $ARGUMENTS (<N> narrow-out-of-scope items)
+✓ Deep indexing complete: <citekey> (<N> narrow-out-of-scope items)
 
   [stats as above]
   Outstanding: <N> permanently-out-of-scope items, see log §9
@@ -891,14 +893,14 @@ or a subskill's `<SKILL>_BLOCKED reason=<token>` verdict; written by that
 door only):
 
 ```
-⚠ Deep indexing stalled: $ARGUMENTS
+⚠ Deep indexing stalled: <citekey>
 
   Converged at pass <P> with residual:
     - <category>: <count> items
   Reason: <pathological-loop | validator-abort | metadata-lock | extraction-empty-body>
 
-  Re-invoke /library/deep-index $ARGUMENTS to retry from here.
-  See .virgil/logs/$ARGUMENTS/<ISO>-deepindex.summary.md §9 for detail.
+  Re-invoke /library/deep-index <citekey> to retry from here.
+  See .virgil/logs/<citekey>/<ISO>-deepindex.summary.md §9 for detail.
 
 DEEP_INDEX_STALLED
 ```
@@ -911,7 +913,7 @@ else on that line — `/loop` callers grep for it.
 banner-only-emission pattern (flagged in 2026-05-15/16 iconicity
 batch memos: g-j, g-k, q-s, s-v, w-z) caused orchestrators that
 re-scan converged papers to grep-miss the keyword in
-`.virgil/logs/$ARGUMENTS/<ISO>-deepindex.summary.md` and re-spawn
+`.virgil/logs/<citekey>/<ISO>-deepindex.summary.md` and re-spawn
 already-converged work. The summary log MUST end with the same
 keyword on its own final line. The skill writes both: the banner to
 stdout and the keyword to the trailing line of the summary log.

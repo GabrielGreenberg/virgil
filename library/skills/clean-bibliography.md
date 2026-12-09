@@ -65,12 +65,12 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
 > recollection, and leave a `missing-bib-entry:` gap surfaced rather than
 > inventing an entry you could not locate.
 
-Operates on `papers/$ARGUMENTS/main.tex` and
-`papers/$ARGUMENTS/references.bib`. Covers three phases:
+Operates on `papers/<citekey>/main.tex` and
+`papers/<citekey>/references.bib`. Covers three phases:
 
 - **Step 3e** — itemize the References section, emit one `\item` per
   entry with `\textbf{<author portion>}`, and build the citekey table.
-- **Step 3f** — emit `papers/$ARGUMENTS/references.bib` from the
+- **Step 3f** — emit `papers/<citekey>/references.bib` from the
   itemized entries, overwriting whatever is there (on a first pass, the
   seed row `index_paper.py` stamped; on a re-run, the previous emission
   plus that row).
@@ -191,7 +191,7 @@ For books and review articles with hundreds of references, manual
 itemization is error-prone and slow. Run the auto-detector:
 
 ```bash
-python3 .virgil/scripts/library/format_references_section.py papers/$ARGUMENTS --diagnostic
+python3 .virgil/scripts/library/format_references_section.py papers/<citekey> --diagnostic
 ```
 
 `--diagnostic` is a **preview** — it prints the detected style and
@@ -226,13 +226,13 @@ and the two vocabularies are separate scripts — do not copy a name across:
   Title…`) into the prior entry's author prefix.
 
 **Every step here is safe to retry.** Each write stashes the raw
-section it replaced (`papers/$ARGUMENTS/virgil/pre-images/references.tex`).
+section it replaced (`papers/<citekey>/virgil/pre-images/references.tex`).
 If the itemized output looks wrong, put the original back and try
 another style:
 
 ```bash
-python3 .virgil/scripts/library/format_references_section.py papers/$ARGUMENTS --restore
-python3 .virgil/scripts/library/format_references_section.py papers/$ARGUMENTS --style=apa
+python3 .virgil/scripts/library/format_references_section.py papers/<citekey> --restore
+python3 .virgil/scripts/library/format_references_section.py papers/<citekey> --style=apa
 ```
 
 A re-run over an already-itemized section is skipped ("already
@@ -246,7 +246,7 @@ implausibly few entries (the script's sanity-check aborts the write
 in that case):
 
 ```bash
-python3 .virgil/scripts/library/itemize_jammed_references.py papers/$ARGUMENTS
+python3 .virgil/scripts/library/itemize_jammed_references.py papers/<citekey>
 ```
 
 It shares the formatter's pre-image stash, so `--restore` on either
@@ -256,7 +256,7 @@ script undoes whichever itemizer wrote last.
 flattened-OCR entries):
 
 ```bash
-python3 .virgil/scripts/library/clean_index_ocr.py papers/$ARGUMENTS/main.tex
+python3 .virgil/scripts/library/clean_index_ocr.py papers/<citekey>/main.tex
 ```
 
 ### Build the citekey table
@@ -354,7 +354,7 @@ authors; downstream rendering relies on BibTeX-canonical separators.
 
 ## Step 3f — Emit / populate `references.bib`
 
-Write `papers/$ARGUMENTS/references.bib`, **overwriting** whatever is
+Write `papers/<citekey>/references.bib`, **overwriting** whatever is
 there — we're replacing it with the paper's actual cited works. This is
 the one skill allowed to rewrite the whole file; everywhere else the
 paper's own row is *upserted* through `_tools.write_paper_bib_entry` so
@@ -425,7 +425,7 @@ paper itself (so every body `Author Year` mention fires
 `missing-bib-entry:`), populate from the itemized References section:
 
 ```bash
-python3 .virgil/scripts/library/populate_references_bib_from_itemize.py papers/$ARGUMENTS
+python3 .virgil/scripts/library/populate_references_bib_from_itemize.py papers/<citekey>
 ```
 
 **Safe to re-run.** The script skips every item whose work is already
@@ -445,7 +445,7 @@ duplicate (hand-built or merged), or a legacy numeric-suffixed twin from
 an older populate run (kehler-style author-heavy bibliographies):
 
 ```bash
-python3 .virgil/scripts/library/fuzzy_citekey_disambiguate.py papers/$ARGUMENTS
+python3 .virgil/scripts/library/fuzzy_citekey_disambiguate.py papers/<citekey>
 ```
 
 The first comer keeps the natural key; every later twin is re-keyed by
@@ -529,7 +529,7 @@ concept quotes.
 
 ```bash
 python3 .virgil/scripts/library/rewrite_citations.py \
-    papers/$ARGUMENTS/main.tex papers/$ARGUMENTS/references.bib
+    papers/<citekey>/main.tex papers/<citekey>/references.bib
 ```
 
 **Default style is `chicago`** (no flag needed). Each style and the
@@ -776,7 +776,7 @@ cat > "$t/warnings.json" <<'EOF'
   }
 }
 EOF
-python3 .virgil/scripts/library/update_catalog_entry.py "$ARGUMENTS" \
+python3 .virgil/scripts/library/update_catalog_entry.py "<citekey>" \
   --patch-file "$t/warnings.json" \
   --recompute-warning-kind missing-bib-entry \
   --recompute-warning-kind ambiguous-citation \
@@ -803,7 +803,7 @@ cat > "$t/warnings.json" <<'EOF'
   }
 }
 EOF
-python3 .virgil/scripts/library/update_catalog_entry.py "$ARGUMENTS" \
+python3 .virgil/scripts/library/update_catalog_entry.py "<citekey>" \
   --patch-file "$t/warnings.json" \
   --recompute-warning-kind numeric-citation-style
 rm -rf "$t"
@@ -839,7 +839,7 @@ When the source PDF's bibliography is truncated and many
 well-known cited works — Library first, then Crossref:
 
 ```bash
-python3 .virgil/scripts/library/synthesize_canonical_entries.py $ARGUMENTS \
+python3 .virgil/scripts/library/synthesize_canonical_entries.py <citekey> \
     --max-entries 30
 ```
 
@@ -882,7 +882,7 @@ and it's a no-op for papers that were never imported. (Also runs as a
 catch-all sweep from `/library/index-pending`.)
 
 ```bash
-python3 .virgil/scripts/library/invalidate_bib_imports.py $ARGUMENTS
+python3 .virgil/scripts/library/invalidate_bib_imports.py <citekey>
 ```
 
 ## Coherence check (the cover-page leg — the cross-field leg has a caller)
@@ -907,7 +907,7 @@ script by hand for its simpler view of a specific PDF — when a paper's cover
 page and its bib entry look like different works:
 
 ```bash
-python3 .virgil/scripts/library/validate_bib_coherence.py $ARGUMENTS
+python3 .virgil/scripts/library/validate_bib_coherence.py <citekey>
 ```
 
 It only reports; it writes nothing. A paper with no source on disk, or one
