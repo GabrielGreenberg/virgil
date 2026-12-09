@@ -82,6 +82,46 @@ export function swapSlotsFor(
   return slots;
 }
 
+/**
+ * What the pane sink must see when a recorded lifecycle event is REPLAYED by
+ * the undo timeline (task 2026-12-09-1750). ONE rule, exhaustive by
+ * construction — pre-1750 the after-hook hand-listed which signals re-reached
+ * the sink per direction and `card-archived` was simply missing, so a Redo of
+ * an archive left the card's float open over the set-aside card (task 1718's
+ * float close returned through Redo).
+ *
+ *  - REDO is the event happening again: the ORIGINAL signal replays, so the
+ *    sink's reconcile (prune / re-key / float close) runs exactly as it did the
+ *    first time.
+ *  - UNDO replays the signal's INVERSE where it has one: a morph re-keys back
+ *    (swapped kinds). Delete and archive have no sink-side inverse — the record
+ *    comes back through the swap, the float stays closed (reopening it is the
+ *    user's call), and nothing in the card store was keyed on the gone card.
+ *
+ * The replayed signal carries no `before`: it is a reconcile instruction, not
+ * a new event to record. A new signal type fails tsc at the `never` default
+ * instead of silently skipping its replay.
+ */
+export function replaySignalFor(
+  signal: CardLifecycleSignal,
+  direction: "undo" | "redo",
+): CardLifecycleSignal | null {
+  switch (signal.type) {
+    case "card-morphed":
+      return direction === "undo"
+        ? { type: "card-morphed", fromKind: signal.toKind, toKind: signal.fromKind, id: signal.id }
+        : { type: "card-morphed", fromKind: signal.fromKind, toKind: signal.toKind, id: signal.id };
+    case "card-deleted":
+      return direction === "redo" ? { type: "card-deleted", kind: signal.kind, id: signal.id } : null;
+    case "card-archived":
+      return direction === "redo" ? { type: "card-archived", kind: signal.kind, id: signal.id } : null;
+    default: {
+      const unhandled: never = signal;
+      throw new Error(`replaySignalFor: unhandled lifecycle signal ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
 /** Wrap a pane's lifecycle sink so every committed event is also a card
  *  event on its editor's undo timeline. */
 export function makeCardEventRecorder(deps: CardEventRecorderDeps): CardLifecycleSink {
@@ -97,15 +137,8 @@ export function makeCardEventRecorder(deps: CardEventRecorderDeps): CardLifecycl
         editor,
         cardSwapCompanion(slots, (direction) => {
           // Keep the pane's selection / float keys in step with the record.
-          if (signal.type === "card-morphed") {
-            base(
-              direction === "undo"
-                ? { type: "card-morphed", fromKind: signal.toKind, toKind: signal.fromKind, id: signal.id }
-                : { type: "card-morphed", fromKind: signal.fromKind, toKind: signal.toKind, id: signal.id },
-            );
-          } else if (signal.type === "card-deleted" && direction === "redo") {
-            base({ type: "card-deleted", kind: signal.kind, id: signal.id });
-          }
+          const replay = replaySignalFor(signal, direction);
+          if (replay) base(replay);
         }),
       );
     } catch (err) {
