@@ -50,12 +50,26 @@
  * file that spells `addNodeView(`), reach = the transitive closure over
  * same-file function declarations (a list NodeView's body lives in a factory
  * one call away), allowlist EMPTY.
+ *
+ * Task 1747 widened both axes. REACH: a same-file census never read the
+ * helper modules the timer work moved into (`label-edit-session`,
+ * `title-edit-session`, `inline-atom-grab`, `autoSizeInput`, …) — they
+ * RECEIVE the lifetime but spell no NodeView. The second population is keyed
+ * on the door instead: every shipped `.ts` module importing `view-lifetime`,
+ * scanned whole. VERB: the old needle skipped every dotted call, so
+ * `window.setTimeout(` / `globalThis.requestAnimationFrame(` walked past it,
+ * and it never knew `queueMicrotask(` (a microtask outlives a view too).
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { REPO_ROOT, codeOnly, trackedFiles } from "@/lib/__tests__/_source-scan";
-import { braceBody, nodeViewRegions, nodeViewPopulation } from "./_nodeview-census";
+import {
+  braceBody,
+  nodeViewRegions,
+  nodeViewPopulation,
+  lifetimeReceiverPopulation,
+} from "./_nodeview-census";
 
 vi.mock("@/lib/storage", async () =>
   (await import("@/lib/__tests__/_mock-storage")).mockStorageModule(),
@@ -314,7 +328,25 @@ const LIFETIME_OWNERS: Record<string, number> = {
   "src/lib/tiptap/expex.ts": 2, // exampleBlock (title + label), exampleItem (label)
 };
 
-const BARE_TIMER = /(^|[^.\w$])(setTimeout|setInterval|requestAnimationFrame)\s*\(/g;
+/**
+ * A platform timer armed OUTSIDE a lifetime: the bare verb, the same verb
+ * reached through a global object (`window.` / `globalThis.` / `self.`), and
+ * `queueMicrotask(`. `lifetime.setTimeout(` (any other receiver) is the door
+ * and stays out. Group 1 names the verb.
+ */
+const BARE_TIMER =
+  /(?:(?:^|[^.\w$])|\b(?:window|globalThis|self)\.)(setTimeout|setInterval|requestAnimationFrame|queueMicrotask)\s*\(/g;
+const verbOf = (m: RegExpMatchArray) => m[1];
+
+/**
+ * A lifetime-receiving module's timer armed outside the lifetime, by
+ * `file: verb` → reason. Each row must still hit (stale leg below).
+ */
+const PERMITTED_RECEIVER_TIMERS: Record<string, string> = {
+  "src/lib/autoSizeInput.ts: requestAnimationFrame":
+    "the no-lifetime fallback for React callers (`lifetime` is optional); a React field's effect " +
+    "cleanup cancels it — every NodeView call site passes its lifetime (the arity leg below)",
+};
 
 
 describe("task 548 — census: a NodeView arms every timer through its lifetime", () => {
@@ -335,15 +367,79 @@ describe("task 548 — census: a NodeView arms every timer through its lifetime"
     expect(Array.from(codeOnly(doored).matchAll(BARE_TIMER))).toHaveLength(0);
   });
 
+  it("can see a global-prefixed timer and a microtask (task 1747 plants)", () => {
+    for (const planted of [
+      "window.setTimeout(() => {}, 30);",
+      "globalThis.requestAnimationFrame(() => {});",
+      "self.setInterval(() => {}, 30);",
+      "queueMicrotask(() => {});",
+      "x = 1; queueMicrotask(cb)",
+    ]) {
+      const hits = Array.from(codeOnly(planted).matchAll(BARE_TIMER));
+      expect(hits, planted).toHaveLength(1);
+    }
+    for (const doored of [
+      "lifetime.setTimeout(() => {}, 30);",
+      "this.lifetime.requestAnimationFrame(cb);",
+      "scope.queueMicrotask(cb);",
+      "mysetTimeout(cb);",
+    ]) {
+      expect(Array.from(codeOnly(doored).matchAll(BARE_TIMER)), doored).toHaveLength(0);
+    }
+  });
+
   it("no NodeView body — or helper it reaches — spells a bare setTimeout / setInterval / requestAnimationFrame", () => {
     const hits: string[] = [];
     for (const r of regions) {
       for (const m of r.text.matchAll(BARE_TIMER)) {
         if (PERMITTED_BARE_NODEVIEW_TIMERS[r.label]) continue;
-        hits.push(`${r.label}: ${m[2]}(`);
+        hits.push(`${r.label}: ${verbOf(m)}(`);
       }
     }
     expect(hits, "a NodeView timer outside its ViewLifetime — arm it through `lifetime.*` (task 548)").toEqual([]);
+  });
+
+  it("the lifetime-receiving modules are discovered by the door (task 1747)", () => {
+    const receivers = lifetimeReceiverPopulation();
+    for (const f of [
+      "src/lib/tiptap/label-edit-session.ts",
+      "src/lib/tiptap/title-edit-session.ts",
+      "src/lib/tiptap/inline-atom-grab.ts",
+      "src/lib/autoSizeInput.ts",
+      "src/lib/editor-extensions.ts",
+    ]) {
+      expect(receivers).toContain(f);
+    }
+    expect(receivers).not.toContain("src/lib/tiptap/view-lifetime.ts");
+    expect(receivers.some((f) => f.endsWith(".tsx") || f.startsWith("src/hooks/"))).toBe(false);
+  });
+
+  it("no module that RECEIVES a lifetime arms a timer outside it (task 1747)", () => {
+    const hits: string[] = [];
+    const seen = new Set<string>();
+    for (const f of lifetimeReceiverPopulation()) {
+      const src = codeOnly(fs.readFileSync(path.join(REPO_ROOT, f), "utf8"));
+      for (const m of src.matchAll(BARE_TIMER)) {
+        const key = `${f}: ${verbOf(m)}`;
+        if (PERMITTED_RECEIVER_TIMERS[key]) {
+          seen.add(key);
+          continue;
+        }
+        const line = src.slice(0, m.index!).split("\n").length;
+        hits.push(`${f}:${line}: ${verbOf(m)}(`);
+      }
+    }
+    expect(hits, "a timer armed beside the lifetime this module receives — arm it through `lifetime.*` (task 1747)").toEqual([]);
+    const stale = Object.keys(PERMITTED_RECEIVER_TIMERS).filter((k) => !seen.has(k));
+    expect(stale, "a PERMITTED_RECEIVER_TIMERS row no longer hits — delete it").toEqual([]);
+  });
+
+  it("a bare timer planted in a lifetime-receiving helper turns the receiver leg red (plant)", () => {
+    const f = "src/lib/tiptap/label-edit-session.ts";
+    const src = codeOnly(fs.readFileSync(path.join(REPO_ROOT, f), "utf8"));
+    expect(Array.from(src.matchAll(BARE_TIMER))).toHaveLength(0);
+    const planted = codeOnly(fs.readFileSync(path.join(REPO_ROOT, f), "utf8") + "\nsetTimeout(() => {}, 30);\n");
+    expect(Array.from(planted.matchAll(BARE_TIMER))).toHaveLength(1);
   });
 
   it("every NodeView that owns a lifetime disposes it from destroy() — and the owners are an exact set", () => {
