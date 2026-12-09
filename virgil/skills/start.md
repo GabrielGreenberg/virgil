@@ -347,12 +347,14 @@ So the choice is the user's to make, not the front door's to make for them.
 **Queueable** is one condition, stated here and read by the explanation, the
 question and the Queue branch below — none of them restates it: *the matched
 skill is `/library/deep-index <citekey>` AND the mode is `paper-session`.* A
-queue entry needs a library to write into, and deep-index is the only heavy op
-the queue represents — `queue_slot.py` has a citekey-keyed slot for it and for
-nothing else heavy; `/library/ai-requests`, `/library/index-pending`,
-`/library/merge-bibs` and `/library/triage-pending` *are* drainers or are
-library-wide, with no citekey to key on. Offering Queue for them promises an
-entry no door can write.
+queue entry needs a library to write into, and a heavy op is queueable only if
+`queue_slot.py` has a write kind (a `SLOT_SUFFIX` entry) that stands for running
+it. Taking a `<citekey>` is not enough — several heavy ops take one and still
+have no kind. Today the heavy ops with a kind are deep-index (`deepIndex`)
+alone; a census in `front-door-doctrine.test.ts` derives that set from the
+catalog's weights and the queue's kinds and fails when it stops matching the
+condition above, so the condition widens deliberately, never by inference.
+Offering Queue for any other heavy op promises an entry no door can write.
 
 Print a 3-line explanation tailored to the mode:
 
