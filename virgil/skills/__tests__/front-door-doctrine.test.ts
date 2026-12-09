@@ -497,6 +497,62 @@ describe("front door — the descriptions are the vocabulary, not a hand list", 
     ).toEqual([]);
   });
 
+  it("CENSUS: queueable = heavy ∩ has-a-queue-kind, and the condition names exactly that (task 2026-12-09-1739)", () => {
+    // Every write kind `queue_slot.py` knows, mapped to the library skill whose
+    // `<skill> <citekey>` invocation an entry of that kind STANDS FOR (null: the
+    // kind is not an invocation of any skill). Total over SLOT_SUFFIX — a new
+    // kind fails below until someone decides what it represents. `paper-review`
+    // is null on purpose: /library/ai-requests DRAINS such rows, but queueing
+    // "/library/ai-requests" would be a request for a drainer, not an entry.
+    const KIND_REPRESENTS: Record<string, string | null> = {
+      index: "index-paper",
+      reindex: "index-paper",
+      authenticate: "authenticate-bib",
+      "bib-edit": "apply-bib-edit",
+      "paper-review": null,
+      deepIndex: "deep-index",
+      "import-bib": "import-bib",
+      delete: null,
+    };
+    const kinds: string[] = JSON.parse(
+      execFileSync(
+        "python3",
+        [
+          "-c",
+          "import sys,json; sys.path.insert(0, sys.argv[1]); import queue_slot as q; print(json.dumps(sorted(q.SLOT_SUFFIX)))",
+          join(repoRoot, "library/scripts"),
+        ],
+        { encoding: "utf8" },
+      ),
+    );
+    expect(
+      kinds,
+      "queue_slot.py's SLOT_SUFFIX kinds differ from this census's KIND_REPRESENTS map — " +
+        "say which skill invocation (if any) the new kind stands for.",
+    ).toEqual(Object.keys(KIND_REPRESENTS).sort());
+
+    const represented = new Set(Object.values(KIND_REPRESENTS).filter((s): s is string => !!s));
+    const queueable = heavyLibrarySkills().filter((s) => represented.has(s));
+
+    const body = read(`${FRONT_DOOR_DIR}/start.md`);
+    const at = body.indexOf("**Queueable** is one condition");
+    expect(at, "start.md no longer states the Queueable condition in one place").toBeGreaterThan(-1);
+    const para = body.slice(at, body.indexOf("\n\n", at)).replace(/\s+/g, " ");
+    const cond = para.slice(para.indexOf("*the matched skill is"), para.indexOf(".*", para.indexOf("*the matched skill is")));
+    const named = [...cond.matchAll(/\/library\/([a-z0-9-]+)/g)].map((m) => m[1]).sort();
+    expect(
+      named,
+      `start.md's Queueable condition names ${JSON.stringify(named)}, but the heavy library ` +
+        `skills a queue kind stands for are ${JSON.stringify(queueable)}. Widen (or narrow) the ` +
+        `condition deliberately — Queue must be offered for exactly the heavy ops a door can write.`,
+    ).toEqual(queueable);
+
+    // The rationale is the rule, not a roster: no heavy skill is named in the
+    // paragraph except the ones the condition itself names.
+    const roster = [...para.matchAll(/\/library\/([a-z0-9-]+)/g)].map((m) => m[1]).filter((s) => !named.includes(s));
+    expect(roster, "the Queueable paragraph enumerates library skills again — state the rule instead").toEqual([]);
+  });
+
   it("the catalog reads every skill, and parses what the listing hides (task 1056)", () => {
     const rows = skillCatalog();
     // Coverage: one row per non-include skill file in both silos — the
