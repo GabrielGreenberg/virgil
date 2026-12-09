@@ -1,4 +1,4 @@
-<!-- last-verified: f343efdc 2026-12-08 -->
+<!-- last-verified: f6064256 2026-12-09 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#public-type-registry -->
 <!-- covers-code: src/lib/types.ts, src/lib/storage-fsa.ts, src/hooks/useOrphanedFootnotes.ts -->
 <!-- type-externals: JSONContent (TipTap's editor-document type — the one name below that no registry covers-code source exports) -->
@@ -320,6 +320,7 @@ AiRequest {
   id; kind: AiRequestKind; text; createdAt;
   status: AiRequestStatus; result?: AiRequestResult;   // (safetyLevel retired, task 943)
   resultId?;                 // pointer to the produced card (≠ result)
+  resultNote?;               // agent's reason for a terminal close, esp. failed (task 1734)
   payload?: AiRequestPayload;
   paragraphIds?: string[];   // Mode-A anchor(s) (%!v: markers)
   selectedText?;             // Mode-B selection at filing time
