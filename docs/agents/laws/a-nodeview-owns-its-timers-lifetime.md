@@ -68,6 +68,19 @@ so a fix that quietly deleted it fails here. The leg with teeth is the CENSUS
 transitive closure over same-file function declarations (a list NodeView's
 body is a factory one call away), allowlist EMPTY, and an exact-set pin of the
 regions that own a lifetime, each of which must dispose it from a `destroy()`.
+**Task 1747 widened both axes.** A SECOND population, keyed on the DOOR rather
+than the NodeView spelling: every shipped plain-`.ts` module that imports
+`view-lifetime` (`lifetimeReceiverPopulation` in `_nodeview-census.ts`) —
+the helpers the timer work moved into (`label-edit-session`,
+`title-edit-session`, `inline-atom-grab`, `autoSizeInput`, `focus-new-card`,
+…), which receive the lifetime but spell no NodeView, so the same-file reach
+never read them. A module that RECEIVES a lifetime owes it for every timer it
+arms, so each is scanned WHOLE; React files (`.tsx`, `src/hooks/**`) stay
+with the React half. One reasoned allowlist row — `autoSizeInput`'s
+no-lifetime fallback frame for React callers — with a stale leg. And the verb
+now also catches a global-prefixed call (`window.` / `globalThis.` / `self.`
+`setTimeout|setInterval|requestAnimationFrame`) and `queueMicrotask(`, in
+both populations.
 [view-lifetime.test.ts](../../../src/lib/tiptap/__tests__/view-lifetime.test.ts) pins the
 scope's own contract. Measured by neutering each half in turn: the pre-548
 keeper takes 3 legs, a `destroy()` that stops disposing 8, an unbounded

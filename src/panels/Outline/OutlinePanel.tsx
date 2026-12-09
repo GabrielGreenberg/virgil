@@ -262,14 +262,19 @@ function InlineLabel({
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(label ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
+  // The focus frame is scheduled through the component's lifetime (the
+  // timer-lifetime law's React half, task 1747) — an unmount inside the frame
+  // disposes it rather than leaving it on the heap.
+  const lifetime = useViewLifetime();
 
   useEffect(() => {
     if (editing) {
       setText(label ?? "");
       // Focus after React renders the input
-      requestAnimationFrame(() => inputRef.current?.focus());
+      const frame = lifetime.requestAnimationFrame(() => inputRef.current?.focus());
+      return () => lifetime.clear(frame);
     }
-  }, [editing, label]);
+  }, [editing, label, lifetime]);
 
   // The live problem with the draft (task 1435): a key TeX cannot read back
   // (`unsafe`, a pure character test) or one another declaration claims

@@ -132,6 +132,35 @@ export function nodeViewPopulation(): string[] {
   return [...populationMemo];
 }
 
+/**
+ * The LIFETIME-RECEIVING half of the population (task 1747): every shipped
+ * plain-`.ts` module that imports the lifetime door (`view-lifetime`). The
+ * NodeView spelling is the wrong key for this question — the timer work a
+ * NodeView does was moved INTO helper modules (`label-edit-session`,
+ * `title-edit-session`, `inline-atom-grab`, `autoSizeInput`, …) that receive
+ * the lifetime at runtime yet spell neither `addNodeView(` nor a
+ * `(): NodeView {` factory, so a same-file reach never read them. A module
+ * that RECEIVES a lifetime owes it for every timer it arms, so the whole
+ * module is the region. Keyed on the IMPORT (the door), not a hand list:
+ * a new helper that takes a lifetime joins by construction.
+ *
+ * Out of this rule, by construction rather than by list: the door itself
+ * (`view-lifetime.ts` imports nothing of its own) and React files (`.tsx`
+ * and `src/hooks/**`) — those own timers through `useViewLifetime`, the
+ * law's React half, pinned by `use-view-lifetime.test.tsx`.
+ */
+export function lifetimeReceiverPopulation(): string[] {
+  const files = [...trackedFiles("src", /\.ts$/), ...trackedFiles("library", /\.ts$/)]
+    .filter((p) => !p.includes("__tests__"))
+    .map((p) => path.relative(REPO_ROOT, p))
+    .filter((f) => !f.startsWith("src/hooks/") && !f.endsWith(".d.ts"));
+  return files.filter((f) => {
+    // Comments stripped, literals KEPT: the needle is the import specifier.
+    const src = commentsStripped(fs.readFileSync(path.join(REPO_ROOT, f), "utf8"));
+    return /\bfrom\s+["'][^"']*\/view-lifetime["']/.test(src);
+  });
+}
+
 /** The names of every shared NodeView factory the population declares
  *  (`createLeafNodeView`, `createListTitleNodeView`, …). */
 export function nodeViewFactoryNames(): Set<string> {
