@@ -48,9 +48,12 @@ import {
 import {
   makeCardEventRecorder,
   recordCardEdit,
+  replaySignalFor,
   swapSlotsFor,
 } from "@/cards/lifecycle/card-event-history";
 import type { CardLifecycleSignal } from "@/cards/lifecycle/card-lifecycle-signal";
+import { reconcileCardFloat } from "@/cards/lifecycle/useCardLifecycleReconciler";
+import { cardPopKey } from "@/panels/panel-registry";
 import {
   handleTimelineUndoKey,
   ownsItsOwnUndo,
@@ -299,6 +302,52 @@ describe("the pane recorder: every lifecycle signal becomes a card event", () =>
     expect(notes.get("n1")).toEqual(note("n1"));
     ed.commands.redo();
     expect((notes.get("n1") as { archived?: boolean }).archived).toBe(true);
+  });
+
+  it("archive: Redo re-runs the pane reconcile, so the card's float closes again (task 1750)", () => {
+    const notes = memStore([note("n1")]);
+    const floats = { closeCardPopout: vi.fn(), remapCardPopKey: vi.fn() };
+    const ed = mount([P("p1", T("a"))]);
+    const base = vi.fn<(s: CardLifecycleSignal) => void>((s) => reconcileCardFloat(floats, s));
+    const sink = makeCardEventRecorder({ base, doorOf: () => notes.door, getEditor: () => ed });
+    const before = notes.get("n1");
+    notes.replace({ ...note("n1"), archived: true } as never);
+    sink({ type: "card-archived", kind: "note", id: "n1", before });
+    expect(floats.closeCardPopout).toHaveBeenCalledTimes(1);
+    ed.commands.undo(); // un-archived; the user pops it out again…
+    expect(floats.closeCardPopout).toHaveBeenCalledTimes(1);
+    ed.commands.redo(); // …and Redo archives it again: the float must close
+    expect(base).toHaveBeenLastCalledWith({ type: "card-archived", kind: "note", id: "n1" });
+    expect(floats.closeCardPopout).toHaveBeenCalledTimes(2);
+    expect(floats.closeCardPopout).toHaveBeenLastCalledWith(cardPopKey("note", "n1"));
+  });
+
+  it("replaySignalFor: Redo replays every signal as-is; Undo only the inverse where one exists", () => {
+    const signals: CardLifecycleSignal[] = [
+      { type: "card-deleted", kind: "note", id: "a", before: note("a") },
+      { type: "card-archived", kind: "note", id: "b", before: note("b") },
+      { type: "card-morphed", fromKind: "report-request", toKind: "note", id: "c", before: {} },
+    ];
+    // Every signal type is covered (a new one fails tsc at the never default).
+    const types: Record<CardLifecycleSignal["type"], true> = {
+      "card-deleted": true,
+      "card-archived": true,
+      "card-morphed": true,
+    };
+    expect(new Set(signals.map((s) => s.type))).toEqual(new Set(Object.keys(types)));
+    for (const s of signals) {
+      const { before: _before, ...bare } = s;
+      void _before;
+      expect(replaySignalFor(s, "redo")).toEqual(bare);
+    }
+    expect(replaySignalFor(signals[0], "undo")).toBeNull();
+    expect(replaySignalFor(signals[1], "undo")).toBeNull();
+    expect(replaySignalFor(signals[2], "undo")).toEqual({
+      type: "card-morphed",
+      fromKind: "note",
+      toKind: "report-request",
+      id: "c",
+    });
   });
 
   it("morph across two stores: Undo moves the record home and re-keys the pane", () => {

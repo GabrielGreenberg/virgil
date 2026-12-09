@@ -65,8 +65,10 @@ export interface CardMorphedSignal {
 }
 
 /** A card was archived (set aside; the record survives with its flag flipped).
- *  Nothing in `cardStore` is keyed on it — the signal exists so the pane can
- *  put the action on the undo timeline (task 1677). */
+ *  Nothing in `cardStore` is keyed on it; the pane closes the card's float on
+ *  it (task 1718 — the record still resolves, so no liveness scrub can) and
+ *  puts the action on the undo timeline (task 1677), whose Redo replays it
+ *  through the same sink (`replaySignalFor`, task 1750). */
 export interface CardArchivedSignal {
   type: "card-archived";
   kind: CardKind;
