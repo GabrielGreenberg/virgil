@@ -284,7 +284,11 @@ every other pending drop too):
    - **A `needs-metadata` / `needs-title` row** (or no `proposedCitekey`).
      Fill a citekey / year / title only from what the file shows. If it does
      not show it, leave the row: apply quarantines it (`_needs-metadata/` or
-     `_pending/`) through the park door, which is the honest outcome.
+     `_pending/`) through the park door, which is the honest outcome. Apply
+     decides from what the row HOLDS, not from its flags (`triage_row.py`):
+     a filled title and a real citekey (not the `unnamed-N` / `scan12`
+     placeholder) apply like any other row, and the stale flag is cleared —
+     you need not delete it.
 
    A citekey is a folder name — keep any key you edit path-safe (no `/`, `\`,
    leading `.`); apply refuses an unsafe one before writing anything.

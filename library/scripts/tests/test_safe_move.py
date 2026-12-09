@@ -133,7 +133,10 @@ def test_needs_title_park_keeps_both(tmp_path):
 
 def test_needs_metadata_quarantine_keeps_both(tmp_path):
     lib = _lib(tmp_path)
-    row = {"filename": "download.pdf", "flags": ["needs-metadata"]}
+    # A title, so the content-derived verdict (task 1741) is needs-METADATA
+    # alone — a row lacking both parks as needs-title, as a batch row does.
+    row = {"filename": "download.pdf", "flags": ["needs-metadata"],
+           "proposedFields": {"title": "Some Title"}}
     _drop_twice(lib, row, lib / "unsorted" / "_needs-metadata")
     parked = [i["parkedAs"] for i in _inbox(lib) if i["kind"] == "triage-needs-metadata"]
     assert parked[-1] == "unsorted/_needs-metadata/download (2).pdf"

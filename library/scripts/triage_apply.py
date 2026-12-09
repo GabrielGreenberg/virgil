@@ -43,6 +43,11 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from work_identity import norm_year  # noqa: E402  (task 1485: one year parser)
+from triage_row import (  # noqa: E402  (task 1741: content-derived flags)
+    reconcile_content_flags,
+    row_needs_metadata,
+    row_needs_title,
+)
 from queue_slot import (  # noqa: E402
     ALREADY_QUEUED,
     CLAIM_ADDRESS_STATUSES,
@@ -772,8 +777,19 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
     if "unsupported-ext" in flags or "error" in flags:
         return {"status": "skipped", "summary": f"{filename}: {','.join(flags)}"}
 
+    # ── Content-derived flags (task 1741): `needs-title` / `needs-metadata`
+    # are decided from what the row HOLDS now, not from the flag the batch
+    # raised when it proposed the row — a reviewer who filled a flagged row
+    # by hand (as both triage skills tell them to) is not quarantined by the
+    # stale flag. `triage_row` states the rule once.
+    review_cleared = reconcile_content_flags(row)
+    flags = row["flags"]
+    review_note = (
+        f" [{', '.join(review_cleared)} flag cleared by review]" if review_cleared else ""
+    )
+
     # ── Needs-title: park in _pending, notify, no queue ──────────────
-    if "needs-title" in flags:
+    if row_needs_title(row):
         pending = library / "unsorted" / "_pending"
         parked, note = _park(src, pending, library)
         append_inbox_item(library, {
@@ -788,7 +804,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
     # ── Needs-metadata: quarantine to _needs-metadata/ instead of
     # minting `papers/unnamed-N/` garbage directories. See
     # 2026-05-16-triage-no-name-pdfs.md.
-    if "needs-metadata" in flags or not row.get("proposedCitekey"):
+    if row_needs_metadata(row):
         quarantine = library / "unsorted" / "_needs-metadata"
         parked, note = _park(src, quarantine, library)
         append_inbox_item(library, {
@@ -807,7 +823,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
         }
 
     # ── Normal flow: bib stub + file move + queue ──────────────────────
-    citekey = row.get("proposedCitekey", "")
+    citekey = (row.get("proposedCitekey") or "").strip()
     entry_type = row.get("proposedType") or "article"
     proposed_fields = dict(row.get("proposedFields", {}) or {})
 
@@ -888,7 +904,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
         queue_note = f" — supersedes the held .{held_ext} (reindex queued; .{held_ext} kept as archive)" + queue_note
     elif held_ext:
         queue_note = f" — kept as archive; the held .{held_ext} source remains canonical (nothing queued)"
-    triaged_summary += queue_note
+    triaged_summary += queue_note + review_note
     if duplicate_of:
         triaged_summary += f" [duplicateOf {duplicate_of} — flagged for review]"
     append_inbox_item(library, {
@@ -905,7 +921,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
         status = "triaged"
     result = {
         "status": status,
-        "summary": f"{filename} → {citekey} ({entry_type}){queue_note}",
+        "summary": f"{filename} → {citekey} ({entry_type}){queue_note}{review_note}",
     }
     if duplicate_of:
         result["duplicateOf"] = duplicate_of
@@ -996,9 +1012,8 @@ def main() -> int:
                         f"variant-copy stripped: parent {sib!r} had "
                         f"{sibling_counter[sib]} children (cluster-size guard)"
                     ]
-                    # If we have no citekey at all now, mark for quarantine.
-                    if not r.get("proposedCitekey"):
-                        r["flags"].append("needs-metadata")
+                    # No citekey of its own now → apply_row's content-derived
+                    # `needs-metadata` verdict (triage_row) quarantines it.
 
     # Build the work-identity guard index ONCE for the whole apply run (a full
     # master.bib + catalog scan is expensive; every row's intake guard reuses

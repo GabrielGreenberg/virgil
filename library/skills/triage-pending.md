@@ -156,11 +156,16 @@ directory).
    clearly-book filename; a SEP entry without `sep` flag; a citekey
    collision with `master.bib`). Edit the JSONL in place when you find
    issues — the apply script reads whatever you give it, which is exactly
-   why an edit must never INVENT anything. For a `needs-metadata` row (or
-   any row with no `proposedCitekey`), fill a citekey / year / field only
-   from what the file itself shows; if it does not show it, leave the row
-   as it is — apply quarantines it to `unsorted/_needs-metadata/` with a
-   `triage-needs-metadata` notification, which is the honest outcome.
+   why an edit must never INVENT anything. For a `needs-metadata` or
+   `needs-title` row (or any row with no `proposedCitekey`), fill a
+   citekey / year / title only from what the file itself shows; if it does
+   not show it, leave the row as it is — apply quarantines it to
+   `unsorted/_needs-metadata/` (or parks it in `unsorted/_pending/`) with a
+   `triage-needs-metadata` / `triage-needs-title` notification, which is the
+   honest outcome. Apply decides from what the row HOLDS, not from its flags
+   (`triage_row.py`): a filled title and a real citekey (not the
+   `unnamed-N` / `scan12` placeholder) apply like any other row, and the
+   stale flag is cleared — you need not delete it.
    That is the find-or-surface rule
    ([_find-or-surface.md](_find-or-surface.md)), the same one the
    `--llm-rescue` prompt carries.
