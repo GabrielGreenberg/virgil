@@ -106,13 +106,12 @@ export function StaticBorrowedText({
   if (html === null) {
     // Refusal path: the scope's schema can't represent this body — show the
     // faithful plain-text projection rather than a blank (task-308 class).
+    // Same wrapper class surface + `<p>` as the T1 HTML / T0 summary, so a
+    // refused body sits in the SAME box (`.tiptap p` line-height the clamp
+    // ceiling is sized for, `.tiptap` white-space) — task 1749.
     return (
-      <div
-        className={`rtf-content rtf-content-${variant} static-borrowed-text`}
-        style={style}
-        data-static-borrowed="fallback"
-      >
-        {richJsonToPlainText(value)}
+      <div className={staticBodyClass(variant)} style={style} data-static-borrowed="fallback">
+        <p>{richJsonToPlainText(value)}</p>
       </div>
     );
   }
@@ -131,9 +130,10 @@ export function StaticBorrowedText({
   );
 }
 
-/** The class surface every static borrowed body shares — the T1 HTML body
- *  and the T0 summary alike — so the tier swap changes content, not box. */
-function staticBodyClass(variant: "footnote" | "note"): string {
+/** The class surface every static borrowed body shares — the T1 HTML body,
+ *  the T1 refusal fallback and the T0 summary alike — so the tier swap
+ *  changes content, not box. Exported for the tier-box contract test. */
+export function staticBodyClass(variant: "footnote" | "note"): string {
   return `tiptap rtf-content rtf-content-${variant} borrowed-main-text static-borrowed-text`;
 }
 

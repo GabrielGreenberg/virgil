@@ -533,7 +533,13 @@ export function ExampleCard({
                signature and the collapsed-projection test's discriminator. */
             <div
               data-example-tier="static"
-              style={{ ...bodyStyle, ...compressedBodyStyle(compressedLines) }}
+              style={{
+                ...bodyStyle,
+                // Clamp at the SAME line the near tier's grid clamp uses
+                // (`BORROWED_LINE_HEIGHT`), so near-zone promotion/demotion
+                // swaps content, not box — no reflow while scrolling (task 1749).
+                ...compressedBodyStyle(compressedLines, { lineHeight: BORROWED_LINE_HEIGHT }),
+              }}
             >
               <span className="mr-2">({example.number || "?"})</span>
               {firstBodyLine(example) || <CardEmptyText kind="example" />}
