@@ -46,7 +46,7 @@ import { heldCopyOf, isDormantLink, markDormant } from "./dormant";
 import { generateEntityId } from "@/lib/uuid";
 import { transactionAdmitted } from "@/lib/tiptap/transaction-admitted";
 import { isHistoryCompanionArmed } from "@/lib/tiptap/history-companions";
-import { joinFreshCardEvent } from "@/lib/tiptap/card-history-event";
+import { joinOwningCardEvent } from "@/lib/tiptap/card-history-event";
 import {
   linkCardKeyFromToken,
   linkIdSelector,
@@ -498,15 +498,22 @@ function dispatchLinkedAnchorMark(
   editor: Editor,
   range: { from: number; to: number },
   attrs: Record<string, unknown> | null,
-  opts: { history: boolean; ignoreReadOnly?: boolean },
+  opts: { history: boolean; ignoreReadOnly?: boolean; stripsAnchorId?: string },
 ): boolean {
   const tr = editor.state.tr;
   const admitted = writeLinkedAnchorMark(tr, range, attrs);
   if (!admitted) return false;
-  // A STRIP made right after a card event (task 1677 — a deleted card's own
-  // mark) joins that event, so one Undo brings the mark and its card back
-  // together. Only strips: a stamp is never a card event's consequence.
-  const joined = attrs === null && !opts.history && tr.docChanged && joinFreshCardEvent(editor, tr);
+  // A STRIP of a mark the newest card event's records OWN (task 1677 — a
+  // deleted card's own mark) joins that event, so one Undo brings the mark and
+  // its card back together. Ownership, never proximity (task 1751): a strip of
+  // any other card's mark stays out of history however soon it follows. Only
+  // strips: a stamp is never a card event's consequence.
+  const joined =
+    attrs === null &&
+    !opts.history &&
+    tr.docChanged &&
+    opts.stripsAnchorId !== undefined &&
+    joinOwningCardEvent(editor, tr, opts.stripsAnchorId);
   if (!opts.history && !joined) tr.setMeta("addToHistory", false);
   if (opts.ignoreReadOnly) tr.setMeta("ignoreReadOnly", true);
   if (tr.docChanged) editor.view.dispatch(tr);
@@ -524,6 +531,10 @@ function dispatchLinkedAnchorMark(
  * armed (`withHistoryCompanion`) — the card side then IS on the undo stack,
  * bound to this very event, so the strip enters history with it and an Undo
  * brings the mark and its card back together.
+ *
+ * And the card-event join (tasks 1677 / 1751): a strip of a mark whose owning
+ * record the editor's NEWEST card event holds joins that event — the record
+ * and its mark come back together on Undo (`joinOwningCardEvent`).
  */
 function removeLinkedAnchorMark(
   editor: Editor,
@@ -535,6 +546,7 @@ function removeLinkedAnchorMark(
   dispatchLinkedAnchorMark(editor, range, null, {
     history: isHistoryCompanionArmed(editor),
     ignoreReadOnly: opts?.ignoreReadOnly,
+    stripsAnchorId: anchorId,
   });
 }
 

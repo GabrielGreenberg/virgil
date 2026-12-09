@@ -37,7 +37,6 @@ import { releaseModeB } from "@/components/drop-mode/util/mode-b-release";
 import type { DropCtx, ParagraphAnchorApi, Placement } from "@/components/drop-mode/types";
 import { buildFloatKey } from "@/floats/float-key";
 import {
-  CARD_EVENT_JOIN_MS,
   cardSwapCompanion,
   putCardImage,
   readCardImage,
@@ -46,6 +45,7 @@ import {
   type CardRecordDoor,
 } from "@/lib/tiptap/card-history-event";
 import {
+  anchorIdsOwnedBy,
   makeCardEventRecorder,
   recordCardEdit,
   replaySignalFor,
@@ -54,6 +54,7 @@ import {
 import type { CardLifecycleSignal } from "@/cards/lifecycle/card-lifecycle-signal";
 import { reconcileCardFloat } from "@/cards/lifecycle/useCardLifecycleReconciler";
 import { cardPopKey } from "@/panels/panel-registry";
+import { deleteMarginItem, type MarginItemHandlers } from "@/cards/delete-margin-item";
 import {
   handleTimelineUndoKey,
   ownsItsOwnUndo,
@@ -229,7 +230,7 @@ describe("a deleted card's own mark strip joins its card event", () => {
     const store = memStore([note("n1")]);
     const before = store.door.read("n1");
     store.remove("n1");
-    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]));
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]), { owns: ["a1"] });
     removeLinkedAnchor(ed, "a1"); // deleteMarginItem's order: delete, then strip
     expect(anchorIds(ed)).toEqual([]);
     expect(undoDepth(ed.state)).toBe(1); // ONE event
@@ -243,17 +244,47 @@ describe("a deleted card's own mark strip joins its card event", () => {
     expect(store.ids()).toEqual([]);
   });
 
-  it("a strip long after the card event stays out of history (task 933 unchanged)", () => {
+  // Task 1751 — ownership, never proximity. The join used to be "any strip
+  // within 1500 ms of the newest card event", whoever recorded it.
+  it("its own strip joins however LATE it arrives (a reaper effect, an awaited dialog)", () => {
     vi.useFakeTimers();
-    const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n9"), T(" here."))]);
+    const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n1"), T(" here."))]);
     const store = memStore([note("n1")]);
     const before = store.door.read("n1");
     store.remove("n1");
-    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]));
-    vi.advanceTimersByTime(CARD_EVENT_JOIN_MS + 1);
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]), { owns: ["a1"] });
+    vi.advanceTimersByTime(60_000);
     removeLinkedAnchor(ed, "a1");
     expect(undoDepth(ed.state)).toBe(1);
+    ed.commands.undo();
+    expect(anchorIds(ed)).toEqual(["a1"]);
+    expect(store.ids()).toEqual(["n1"]);
+  });
+
+  it("a strip of a mark the event does NOT own stays out of history, however soon (task 933 unchanged)", () => {
+    const ed = mount([P("p1", T("moved "), MARKED("words", "a9", "n9"), T(" here."))]);
+    const store = memStore([note("n1")]);
+    const before = store.door.read("n1");
+    store.remove("n1");
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]), { owns: ["a1"] });
+    removeLinkedAnchor(ed, "a9"); // immediately — no window would have kept it out
+    expect(undoDepth(ed.state)).toBe(1);
     ed.commands.undo(); // pops the card event only
+    expect(store.ids()).toEqual(["n1"]);
+    expect(anchorIds(ed)).toEqual([]);
+  });
+
+  it("an owned strip after a text edit entered history does not join (the event is no longer newest)", () => {
+    const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n1"), T(" here."))]);
+    const store = memStore([note("n1")]);
+    const before = store.door.read("n1");
+    store.remove("n1");
+    recordCardEvent(ed, cardSwapCompanion([{ door: store.door, id: "n1", image: before }]), { owns: ["a1"] });
+    typeAtEnd(ed, "!");
+    removeLinkedAnchor(ed, "a1");
+    expect(undoDepth(ed.state)).toBe(2);
+    ed.commands.undo(); // the typing
+    ed.commands.undo(); // the card event — the mark stays stripped
     expect(store.ids()).toEqual(["n1"]);
     expect(anchorIds(ed)).toEqual([]);
   });
@@ -262,6 +293,14 @@ describe("a deleted card's own mark strip joins its card event", () => {
     const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n1"), T(" here."))]);
     removeLinkedAnchor(ed, "a1");
     expect(undoDepth(ed.state)).toBe(0);
+  });
+
+  it("anchorIdsOwnedBy reads every ranged Mode-B anchor off the held records", () => {
+    const ed = mount([P("p1", T("the passage here")), P("p2", T("there"))]);
+    const rec = createLinkedAnchor(ed, "note", { from: 2, to: 12 }, "n1")!;
+    const ranged = setTextAnchorLink({ ...note("n1") } as never, "note", rec.anchorId, rec.text);
+    const paraOnly = addTextObjectLink({ ...note("n2") } as never, "note", "p2");
+    expect(anchorIdsOwnedBy([ranged, paraOnly, null, { id: "x", links: ["p1"] }])).toEqual([rec.anchorId]);
   });
 });
 
@@ -390,22 +429,85 @@ describe("the pane recorder: every lifecycle signal becomes a card event", () =>
   });
 });
 
+// Task 1751 — the uncovered door the audit found: a multi-anchor marker detach
+// records no card event of its own, so pre-1751 its strip JOINED whatever card
+// event an earlier gesture had recorded within 1500 ms.
+describe("task 1751 — a strip joins only the event that owns its mark", () => {
+  it("delete A, then detach one marker of multi-anchored B: Undo restores A and A's mark, NOT B's", async () => {
+    const ed = mount([P("p1", T("the passage here")), P("p2", T("other words here")), P("p3", T("third"))]);
+    const recA = createLinkedAnchor(ed, "note", { from: 2, to: 12 }, "nA")!;
+    const recB = createLinkedAnchor(ed, "note", { from: 20, to: 30 }, "nB")!;
+    const cardA = setTextAnchorLink({ ...note("nA") } as never, "note", recA.anchorId, recA.text);
+    let cardB = addTextObjectLink(
+      setTextAnchorLink({ ...note("nB") } as never, "note", recB.anchorId, recB.text),
+      "note",
+      "p3",
+    ) as CardWithLinks & { id: string };
+    const notes = memStore([cardA as never]);
+    const sink = makeCardEventRecorder({ base: () => {}, doorOf: () => notes.door, getEditor: () => ed });
+    const depth = undoDepth(ed.state); // the two stamps above are edits of their own
+
+    // Gesture 1 — delete A: the executor signals, the store drops it, the
+    // delete door strips A's own mark (which JOINS A's event).
+    sink({ type: "card-deleted", kind: "note", id: "nA", before: cardA });
+    notes.remove("nA");
+    removeLinkedAnchor(ed, recA.anchorId);
+    expect(undoDepth(ed.state)).toBe(depth + 1);
+
+    // Gesture 2, at once — × on B's ranged marker through the REAL margin door.
+    const rangedLink = cardB.links!.find((l) => getTextAnchor({ links: [l] } as CardWithLinks))!;
+    const handlers = {
+      findCard: (id: string) => (id === "nB" ? cardB : undefined),
+      cards: [cardB],
+      contentKind: "note",
+      unanchor: () => {},
+      detach: () => {
+        cardB = { ...cardB, links: cardB.links!.filter((l) => l !== rangedLink) };
+      },
+      reanchor: () => {},
+      delete: async () => true,
+    } as unknown as MarginItemHandlers;
+    await deleteMarginItem({
+      kind: "note",
+      cardId: "nB",
+      paragraphId: "p2",
+      anchorPids: ["p2", "p3"],
+      sources: [{ linkId: rangedLink.id, pid: null, anchorId: recB.anchorId }],
+      handlers,
+      confirm: async () => true,
+      editor: ed,
+      mayMutate: () => true,
+    });
+    expect(anchorIds(ed)).toEqual([]);
+    expect(getTextAnchor(cardB)).toBeNull();
+    expect(undoDepth(ed.state)).toBe(depth + 1); // the detach's strip opened no event…
+
+    ed.commands.undo(); // …and joined none: Undo is A's alone
+    expect(notes.ids()).toEqual(["nA"]);
+    expect(anchorIds(ed)).toEqual([recA.anchorId]); // B's mark is NOT resurrected
+  });
+});
+
 describe("a card MOVED to another paragraph (a drop) is an event too", () => {
   it("one Undo puts the card's links AND its old mark back; Redo moves it again", () => {
     const ed = mount([P("p1", T("moved "), MARKED("words", "a1", "n1"), T(" here.")), P("p2", T("there"))]);
-    const store = memStore([{ ...note("n1"), links: ["p1"] }]);
+    // The record OWNS the mark (its ranged link carries `a1`) — what lets the
+    // strip join the move's event (task 1751: ownership, not proximity).
+    const anchored = setTextAnchorLink({ ...note("n1") } as never, "note", "a1", "words");
+    const moved = addTextObjectLink({ ...note("n1") } as never, "note", "p2");
+    const store = memStore([anchored as never]);
     // The drop path's order: record, strip the old mark, rewrite the links.
     expect(recordCardEdit(ed, store.door, "n1")).toBe(true);
     removeLinkedAnchor(ed, "a1");
-    store.replace({ ...note("n1"), links: ["p2"] } as never);
+    store.replace(moved as never);
     expect(undoDepth(ed.state)).toBe(1);
 
     ed.commands.undo();
     expect(anchorIds(ed)).toEqual(["a1"]);
-    expect(store.get("n1")).toEqual({ ...note("n1"), links: ["p1"] });
+    expect(store.get("n1")).toEqual(anchored);
     ed.commands.redo();
     expect(anchorIds(ed)).toEqual([]);
-    expect(store.get("n1")).toEqual({ ...note("n1"), links: ["p2"] });
+    expect(store.get("n1")).toEqual(moved);
   });
 
   it("a card its door does not hold records nothing", () => {

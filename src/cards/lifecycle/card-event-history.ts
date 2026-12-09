@@ -26,9 +26,9 @@
 import { CARD_REGISTRY } from "@/cards/card-registry";
 import { cardHasContent } from "@/cards/has-content";
 import type { CardKind } from "@/cards/types";
+import { isRangedModeB, type Link } from "@/links/_shared/types";
 import {
   cardSwapCompanion,
-  forgetFreshCardEvent,
   recordCardEvent,
   type CardRecordDoor,
   type CardSwapSlot,
@@ -80,6 +80,30 @@ export function swapSlotsFor(
     if (toDoor !== door) slots.push({ door: toDoor, id: signal.id, image: null });
   }
   return slots;
+}
+
+/**
+ * The `linkedAnchor` ids the records an event holds OWN — every ranged Mode-B
+ * link's anchor (task 2026-12-09-1751). Only a strip of one of these marks may
+ * join the event, so Undo restores a mark only together with a record that
+ * owns it. Every recording door here passes it, read off the SAME images the
+ * swap holds, so what may join is what the event can restore.
+ */
+export function anchorIdsOwnedBy(records: readonly unknown[]): string[] {
+  const out: string[] = [];
+  for (const record of records) {
+    const links = (record as { links?: unknown } | null)?.links;
+    if (!Array.isArray(links)) continue;
+    for (const link of links as Link[]) {
+      if (link && typeof link === "object" && isRangedModeB(link)) out.push(link.anchor.textRange.anchorId);
+    }
+  }
+  return out;
+}
+
+/** The ownership a swap's held images declare. */
+function ownershipOf(slots: readonly CardSwapSlot[]): { owns: string[] } {
+  return { owns: anchorIdsOwnedBy(slots.map((s) => s.image?.record)) };
 }
 
 /**
@@ -140,6 +164,7 @@ export function makeCardEventRecorder(deps: CardEventRecorderDeps): CardLifecycl
           const replay = replaySignalFor(signal, direction);
           if (replay) base(replay);
         }),
+        ownershipOf(slots),
       );
     } catch (err) {
       console.error("[card-event-history] record failed", err);
@@ -165,9 +190,11 @@ export function makeCardEventRecorder(deps: CardEventRecorderDeps): CardLifecycl
  * Put an imminent edit of card `id`'s record on `editor`'s undo timeline: the
  * event holds the record `door` holds NOW; Undo puts it back, Redo restores the
  * edited one. Returns whether an event was recorded (false when the door holds
- * no such card, or the editor has no view/history to bind to). When it returns
- * false, the editor's fresh card event is FORGOTTEN: a mark strip this gesture
- * makes next must not join an earlier gesture's event (task 1722).
+ * no such card, or the editor has no view/history to bind to). The event owns
+ * the marks of the record it holds, so the old mark's strip that follows joins
+ * it; a move that records nothing has no event of its own to join, and its
+ * strip cannot join an EARLIER gesture's event, which does not own the mark
+ * (task 1751 — pre-1751 this door had to forget the fresh event by hand).
  */
 export function recordCardEdit(
   editor: EditorLike | null | undefined,
@@ -176,7 +203,7 @@ export function recordCardEdit(
 ): boolean {
   if (!editor) return false;
   const image = door.read(id);
-  const recorded = image ? recordCardEvent(editor, cardSwapCompanion([{ door, id, image }])) : false;
-  if (!recorded) forgetFreshCardEvent(editor);
-  return recorded;
+  if (!image) return false;
+  const slots: CardSwapSlot[] = [{ door, id, image }];
+  return recordCardEvent(editor, cardSwapCompanion(slots), ownershipOf(slots));
 }

@@ -19,9 +19,21 @@
 // redo stack — all by the history's own rules, nothing re-implemented.
 //
 // A mark strip that is the card action's own consequence (a deleted note's
-// highlight) JOINS the card event (`joinFreshCardEvent`), so one Undo brings
+// highlight) JOINS the card event (`joinOwningCardEvent`), so one Undo brings
 // the mark and its card back together — never the mark alone (task 933's
 // reason for keeping such strips out of history).
+//
+// WHICH strips join is decided by OWNERSHIP, never by proximity (task
+// 2026-12-09-1751). The recording door names the `linkedAnchor` ids its event's
+// records own (`owns`); a strip joins only when the mark it removes is one of
+// them. Undo then restores a mark only together with a record that owns it —
+// the invariant task 933 protects — whatever gesture the strip came from and
+// however long it took to arrive (an awaited dialog chain, a reaper effect a
+// render later). Pre-1751 any strip within 1500 ms joined the newest event,
+// whoever recorded it; doors that recorded nothing had to opt out one by one
+// (`forgetFreshCardEvent`, the drop door only), and a multi-anchor detach right
+// after a delete joined the delete's event — one Undo resurrected the detached
+// link's mark with no link behind it.
 //
 // The card side is a SWAP ({@link cardSwapCompanion}): the event holds the
 // records the action replaced; Undo puts them back and keeps what it took off
@@ -79,22 +91,26 @@ interface EditorLike {
   readonly isDestroyed?: boolean;
 }
 
-/** The card event an editor JUST recorded: the done-stack depth it left and
- *  when. A later transaction may join it only while both still hold. */
+/** The card event an editor JUST recorded: the done-stack depth it left, its
+ *  transaction, and the `linkedAnchor` ids its records own. A later strip may
+ *  join it only while the depth still holds AND it removes one of those marks. */
 interface Fresh {
   depth: number;
-  at: number;
   tr: Transaction;
+  owns: ReadonlySet<string>;
 }
 const FRESH = new WeakMap<object, Fresh>();
 
-/** How long after a card event its own consequences (a mark strip the same
- *  gesture makes) may still join it. Generous for an awaited dialog chain,
- *  short enough that an unrelated later strip never does. */
-export const CARD_EVENT_JOIN_MS = 1500;
-
 function keyOf(editor: EditorLike): object | null {
   return editor.view ?? null;
+}
+
+/** What a card event's records own in the document. */
+export interface CardEventOwnership {
+  /** The `linkedAnchor` ids of the marks the event's records own — the ONLY
+   *  marks whose strip may join the event. Omitted: none (an event over a
+   *  record with no mark, e.g. an example's source row). */
+  owns?: Iterable<string>;
 }
 
 /**
@@ -102,10 +118,15 @@ function keyOf(editor: EditorLike): object | null {
  * `companion` as its card side. Returns whether an event was recorded (false
  * for an editor without a view or history — nothing to bind to).
  */
-export function recordCardEvent(editor: EditorLike, companion: HistoryCompanion): boolean {
+export function recordCardEvent(
+  editor: EditorLike,
+  companion: HistoryCompanion,
+  ownership: CardEventOwnership = {},
+): boolean {
   const view = editor.view;
   if (!view || editor.isDestroyed) return false;
   let recorded = false;
+  let fresh = null as Fresh | null; // assigned inside the companion scope
   withHistoryCompanion(editor, companion, () => {
     const tr = editor.state.tr.step(new CardEventStep());
     tr.setMeta(CARD_EVENT_META, true);
@@ -115,43 +136,37 @@ export function recordCardEvent(editor: EditorLike, companion: HistoryCompanion)
     view.dispatch(tr);
     const after = undoDepth(view.state);
     recorded = after > before;
-    if (recorded) FRESH.set(view, { depth: after, at: Date.now(), tr });
+    if (recorded) fresh = { depth: after, tr, owns: new Set(ownership.owns ?? []) };
   });
+  // Only the NEWEST event may still grow: a new one replaces the slot. A
+  // record that fails leaves it — ownership, not the slot, keeps a later
+  // strip out of an event that does not own its mark.
+  if (fresh) FRESH.set(view, fresh);
   return recorded;
 }
 
 /**
- * If `editor`'s newest undo event is a card event recorded moments ago with
- * nothing entering history since, the transaction `tr` (the same gesture's
- * consequence — a mark strip) JOINS it: it enters history inside that event,
- * so one Undo reverts both. Returns whether `tr` was joined (the caller then
- * must not mark it `addToHistory: false`).
+ * The strip `tr` of the mark `anchorId` JOINS `editor`'s newest undo event
+ * when that event is a card event whose records OWN the mark and nothing has
+ * entered history since: it enters history inside that event, so one Undo
+ * reverts both and the mark returns only with a record that owns it. Returns
+ * whether `tr` was joined (the caller then must not mark it
+ * `addToHistory: false`).
  */
-export function joinFreshCardEvent(editor: EditorLike, tr: Transaction): boolean {
+export function joinOwningCardEvent(editor: EditorLike, tr: Transaction, anchorId: string): boolean {
   const key = keyOf(editor);
   if (!key) return false;
   const fresh = FRESH.get(key);
   if (!fresh) return false;
-  if (Date.now() - fresh.at > CARD_EVENT_JOIN_MS || undoDepth(editor.state) !== fresh.depth) {
+  if (undoDepth(editor.state) !== fresh.depth) {
     FRESH.delete(key);
     return false;
   }
+  if (!fresh.owns.has(anchorId)) return false;
   // `appendedTransaction` makes prosemirror-history add the steps to the
   // CURRENT event instead of opening a new one.
   tr.setMeta("appendedTransaction", fresh.tr);
   return true;
-}
-
-/**
- * Forget `editor`'s fresh card event, so nothing joins it any more. For a
- * gesture that recorded NO event of its own but is about to strip a mark
- * (task 1722): without this, the strip would join whatever card event an
- * EARLIER gesture recorded moments ago, and undoing that one would bring back
- * a mark this gesture had released.
- */
-export function forgetFreshCardEvent(editor: EditorLike): void {
-  const key = keyOf(editor);
-  if (key) FRESH.delete(key);
 }
 
 /** One store's record door — what a card event needs to swap a card. */

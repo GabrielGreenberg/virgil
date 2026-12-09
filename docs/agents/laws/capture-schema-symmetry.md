@@ -477,10 +477,16 @@ stack — the history's own rules.
   (`readRecord` / `putRecord` on `DormantDoors`): Undo puts the pre-image back
   and keeps what it took off; Redo swaps again. A morph across two stores swaps
   two slots and re-keys the pane's selection / float keys.
-- **A deleted card's own mark strip JOINS its card event** (`joinFreshCardEvent`,
-  `appendedTransaction`): within `CARD_EVENT_JOIN_MS` and with nothing entered
-  in history since, so one Undo returns mark and card together. Any other
-  lifecycle strip stays out of history (task 933).
+- **A deleted card's own mark strip JOINS its card event** (`joinOwningCardEvent`,
+  `appendedTransaction`): the recording door names the `linkedAnchor` ids its
+  event's records OWN (`anchorIdsOwnedBy` over the swap's held images), and a
+  strip joins the NEWEST card event only when that event owns the stripped mark
+  and nothing has entered history since — so one Undo returns mark and card
+  together, and a mark comes back only with a record that owns it. Ownership,
+  NEVER proximity (task 1751): pre-1751 any strip within 1500 ms joined, whoever
+  recorded the event, and a multi-anchor marker detach right after a card delete
+  made one Undo restore the detached link's mark with no link behind it. Any
+  other lifecycle strip stays out of history (task 933).
 - **A card MOVE** (a paragraph-side drop, outside the executor) records through
   `recordCardEdit(editor, api.record, id)` — the record door the kind's drop
   adapter CARRIES (`ParagraphAnchorApi.record`, REQUIRED, task 1722) — called
@@ -489,9 +495,10 @@ stack — the history's own rules.
   parallel to the drop-spec registry; the archive kind is re-anchorable but in
   no carrying store, so its move recorded nothing and Cmd-Z undid the user's
   previous edit. Every store reads and puts through ONE `readCardImage` / `putCardImage`
-  (`card-history-event.ts`). A record that fails FORGETS the fresh card event
-  (`forgetFreshCardEvent`), so the gesture's strip can never join an EARLIER
-  gesture's event.
+  (`card-history-event.ts`). A move that records nothing has no event of its
+  own, and its strip cannot join an EARLIER gesture's event because that event
+  does not own the mark (pre-1751 this door alone opted out by hand,
+  `forgetFreshCardEvent` — deleted with the time window).
 - **Not recorded:** a blank card of a content kind (the pristine discard), inline
   atoms (their removal is a text edit). A lifecycle event (delete / archive /
   morph) of a kind with no carrying store (an archive snippet's own delete) is
