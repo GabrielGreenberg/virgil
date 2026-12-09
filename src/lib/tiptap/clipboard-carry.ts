@@ -88,10 +88,6 @@ import { expandCascadeRange } from "@/text-objects/delete-range";
  *  (never pasted) as MISSING: released, reads unanchored (task 1329). */
 export const CLIPBOARD_HOLDING_PREFIX = "clip:";
 
-export function isClipboardHoldingId(id: string | null | undefined): boolean {
-  return typeof id === "string" && id.startsWith(CLIPBOARD_HOLDING_PREFIX);
-}
-
 /** What a cut took to the clipboard. */
 interface HeldCut {
   id: string;
@@ -296,7 +292,7 @@ export const ClipboardCarry = Extension.create<ClipboardCarryOptions>({
               const data = (event as ClipboardEvent).clipboardData;
               const range = data ? wholeBlockCutRange(view.state) : null;
               const slice = range ? view.state.doc.slice(range.from, range.to) : sel.content();
-              const id = `${CLIPBOARD_HOLDING_PREFIX}${generateShortId()}`;
+              const id = CLIPBOARD_HOLDING_PREFIX + generateShortId();
               const wholeUuids = wholeBlockUuids(slice);
               const anchorIds = sliceAnchorIds(slice);
               const schema = view.state.schema;

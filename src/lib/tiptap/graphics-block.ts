@@ -20,14 +20,9 @@ export {
   freshGraphicsBlockAttrs,
 } from "./figure-attrs";
 export type { FreshGraphicsBlockAttrs } from "./figure-attrs";
-// CHIP 6a: graphics insertion is ONE implementation — `graphicsRun` in the
-// action registry (INSERT via the shared `smartInsertBlock`, DA-2, then open the
-// source popover). This standalone helper DELEGATES to it, the graphics twin of
-// `insertFigureBlock`'s delegation to `figureRun`.
-import {
-  graphicsRun,
-  type ActionContext,
-} from "@/lib/actions/action-registry";
+// Graphics INSERTION has exactly one door: `graphicsRun` in the action
+// registry, the twin of `figureRun` (see figure-block.ts for why no standalone
+// insert helper lives here — task 638, task 1746).
 
 // `graphicsBlock` — represents a standalone `\includegraphics` that lives
 // at block level (not inside a `\begin{figure}` env). Common in informal
@@ -99,34 +94,4 @@ export interface GraphicsPopoverSeed {
   uuid: string | null;
   pos: number;
   rect: DOMRect;
-}
-
-/**
- * Insert a fresh `graphicsBlock` and open its source popover — the graphics twin
- * of `insertFigureBlock` (CHIP 6a). DELEGATES to the registry's `graphicsRun`
- * (the ONE graphics creator: INSERT via the shared `smartInsertBlock`, DA-2, then
- * open the source popover), building a view-only `ActionContext` off the live
- * selection and threading `onOpenPopover` as `ctx.openFigurePopover`. The dual-
- * use `virgil-figure-click` split is owned by `graphicsRun`; the EDIT listener is
- * untouched.
- */
-export function insertGraphicsBlock(
-  editor: Editor,
-  onOpenPopover?: (seed: GraphicsPopoverSeed) => void,
-): void {
-  const ctx: ActionContext = {
-    editor,
-    view: editor.view,
-    ref: {
-      kind: "selection",
-      from: editor.state.selection.from,
-      to: editor.state.selection.to,
-      paragraphId: "",
-    },
-    surface: "lightning",
-    ...(onOpenPopover
-      ? { openFigurePopover: onOpenPopover as ActionContext["openFigurePopover"] }
-      : {}),
-  };
-  graphicsRun(ctx);
 }

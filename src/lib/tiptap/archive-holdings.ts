@@ -73,7 +73,8 @@ export function holdingsOf(snippets: readonly ArchivedSnippet[]): ArchiveHolding
   return uuids.size === 0 && anchorIds.size === 0 ? NO_HOLDINGS : { uuids, anchorIds };
 }
 
-/** Do holdings answer THIS removal at all? Only when the batch is the REDO OF
+/* THE ARCHIVE SCOPE (`holdingsScopeOf`'s `"archive"` answer, below).
+ *  Archive holdings answer a removal only when the batch is the REDO OF
  *  AN ARCHIVE — the one removal that re-enacts the archive without saying so.
  *
  *  A snippet stays un-retired through an Undo of its archive (pinned on
@@ -89,9 +90,6 @@ export function holdingsOf(snippets: readonly ArchivedSnippet[]): ArchiveHolding
  *  stacks and marks the transaction that redoes it. Every guard that consults
  *  the registry asks this first, so all of them give one answer per batch.
  *  O(batch). */
-export function holdingsApplyTo(transactions: readonly Transaction[]): boolean {
-  return holdingsScopeOf(transactions) !== null;
-}
 
 /** WHICH holdings answer this removal (task 1557) — the one question every
  *  guard asks, so all of them give one answer per batch:

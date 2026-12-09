@@ -20,7 +20,7 @@ import {
   HOLDING_RELEASED_EVENT,
   TEXTOBJECT_ORPHANED_EVENT,
 } from "@/lib/tiptap/orphan-events";
-import { isClipboardHoldingId } from "@/lib/tiptap/clipboard-carry";
+import { CLIPBOARD_HOLDING_PREFIX } from "@/lib/tiptap/clipboard-carry";
 
 const DOC = "doc-cut";
 
@@ -171,7 +171,7 @@ describe("cut carries a passage's cards to its paste (task 1557)", () => {
     // naming the same clipboard holding.
     const holdings = new Set(archived.map((a) => a.snippetId));
     expect(holdings.size).toBe(1);
-    expect(isClipboardHoldingId([...holdings][0])).toBe(true);
+    expect([...holdings][0].startsWith(CLIPBOARD_HOLDING_PREFIX)).toBe(true);
     expect(archived.flatMap((a) => a.uuids)).toEqual(["p2"]);
     expect(archived.flatMap((a) => a.anchorIds)).toEqual(["a1"]);
   });

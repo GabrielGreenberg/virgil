@@ -464,8 +464,8 @@ export function ActionsMenuPanel({
     // too, but figure/graphics read the live selection before inserting, so we
     // focus up-front — as `beforeRun`, so a REFUSED commit moves no focus.
     runRegistryAction(row, ctx, { beforeRun: () => editor.chain().focus().run() });
-    // NOTE: like the prior format cells (and the prior `wrapSelectionInMath` /
-    // `insertFigureBlock` direct calls), we do NOT auto-close the menu here —
+    // NOTE: like the prior format cells (and the prior direct-call figure/math
+    // cells), we do NOT auto-close the menu here —
     // it dismisses on click-outside. Faithful to pre-6a/6b behavior.
   };
 

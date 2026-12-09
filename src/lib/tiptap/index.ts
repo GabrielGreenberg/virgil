@@ -44,20 +44,18 @@ export { VirgilListKeymap } from "./list-keymap";
 export { TextColor } from "./text-color";
 export { SmallCaps, MarkSpellingAttrs } from "./small-caps";
 export { Subscript, Superscript } from "./script-marks";
-export { TexBlock, freshTexBlockAttrs } from "./tex-block";
+export { TexBlock } from "./tex-block";
 export { ForestBlock } from "./forest-block";
 export { freshForestSource } from "@/lib/forest/grammar";
 export type { ForestBlockOptions } from "./forest-block";
 export {
   FigureBlock,
   type FigureBlockOptions,
-  insertFigureBlock,
   freshFigureBlockAttrs,
 } from "./figure-block";
 export { FigureCaption } from "./figure-caption";
 export {
   GraphicsBlock,
-  insertGraphicsBlock,
   freshGraphicsBlockAttrs,
 } from "./graphics-block";
 export {

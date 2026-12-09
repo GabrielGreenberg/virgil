@@ -149,8 +149,8 @@ export const LinkedAnchor = Mark.create({
  *  (`archive-holdings.ts`) as `virgil-anchors-archived`, one event per
  *  snippet. The archive GESTURE carries its cards itself; this is the answer
  *  for a removal that does not say what it is — a history replay of that
- *  gesture. Only that replay: `replay` is `holdingsApplyTo(transactions)`,
- *  read at append time — true only for the Redo of the archive's own history
+ *  gesture. Only that replay: `replay` is `holdingsScopeOf(transactions)`,
+ *  read at append time — `"archive"` only for the Redo of the archive's own history
  *  event (task 1302); an ordinary delete after an Undo of the archive (task
  *  1297), an Undo that takes the passage away, or a Redo of some other removal
  *  all orphan, as if nothing were held). Task 1557 adds the second scope a
@@ -195,7 +195,7 @@ export const LinkedAnchorGuard = Extension.create<{
     let liveView: EditorView | null = null;
     return [
       // Which transaction is the REDO of an archive (task 1302) — the answer
-      // `holdingsApplyTo` gives this guard and the two block guards. Mounted
+      // `holdingsScopeOf` gives this guard and the two block guards. Mounted
       // here because this guard is unconditional wherever the others run.
       archiveReplayTracker(),
       // Card-side writes bound to a verb's history event (task 1674) —

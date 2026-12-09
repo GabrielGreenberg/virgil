@@ -6,8 +6,8 @@
  *
  * Before this, every block-atom insert (figure / graphics / displayMath) was an
  * ad-hoc `editor.chain().focus().deleteSelection().insertContent({…})` call
- * duplicated at each call site (`insertFigureBlock`, `insertGraphicsBlock`, the
- * grid math cells). Each re-implemented the same fragile dance — the
+ * duplicated at each call site (the old standalone figure/graphics helpers,
+ * since deleted, and the grid math cells). Each re-implemented the same fragile dance — the
  * `deleteSelection()`-before-`insertContent()` ordering (a block-level atom
  * insert silently no-ops when straddling a paragraph selection), the
  * uuid-collision scan, and the post-insert node lookup — with subtly different
@@ -116,8 +116,7 @@ export function smartInsertBlock(args: SmartInsertBlockArgs): SmartInsertResult 
   // silently lost on reload). Threading `type` engages the schema-precise
   // container check for the latter. figure/graphics are lightning-only (greyed
   // by `blockInsertApplies`); this guards the low-level primitive so ANY caller
-  // (the standalone `insertFigureBlock`/`insertGraphicsBlock`, a future file
-  // drop) can't corrupt. Returns the not-inserted sentinel.
+  // (`figureRun`/`graphicsRun`, a future file drop) can't corrupt. Returns the not-inserted sentinel.
   // RANGE form (task 641): the REPLACE policy below `deleteSelection()`s the
   // whole selection before the atom lands, so a selection running from prose
   // INTO a `codeBlock` / `latexComment` must be refused whole — asked at `from`

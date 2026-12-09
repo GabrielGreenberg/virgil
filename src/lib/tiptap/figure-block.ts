@@ -12,18 +12,13 @@ import { UUID_ATTR_SPEC } from "./uuid-attr";
 // `FigureBlockNodeView`) keeps working unchanged.
 export { FIGURE_STUB_EXTRAS, freshFigureBlockAttrs } from "./figure-attrs";
 export type { FreshFigureBlockAttrs } from "./figure-attrs";
-// CHIP 6a: figure insertion is now ONE implementation — `figureRun` in the
-// action registry (INSERT via the shared `smartInsertBlock`, DA-2, then open the
-// source popover). The grid cell reaches `figureRun` directly through the
-// registry; this standalone `insertFigureBlock` DELEGATES to the SAME `figureRun`
-// (building a view-only `ActionContext`) so the cell path, the helper path, and
-// any future FILE-DROP path can never diverge on the creator. The registry is
-// already in the editor-extension barrel graph (via `texRun`), so importing it
-// here adds no new graph risk.
-import {
-  figureRun,
-  type ActionContext,
-} from "@/lib/actions/action-registry";
+// Figure INSERTION has exactly one door: `figureRun` in the action registry
+// (INSERT via the shared `smartInsertBlock`, DA-2, then open the source
+// popover), reached through the surfaces' registry runners (the grid's
+// `runGridAction`, the slash menu), which thread `canEdit` so the collab
+// read-only gate holds. This module ships the NODE, never an
+// insert helper: a standalone helper must build its own `ActionContext`, and
+// one built without `canEdit` reads as "not read-only" (task 638, task 1746).
 
 type LabelRenameHandler = LabelRenameConfirm;
 type DeleteHandler = () => Promise<boolean>;
@@ -181,43 +176,4 @@ export interface FigurePopoverSeed {
   uuid: string | null;
   pos: number;
   rect: DOMRect;
-}
-
-/**
- * Insert a fresh `figureBlock` and (after the NodeView mounts) open its source
- * popover so the user can fill in the empty `\includegraphics` path.
- *
- * CHIP 6a: this standalone helper now DELEGATES to the registry's `figureRun`
- * (the ONE figure creator — INSERT via the shared `smartInsertBlock`, DA-2, then
- * open the source popover). It builds a view-only `ActionContext` off the live
- * selection and threads `onOpenPopover` as `ctx.openFigurePopover`, so the cell
- * path (grid → `figureRun`), this helper, and any future FILE-DROP path can
- * never diverge on the creator.
- *
- * Popover-open path (the dual-use `virgil-figure-click` split) is owned by
- * `figureRun`: when `onOpenPopover` is supplied, the popover opens DIRECTLY
- * through that callback (the INSERT-time `virgil-figure-click` emit is RETIRED);
- * when absent, `figureRun` falls back to the legacy CustomEvent. The
- * EDIT-existing-figure `virgil-figure-click` listener (marker-clicks.ts) is
- * UNTOUCHED either way.
- */
-export function insertFigureBlock(
-  editor: Editor,
-  onOpenPopover?: (seed: FigurePopoverSeed) => void,
-): void {
-  const ctx: ActionContext = {
-    editor,
-    view: editor.view,
-    ref: {
-      kind: "selection",
-      from: editor.state.selection.from,
-      to: editor.state.selection.to,
-      paragraphId: "",
-    },
-    surface: "lightning",
-    ...(onOpenPopover
-      ? { openFigurePopover: onOpenPopover as ActionContext["openFigurePopover"] }
-      : {}),
-  };
-  figureRun(ctx);
 }

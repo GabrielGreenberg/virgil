@@ -46,8 +46,6 @@ vi.mock("../BlockTypeDropdown", () => ({
 vi.mock("@/lib/storage", async () =>
   (await import("@/lib/__tests__/_mock-storage")).mockStorageModule(),
 );
-vi.mock("@/lib/tiptap/figure-block", () => ({ insertFigureBlock: vi.fn() }));
-vi.mock("@/lib/tiptap/graphics-block", () => ({ insertGraphicsBlock: vi.fn() }));
 vi.mock("../SelectionColorPopover", () => ({
   SelectionColorPopover: () => null,
 }));
