@@ -50,6 +50,7 @@ import { Editor } from "@tiptap/core";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/react";
 import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-extensions";
 import { ExampleCard } from "@/panels/Examples/ExampleCard";
+import { BORROWED_LINE_HEIGHT } from "@/components/panel-primitives";
 import { EditorRefProvider } from "@/components/editor-layout/contexts/editor-ref";
 import type { EditorHandle, ExampleInfo } from "@/components/Editor";
 
@@ -283,6 +284,11 @@ describe("ExampleCard collapsed FAR tier (Wave 3) — static line, zero editors"
     expect(staticLine).not.toBeNull();
     expect(staticLine!.textContent).toContain("(7)");
     expect(staticLine!.textContent).toContain("Top body.");
+    // … clamped at the SAME line factor the near tier's grid clamp uses
+    // (task 1749 — promotion swaps content, not box). The SPECIFIED inline
+    // value: jsdom resolves no CSS vars.
+    expect((staticLine as HTMLElement).style.lineHeight).toBe(BORROWED_LINE_HEIGHT);
+    expect((staticLine as HTMLElement).style.maxHeight).toContain(BORROWED_LINE_HEIGHT);
     // … in the expex look, NOT the bare-mount fallback's mono signature …
     expect(body!.querySelector("span.card-mono")).toBeNull();
     // … with NO editor mounted anywhere in the collapsed body:
