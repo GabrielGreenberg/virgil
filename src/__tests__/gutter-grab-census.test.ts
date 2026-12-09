@@ -204,3 +204,57 @@ describe("gutter grab — CENSUS: every gutter reaches the shared rule, none re-
     expect(seam!.tag).toMatch(/\bdrag-gap-grab-end\b/);
   });
 });
+
+/**
+ * The PanelColumn↔editor gutter's pill offset and the `tail` pull are DERIVED
+ * from the row geometry, not remembered (task 1748). Before, the pill moved a
+ * fixed ±4px ("panel wrappers add 4px padding", a pre-pod frame) while the
+ * gutter's painted width varied with the gutter layout, the `tail` margin
+ * aimed at a hairline the gutter no longer paints, and a comment named
+ * `--pod-seam` at a value the token had since left.
+ */
+describe("gutter geometry — offsets derive from tokens, comments match them", () => {
+  const rawGlobals = readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
+  const panelColumn = commentsStripped(
+    readFileSync(path.join(ROOT, "src/components/editor-layout/panel-column.tsx"), "utf8"),
+  );
+
+  it("the toward-editor pill rules read --gutter-pill-offset (no pixel literal)", () => {
+    for (const dir of ["right", "left"]) {
+      const body = ruleBody(`.drag-gap-v.drag-gap-toward-editor-${dir}.band-grip::after`);
+      expect(body, `toward-editor-${dir} rule missing`).toMatch(/var\(--gutter-pill-offset/);
+      expect(body.replace(/var\([^)]*\)/g, ""), `toward-editor-${dir} carries a literal`).not.toMatch(
+        /\b[1-9]\d*(?:\.\d+)?px\b/,
+      );
+    }
+  });
+
+  it("PanelColumn publishes the pill offset and the tail pull from the shared row geometry", () => {
+    expect(panelColumn).toMatch(/\['--gutter-pill-offset' as string\]:\s*`\$\{editorClearPx \/ 2\}px`/);
+    expect(panelColumn).toMatch(/const editorClearPx = inboardPadPx \+ PANE_ROW_GAP_PX;/);
+    expect(panelColumn).toMatch(/width: gutterPaintCss,/);
+    // The tail pull reads the same painted width — no bare negative literal.
+    expect(panelColumn).toMatch(/marginRight: `calc\(-1 \* \(\$\{gutterPaintCss\}/);
+    expect(panelColumn).not.toMatch(/marginRight:\s*-\d/);
+  });
+
+  it("a globals.css comment that names a px token's value names its DECLARED value", () => {
+    const declared = new Map<string, Set<number>>();
+    for (const m of rawGlobals.matchAll(/(--[\w-]+)\s*:\s*([0-9.]+)px\s*;/g)) {
+      if (!declared.has(m[1])) declared.set(m[1], new Set());
+      declared.get(m[1])!.add(parseFloat(m[2]));
+    }
+    const offenders: string[] = [];
+    let checked = 0;
+    for (const c of rawGlobals.matchAll(/\/\*[\s\S]*?\*\//g)) {
+      for (const m of c[0].matchAll(/`?(--[\w-]+)`?\s+(\d+(?:\.\d+)?)(?:px)?\b/g)) {
+        const vals = declared.get(m[1]);
+        if (!vals) continue;
+        checked++;
+        if (!vals.has(parseFloat(m[2]))) offenders.push(`${m[1]} ${m[2]} (declared ${[...vals].join("/")})`);
+      }
+    }
+    expect(checked, "no token-value mention found — the scan went blind").toBeGreaterThan(0);
+    expect(offenders, offenders.join("\n")).toEqual([]);
+  });
+});

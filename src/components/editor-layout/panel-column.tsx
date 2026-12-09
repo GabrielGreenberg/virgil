@@ -15,6 +15,13 @@ import { isPaneElementVisible } from "@/lib/keep-alive/pane-visibility";
 import { gutterLayoutOn } from "@/lib/gutter-layout";
 import { PANE_ROW_GAP_PX } from "./normal-view-rails";
 
+/** The column's padding on each side (outboard always; inboard only off the
+ *  gutter layout) — the "panel wrappers add 4px" of fcd5f7d9, now one name
+ *  read by the padding AND by the gutter pill/tail offsets derived from it. */
+const COLUMN_INBOARD_PAD_PX = 4;
+/** How far the `tail` slot's inboard edge stops short of the editor sheet. */
+const TAIL_EDITOR_CLEAR_PX = 1;
+
 /** One docked band in a column's stack: a panel id plus an optional
  *  resized height (px). Absent height ⇒ content-sized (flex auto). */
 export type BandSpec = { id: PanelId; height?: number };
@@ -107,8 +114,9 @@ function ColumnEdgeFade({ side, edge, ramp }: {
         background: `linear-gradient(${isTop ? 'to bottom' : 'to top'}, var(--background) 0, var(--background) var(--pod-seam), transparent calc(var(--pod-seam) + ${ramp}px))`,
         height: box,
         ...(isTop ? { marginBottom: -box } : { marginTop: -box }),
-        marginLeft: -4,
-        marginRight: -4,
+        // Bleeds over the column's own padding (COLUMN_INBOARD_PAD_PX).
+        marginLeft: -COLUMN_INBOARD_PAD_PX,
+        marginRight: -COLUMN_INBOARD_PAD_PX,
         pointerEvents: 'none',
       }}
     />
@@ -482,6 +490,16 @@ export function PanelColumn({
   // formula survives only as the pre-measure fallback, naming the bar token.
   const frameTop = 'var(--pod-gap)';
   const gutterInboard = gutterLayoutOn();
+  // The row geometry between the column's content and the editor sheet,
+  // stated ONCE and read by the padding, the gutter's painted width, the
+  // pill offset and the tail pull below (task 1748) — so none of them can
+  // remember a frame that has since been rebuilt.
+  const inboardPadPx = collapsed || gutterInboard ? 0 : COLUMN_INBOARD_PAD_PX;
+  const gutterPaintCss = gutterInboard
+    ? `calc(var(--gutter-inset) - ${PANE_ROW_GAP_PX}px)`
+    : 'var(--pod-gap)';
+  // What lies past the gutter's inboard edge before the editor sheet.
+  const editorClearPx = inboardPadPx + PANE_ROW_GAP_PX;
   const frameH =
     'calc(var(--scroll-viewport-h, calc(100dvh - var(--bar-base-h))) - 2 * var(--pod-gap))';
 
@@ -525,8 +543,8 @@ export function PanelColumn({
         // The gutter layout (task 1440 round 3) drops the INBOARD 4px, so the
         // text card's gap to this column's content is the one
         // `--gutter-inset` (row gap + the drag gap below), like its top gap.
-        paddingLeft: collapsed || (gutterInboard && side === "right") ? 0 : 4,
-        paddingRight: collapsed || (gutterInboard && side === "left") ? 0 : 4,
+        paddingLeft: side === "right" ? inboardPadPx : collapsed ? 0 : COLUMN_INBOARD_PAD_PX,
+        paddingRight: side === "left" ? inboardPadPx : collapsed ? 0 : COLUMN_INBOARD_PAD_PX,
       }}
     >
       {/* The gutter layout has no top fade: cards run under the lozenge. */}
@@ -649,11 +667,14 @@ export function PanelColumn({
         <div
           className="shrink-0 order-[2]"
           style={{
-            // Pull the drag-gap close to the tail content. The line
-            // inside the gap renders ~8.5px from its inboard edge;
-            // aligns: -7px marginRight lands the line ~1.5px past the tail's
-            // right edge.
-            marginRight: -7,
+            // The tail (the Library Reader's page strip) sits FLUSH against
+            // the editor sheet: the invisible gutter is pulled back over the
+            // tail's inboard edge by its whole painted width plus the clear
+            // space past it, less TAIL_EDITOR_CLEAR_PX. Derived from the same
+            // row geometry as the gutter (task 1748; the old -7 aimed at a
+            // hairline the gutter no longer paints — at gutter-inset 8 it is
+            // exactly -(6 + 2 - 1) = -7).
+            marginRight: `calc(-1 * (${gutterPaintCss} + ${editorClearPx - TAIL_EDITOR_CLEAR_PX}px))`,
           }}
         >
           {tail}
@@ -662,15 +683,17 @@ export function PanelColumn({
       <div
         // The grab reaches into the EDITOR column, never back over the
         // panel (`drag-gap-grab-end|start`, --gutter-grab); the
-        // toward-editor class nudges only the pill.
+        // toward-editor class nudges only the pill, by
+        // `--gutter-pill-offset`: half the clear space past the gutter, so
+        // the pill centres in the VISIBLE gap (column content → editor
+        // sheet), whichever painted width is in force.
         className={`drag-gap drag-gap-v band-grip ${side === "left" ? "order-3 drag-gap-toward-editor-right drag-gap-grab-end" : "order-1 drag-gap-toward-editor-left drag-gap-grab-start"}`}
         {...gutterHandle}
         style={{
           ...gutterHandle.style,
           // Painted width only — the grab keeps its --gutter-grab floor.
-          width: gutterInboard
-            ? `calc(var(--gutter-inset) - ${PANE_ROW_GAP_PX}px)`
-            : 'var(--pod-gap)',
+          width: gutterPaintCss,
+          ['--gutter-pill-offset' as string]: `${editorClearPx / 2}px`,
         }}
       />
       </div>
