@@ -232,5 +232,62 @@ def test_skill_carries_no_private_citekey_rule():
            "triage-pdf.md must not state a citekey rule of its own")
 
 
+# ── task 1742: a failed apply is detectable from the exit code ─────────
+
+def test_clean_apply_exits_zero(tmp_path):
+    library = _init_library(tmp_path)
+    _drop(library, "smith.pdf")
+    proc = _apply(library, [_row("smith.pdf", "smith2020things")])
+    _check(proc.returncode == 0, proc.stdout + proc.stderr)
+    _check("APPLY FAILED" not in proc.stderr, proc.stderr)
+
+
+def test_unsafe_citekey_row_exits_one(tmp_path):
+    library = _init_library(tmp_path)
+    _drop(library, "smith.pdf")
+    proc = _apply(library, [_row("smith.pdf", "../escape")])
+    _check("[unsafe-citekey]" in proc.stdout, proc.stdout)
+    _check(proc.returncode == 1, f"rc={proc.returncode}\n{proc.stdout}{proc.stderr}")
+    _check("APPLY FAILED" in proc.stderr, proc.stderr)
+
+
+def test_row_that_raises_exits_one(tmp_path, capsys):
+    library = _init_library(tmp_path)
+    _drop(library, "smith.pdf")
+    inp = library / "apply.jsonl"
+    inp.write_text(json.dumps(_row("smith.pdf", "smith2020things")) + "\n")
+
+    def boom(*_a, **_k):
+        raise RuntimeError("synthetic failure")
+
+    # Hand-patched (the standalone runner has no `monkeypatch`), restored below.
+    saved_row, saved_argv = ta.apply_row, sys.argv
+    ta.apply_row = boom
+    sys.argv = ["triage_apply.py", "--input", str(inp), "--library", str(library)]
+    try:
+        rc = ta.main()
+    finally:
+        ta.apply_row, sys.argv = saved_row, saved_argv
+    out = capsys.readouterr()
+    _check("[error]" in out.out, out.out)
+    _check(rc == 1, "a row that raised must make apply exit 1")
+
+
+def test_collision_is_a_settled_outcome_not_a_failure(tmp_path):
+    library = _init_library(tmp_path)
+    _hold(library, "smith2020things", "pdf")
+    _drop(library, "smith.pdf")
+    proc = _apply(library, [_row("smith.pdf", "smith2020things")])
+    _check(proc.returncode == 0, proc.stdout + proc.stderr)
+
+
+def test_failure_statuses_are_row_statuses():
+    _check(set(ta.ROW_FAILURE_STATUSES) <= set(ta.ROW_STATUSES),
+           "every failure status must be a declared row status")
+    _check("error" in ta.ROW_FAILURE_STATUSES, "a row that raised is a failure")
+    _check("collision" not in ta.ROW_FAILURE_STATUSES,
+           "a collision is a deliberate refusal, not a failure")
+
+
 if __name__ == "__main__":
     raise SystemExit(_standalone_main(dict(globals())))

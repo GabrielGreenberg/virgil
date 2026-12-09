@@ -297,10 +297,16 @@ every other pending drop too):
    ```bash
    python3 .virgil/scripts/library/triage_apply.py \
      --input <runDir>/triage.jsonl --library .
+   ```
+   **Apply failed when it exits non-zero.** It exits 1 when any row ends in
+   a failure status (`python3 .virgil/scripts/library/triage_apply.py --print-failure-statuses`:
+   a row that raised, an unsafe citekey, an unreadable `master.bib`) and
+   prints `APPLY FAILED for …`. Then KEEP `<runDir>` — the fix is to edit
+   that JSONL and re-run it, never to hand-perform a step. Only after an
+   exit of 0, as its own step, remove the run's scratch:
+   ```bash
    rm -rf <runDir>
    ```
-   (Keep `<runDir>` instead if apply failed — the fix is to edit that JSONL
-   and re-run it, never to hand-perform a step.)
 
    Apply does everything that writes, once, for both triage skills: the
    `master.bib` stub (through the locked shim, `bib.state = unverified`),

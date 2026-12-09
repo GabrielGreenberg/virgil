@@ -828,7 +828,7 @@ def triage_one(path: Path, library: Path, catalog: dict) -> dict[str, Any]:
         notes.append(
             "Heuristic could not derive a citekey from filename / extracted "
             "byline. Quarantine to unsorted/_needs-metadata/ for manual "
-            "review or --llm-rescue pass."
+            "review or the LLM rescue (triage_llm_rescue.py)."
         )
 
     # ── Assemble row ──────────────────────────────────────────────────
@@ -1009,7 +1009,7 @@ def _marker_rescue_row(
     else:
         notes.append(
             "marker-rescue: still no usable citekey "
-            "(consider --llm-rescue)"
+            "(consider the LLM rescue, triage_llm_rescue.py)"
         )
     row["notes"] = notes
     row["proposedFields"] = fields
