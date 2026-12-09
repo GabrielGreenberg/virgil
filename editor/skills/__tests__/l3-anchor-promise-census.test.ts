@@ -22,6 +22,11 @@
 // vocabulary (`safetyLevel`, `--safety-level`, `write-silent`,
 // `write-with-comment`, "Level 1/2/3"), or a responder would promise a mode the
 // door no longer has.
+//
+// Every detector reads PLAIN prose (task 1740): markdown emphasis is stripped
+// first (`plain`), because `**never** edits the .tex` puts `**` between the
+// words a phrase detector needs adjacent — draft-suggestion's Safety bullet
+// hid from task 1735's census that way. Code spans are left verbatim.
 
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
@@ -67,9 +72,27 @@ function blocks(src: string): { line: number; text: string }[] {
  *  behaviour (reject's "the .tex UNTOUCHED" is true of reject), not the L3 path. */
 const body = (src: string) => src.replace(/^---\n[\s\S]*?\n---\n/, "");
 
+/** Markdown emphasis stripped OUTSIDE inline code spans (task 1740): `**x**`,
+ *  `__x__`, `*x*` and `_x_` read as `x`. A `_` inside a word or path
+ *  (`_proposals.md`, `apply_response.py`) is not a wrapper and survives;
+ *  newlines are untouched, so line numbers hold. */
+export function plain(src: string): string {
+  return src
+    .split(/(`[^`]*`)/)
+    .map((seg, i) =>
+      i % 2 === 1
+        ? seg
+        : seg
+            .replace(/\*\*|__/g, "")
+            .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, "$1$2")
+            .replace(/(^|[^\w])_(?=\S)([^_\n]*?\S)_(?!\w)/g, "$1$2"),
+    )
+    .join("");
+}
+
 /** Lines that still speak the retired safety-level vocabulary. */
 function retiredLevelLines(src: string): number[] {
-  return body(src)
+  return plain(body(src))
     .split("\n")
     .flatMap((l, i) => (RETIRED_LEVEL.test(l) ? [i + 1] : []));
 }
@@ -83,7 +106,7 @@ function absoluteViolations(src: string): number[] {
       // The refusal exemption is judged per SENTENCE: a bullet that mentions a
       // refusal elsewhere ("a cut over a footnote is refused") does not excuse
       // its own never-write rule.
-      const sentences = text.replace(/\s+/g, " ").split(/(?<=\.)\s+/);
+      const sentences = plain(text).replace(/\s+/g, " ").split(/(?<=\.)\s+/);
       return sentences.some((x) => NEVER_WRITE_TEX.test(x) && !REFUSAL.test(x));
     })
     .map((b) => b.line);
@@ -93,8 +116,8 @@ function absoluteViolations(src: string): number[] {
 function violations(src: string): number[] {
   return blocks(body(src))
     .filter(({ text }) => {
-      const claims = text.split("\n").filter((l) => TEX_UNTOUCHED.test(l) && !REFUSAL.test(l));
-      return claims.length > 0 && L3_CONTEXT.test(text) && !text.includes(INCLUDE);
+      const claims = plain(text).split("\n").filter((l) => TEX_UNTOUCHED.test(l) && !REFUSAL.test(l));
+      return claims.length > 0 && L3_CONTEXT.test(plain(text)) && !text.includes(INCLUDE);
     })
     .map((b) => b.line);
 }
@@ -147,6 +170,21 @@ describe("proposal anchor promise census (task 1397 / 943)", () => {
     expect(absoluteViolations(`${teach}${pre1735[0]} See [${INCLUDE}](${INCLUDE}).`)).toHaveLength(0);
     // A refusal elsewhere in the same bullet does not excuse it.
     expect(absoluteViolations(`${teach}- A cut over a footnote is refused. ${pre1735[0].slice(2)}`)).toHaveLength(1);
+    // Emphasis does not hide a rule (task 1740): the pre-1740 draft-suggestion
+    // Safety bullet, and the other wrapper spellings of the same sentence.
+    const pre1740 = [
+      "- This skill **never** edits the `.tex`. The proposal lands awaiting review;",
+      "- This skill __never__ edits the `.tex`.",
+      "- This skill *never* edits the `.tex`.",
+      "- This skill _never_ edits the `.tex`.",
+      "- **Never edit** the `.tex` from this skill.",
+    ];
+    for (const s of pre1740) expect(absoluteViolations(teach + s), s).toHaveLength(1);
+    // A path inside a code span, and an include citation, survive the normalizer.
+    expect(plain("see `apply_response.py` and [_proposals.md](_proposals.md)")).toBe(
+      "see `apply_response.py` and [_proposals.md](_proposals.md)",
+    );
+    expect(absoluteViolations(`${teach}${pre1740[0]} See [${INCLUDE}](${INCLUDE}).`)).toHaveLength(0);
     // A refusal sentence that writes nothing is true on any path.
     expect(absoluteViolations(`${teach}- On a refusal it writes nothing; never edit the \`.tex\`.`)).toHaveLength(0);
   });
