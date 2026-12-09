@@ -36,6 +36,12 @@ from typing import Any, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from work_identity import norm_year  # noqa: E402  (task 1485: one year parser)
+from triage_row import (  # noqa: E402  (task 1741: content-derived flags)
+    DEGENERATE_CITEKEY_RE,
+    METADATA_FLAG,
+    TITLE_FLAG,
+    reconcile_content_flags,
+)
 
 # ── The flag vocabulary ───────────────────────────────────────────────────
 #
@@ -181,13 +187,9 @@ _AUTHOR_STOPWORDS = frozenset({
 })
 
 # Fallback citekey patterns that signal "the heuristic failed and
-# returned the filename stem". triage_apply should quarantine these
-# rather than auto-import (which produces 560 `papers/unnamed-N/`
-# directories on a placeholder-named backlog).
-_DEGENERATE_FALLBACK_RE = re.compile(
-    r"^(?:unnamed-?\d+|-+|untitled-?\d*|temp-?\d*|tmp-?\d*|scan\d*)$",
-    re.IGNORECASE,
-)
+# returned the filename stem" — stated ONCE in `triage_row` (task 1741), which
+# the apply door's `needs-metadata` verdict reads too.
+_DEGENERATE_FALLBACK_RE = DEGENERATE_CITEKEY_RE
 
 
 def _first_significant_word(title: str) -> str:
@@ -970,7 +972,7 @@ def _needs_marker_rescue(row: dict[str, Any]) -> bool:
     if not row.get("proposedCitekey"):
         return True
     flags = row.get("flags") or []
-    return "needs-metadata" in flags or "needs-title" in flags
+    return METADATA_FLAG in flags or TITLE_FLAG in flags
 
 
 def _marker_rescue_row(
@@ -991,13 +993,10 @@ def _marker_rescue_row(
     title = _extract_title_from_markdown(md)
     bylines = _extract_byline_from_markdown(md)
     year = _detect_year_in_text(md)
-    flags = list(row.get("flags") or [])
     notes = list(row.get("notes") or [])
     fields = dict(row.get("proposedFields") or {})
     if title:
         fields["title"] = title
-        if "needs-title" in flags:
-            flags.remove("needs-title")
     if bylines:
         row["byline"] = bylines[:3]
     surname = _first_byline_surname(bylines[0]) if bylines else ""
@@ -1006,17 +1005,16 @@ def _marker_rescue_row(
     new_ck = _propose_citekey(surname, chosen_year, fields.get("title", ""), fallback)
     if new_ck:
         row["proposedCitekey"] = new_ck
-        if "needs-metadata" in flags:
-            flags.remove("needs-metadata")
         notes.append(f"marker-rescue: citekey {new_ck!r} from {path.name}")
     else:
         notes.append(
             "marker-rescue: still no usable citekey "
             "(consider --llm-rescue)"
         )
-    row["flags"] = flags
     row["notes"] = notes
     row["proposedFields"] = fields
+    # The rescue fills CONTENT; the flags follow from it (task 1741).
+    reconcile_content_flags(row)
     return row
 
 

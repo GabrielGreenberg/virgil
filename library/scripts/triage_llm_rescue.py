@@ -54,6 +54,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from triage_row import METADATA_FLAG, reconcile_content_flags  # noqa: E402  (task 1741)
+
 
 STOPWORD_AUTHORS = frozenset({
     "the", "a", "an", "of", "in", "on", "for", "and", "or",
@@ -71,7 +74,7 @@ def _needs_rescue(row: dict) -> bool:
     ck = row.get("proposedCitekey", "")
     if not ck:
         return True
-    if "needs-metadata" in (row.get("flags") or []):
+    if METADATA_FLAG in (row.get("flags") or []):
         return True
     # Citekey shaped `<stopword>YYYY...` — heuristic picked a
     # stopword as the author.
@@ -161,10 +164,10 @@ def merge_responses(
             stem = _sub(r"[^a-z]", "", surname)
             word = _first_title_word(title)
             row["proposedCitekey"] = f"{stem}{year}{word}"
-            if "needs-metadata" in (row.get("flags") or []):
-                row["flags"] = [f for f in row["flags"] if f != "needs-metadata"]
             if title:
                 row.setdefault("proposedFields", {})["title"] = title
+            # The rescue fills CONTENT; the flags follow from it (task 1741).
+            reconcile_content_flags(row)
             row.setdefault("notes", []).append(
                 f"llm-rescue: surname={surname!r} year={year!r} conf={resp.get('confidence', '?')}"
             )
@@ -174,6 +177,7 @@ def merge_responses(
                 f"llm-rescue: title+author found, needs crossref year backfill"
             )
             row.setdefault("proposedFields", {})["title"] = title
+            reconcile_content_flags(row)
             row["_llm_surname"] = surname
             row["_llm_needs_crossref"] = True
     _write_jsonl(output_jsonl, rows)
@@ -198,8 +202,7 @@ def crossref_year_backfill(input_jsonl: Path, output_jsonl: Path) -> int:
         stem = re.sub(r"[^a-z]", "", surname.lower())
         word = _first_title_word(title)
         row["proposedCitekey"] = f"{stem}{year}{word}"
-        if "needs-metadata" in (row.get("flags") or []):
-            row["flags"] = [f for f in row["flags"] if f != "needs-metadata"]
+        reconcile_content_flags(row)
         row.setdefault("notes", []).append(
             f"crossref-backfill: year={year}"
         )
