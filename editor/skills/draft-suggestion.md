@@ -194,6 +194,8 @@ writer's `noop: true` (or `apply_response.py`'s terminal refusal) is the belt
 - Don't propose `suggested_text` that's just a paraphrase of the
   request — the user wrote the request to ask for change, not to read
   it back.
-- This skill **never** edits the `.tex`. The proposal lands awaiting review;
-  the document changes only when the user accepts (`/editor/accept-suggestion`)
-  — or is dismissed by `/editor/reject-suggestion`.
+- This skill **never** splices the replacement into the prose. The proposal
+  lands awaiting review; the only `.tex` write is a `--range` card's
+  `\vlid…\vlidend` anchor pair ([_proposals.md](_proposals.md)). The document
+  text changes only when the user accepts (`/editor/accept-suggestion`);
+  `/editor/reject-suggestion` declines it without touching the `.tex`.

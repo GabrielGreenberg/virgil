@@ -124,7 +124,8 @@ Done: refused <cardId> — <the op's reason, in plain words>. Nothing written.
 ## Safety
 
 - Rejecting **never** edits the `.tex` — it's a card-status transition plus the
-  Task completion. The proposal card stays in its panel marked `rejected` (a
+  Task completion; a `--range` card's `\vlid` pair stays where drafting put it
+  ([_proposals.md](_proposals.md)). The proposal card stays in its panel marked `rejected` (a
   record of what was considered and declined), not deleted.
 - To both decline *and* clear the card out of the panel, reject first, then
   [`archive-card`](archive-card.md) the rejected card.
