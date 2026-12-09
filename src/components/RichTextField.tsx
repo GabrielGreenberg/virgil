@@ -75,8 +75,6 @@ interface RichTextFieldProps {
   schemaScope?: CardBodySchemaScope;
   /** Whether the parent card is currently selected (controls toolbar styling). */
   selected?: boolean;
-  /** Greyed-out display for orphaned items. */
-  muted?: boolean;
   /** Called when an archive snippet is dropped — parent removes it from archive. */
   onArchiveConsumed?: (archiveId: string) => void;
   /**
@@ -290,7 +288,6 @@ function RichTextFieldImpl({
   variant = "footnote",
   schemaScope = "card",
   selected = false,
-  muted = false,
   onArchiveConsumed,
   getCitationDisplayText,
   onCitationCreated,
@@ -436,7 +433,7 @@ function RichTextFieldImpl({
       attributes: {
         class: `rtf-content rtf-content-${variant} focus:outline-none ${
           selected ? "rtf-selected" : ""
-        } ${muted ? "rtf-muted" : ""}`.trim(),
+        }`.trim(),
       },
       // (beforeinput interception is done in a capture-phase listener below,
       // attached directly to view.dom in a useEffect — bubble-phase via

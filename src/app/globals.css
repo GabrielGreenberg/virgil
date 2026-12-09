@@ -4835,27 +4835,27 @@ textarea {
    is the same thing that happened to `.footnote-highlight-marker` above: a
    maintenance sweep read a dead rule and treated it as live. */
 
-/* RichTextField mini-editor (Tiptap-backed footnote/note bodies) */
+/* RichTextField mini-editor (Tiptap-backed footnote/note bodies). The ink is
+   the body token, never its re-spelled hex (task 2026-12-09-1752's
+   raw-hex-token-duplicate census). The old `.rtf-muted` modifier is gone with
+   the `muted` prop no caller ever passed; it painted the pre-Sand #78716c. */
 .rtf-content {
   padding: 0.25rem 0;
   font-size: 13px;
   line-height: 1.5;
   min-height: 2.5rem;
-  color: #44403c;
+  color: var(--ink-body);
 }
 .rtf-content-footnote {
   font-family: var(--font-serif-override, var(--font-serif)), Georgia, serif;
-  color: #44403c;
+  color: var(--ink-body);
 }
 .rtf-content-note {
   font-family: var(--font-sans-override, var(--font-sans)), system-ui, sans-serif;
-  color: #44403c;
+  color: var(--ink-body);
 }
 .rtf-content.rtf-selected {
-  color: #44403c;
-}
-.rtf-content.rtf-muted {
-  color: #78716c;
+  color: var(--ink-body);
 }
 .rtf-content p {
   margin: 0;

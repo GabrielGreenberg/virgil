@@ -1655,7 +1655,6 @@ export interface EditableCardProps {
    *  is read-only. Omit to keep the previous always-editable behavior. */
   cardKind?: CardKind;
   placeholder?: string;
-  muted?: boolean;
   onChange: (json: JSONContent) => void;
   onArchiveConsumed?: (archiveId: string) => void;
   getCitationDisplayText?: (command: string) => string;
@@ -1775,7 +1774,7 @@ export function EditableCard({
   footnoteBadge, headerTrailing, bodyTitle, onBodyTitleChange, aboveBody, aiRequest, footer,
   menuContent, onDelete,
   onClick, onDragStart,
-  value, variant, placeholder, muted, panelKey, cardKind,
+  value, variant, placeholder, panelKey, cardKind,
   onChange, onArchiveConsumed, getCitationDisplayText, onCitationCreated,
   dataAttr, extraDataAttrs, wrapperClassName, wrapperStyle,
   hideToolbar, inlineDelete, onBodyFocus, onEditorFocus, onHoverChange,
@@ -2192,7 +2191,6 @@ export function EditableCard({
           variant={variant}
           schemaScope={schemaScope}
           selected={selected}
-          muted={muted}
           onChange={onChange}
           onArchiveConsumed={onArchiveConsumed}
           getCitationDisplayText={getCitationDisplayText}
