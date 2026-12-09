@@ -26,6 +26,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Citation } from "@/lib/tiptap/citation";
 import { Footnote } from "@/lib/tiptap/footnote";
 import { resolveInlineAtomLink, type Link as VirgilLink } from "@/links/links";
+import { DATA_LINK_ID, linkIdSelector } from "@/links/link-dom-contract";
 
 const TOP_ID = "cit-top";
 const NESTED_ID = "cit-nested";
@@ -115,13 +116,15 @@ describe("resolveInlineAtomLink — footnote-nested citation (BIB-F3-01 / CI-F3-
     const node = editor.state.doc.nodeAt(res.pos);
     expect(node?.type.name).toBe("footnote");
     expect(node?.attrs.footnoteId).toBe(HOST_FN_ID);
-    // The DOM target is the host footnote's superscript marker. The footnote
-    // uses a custom nodeView whose span carries `data-footnote-id` (NOT
-    // data-link-id — that's only on the renderHTML fallback), so resolveInlineAtomLink
-    // falls back to view.nodeDOM(pos) and hands back the marker span.
+    // The DOM target is the host footnote's superscript marker. Since task
+    // 1745 the live NodeView carries the link contract (`data-link-id`) from
+    // the same builder renderHTML uses, so the resolve finds it through the
+    // `data-link-id` QUERY — the very element, not a `nodeDOM` fallback.
     expect(res.domEl).not.toBeNull();
     expect(res.domEl?.classList.contains("footnote-marker")).toBe(true);
     expect(res.domEl?.getAttribute("data-footnote-id")).toBe(HOST_FN_ID);
+    expect(res.domEl?.getAttribute(DATA_LINK_ID)).toBe(HOST_FN_ID);
+    expect(res.domEl).toBe(editor.view.dom.querySelector(linkIdSelector(HOST_FN_ID)));
     editor.destroy();
   });
 

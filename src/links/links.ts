@@ -311,9 +311,10 @@ export function resolveInlineAtomLink(
   // a nested hit uses the HOST footnote's id (its marker carries
   // `data-link-id="<hostFootnoteId>"`).
   const domLinkId = loc.nested ? loc.hostFootnoteId : link.id;
-  // Prefer `data-link-id` (set by newer atoms); fall back to the atom's
-  // own DOM via view.nodeDOM — older atoms (footnote/citation) render
-  // their id as `data-footnote-id`/`data-citation-id`, not linkId.
+  // Query `data-link-id`: every Card-atom marker carries it, live NodeView
+  // and static render alike, from the ONE builder `cardAtomLinkAttrs` (task
+  // 1745). `view.nodeDOM` remains only for a marker not (yet) in the view's
+  // DOM, or an id-less atom that has no address to query.
   const queried = domLinkId
     ? (editor.view.dom.querySelector(
         linkIdSelector(domLinkId),

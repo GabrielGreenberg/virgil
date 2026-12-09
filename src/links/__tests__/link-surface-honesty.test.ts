@@ -434,8 +434,9 @@ describe("the link DOM contract has ONE speller", () => {
    *  below fails any WRITER that is missing from it. */
   const PRODUCERS = [
     "lib/tiptap/linked-anchor-attrs.ts",
-    "lib/tiptap/footnote.ts",
-    "lib/tiptap/citation.ts",
+    // The footnote / citation markers (static renderHTML AND live NodeView)
+    // emit through ONE builder here, `cardAtomLinkAttrs` (task 1745).
+    "lib/tiptap/atom-registry.ts",
     "components/drop-mode/drop-ghost.ts",
   ];
 
@@ -594,8 +595,8 @@ describe("the link DOM contract has ONE speller", () => {
     // syntax and a spread would read worse — but the VALUE goes through the one
     // builder. The census below is what keeps this list honest as cards are added.
     for (const rel of [
-      "lib/tiptap/footnote.ts",
-      "lib/tiptap/citation.ts",
+      // The footnote / citation marker token (task 1745's `cardAtomLinkAttrs`).
+      "lib/tiptap/atom-registry.ts",
       "panels/Examples/ExampleCard.tsx",
       "panels/Citations/CitationCard.tsx",
     ]) {

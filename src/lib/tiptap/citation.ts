@@ -16,14 +16,6 @@ import {
 import { armTypedLatexRevert, typedLatexRevertSpec, typedSubjectBefore } from "./typed-latex-revert";
 import { generateShortId } from "@/lib/uuid";
 import { mintCardAtomId } from "@/lib/tiptap/node-identity";
-// The link DOM contract + the `<cardKind>:<cardId>` grammar, from their one
-// speller (task 202) — a hand-built `citation:${id}` here was a second copy.
-import {
-  DATA_LINK_CARD,
-  DATA_LINK_ID,
-  DATA_LINK_KIND,
-  linkCardKey,
-} from "@/links/link-dom-contract";
 import { collabReadOnly } from "./collab-read-only-gate";
 import { setAttrIfChanged, setDataIfChanged } from "./idempotent-dom";
 // CHIP 4a-ii: the PM→React bridge the typed-LaTeX input rules use to register
@@ -42,7 +34,11 @@ import {
 // Task 232: structural DOM facets (`data-type` / `class`) come from the atom
 // SSOT rather than hardcoded literals, so a NodeView rename can't drift from
 // ATOM_REGISTRY. Pinned by atom-selectable-parity.test.ts.
-import { ATOM_REGISTRY, cardAtomEntityId } from "@/lib/tiptap/atom-registry";
+import {
+  ATOM_REGISTRY,
+  cardAtomEntityId,
+  cardAtomLinkAttrs,
+} from "@/lib/tiptap/atom-registry";
 import { createLeafNodeView } from "@/lib/tiptap/leaf-node-view";
 import { rangeHoldsOnlyText } from "@/lib/tiptap/typed-prose-gate";
 import { withClipboardCodec } from "@/lib/tiptap/attr-clipboard-codec";
@@ -107,13 +103,6 @@ export const Citation = Node.create<CitationOptions>({
   },
 
   renderHTML({ HTMLAttributes, node }) {
-    const citationId =
-      (node.attrs.linkId as string) ||
-      (node.attrs.citationId as string) ||
-      "";
-    const linkCard =
-      (node.attrs.linkCard as string) ||
-      (citationId ? linkCardKey("citation", citationId) : "");
     // The visible content is the NodeView's, from the ONE `citationDisplay`
     // answer (task 823): sanitized `<i>`/`<b>` as real elements and the
     // `[cite]` pill for an empty cite — so the static card tier and the HTML
@@ -127,9 +116,9 @@ export const Citation = Node.create<CitationOptions>({
       mergeAttributes(HTMLAttributes, {
         "data-type": CITATION_ATOM.domType,
         class: CITATION_ATOM.domClass,
-        [DATA_LINK_ID]: citationId,
-        [DATA_LINK_KIND]: "citation",
-        [DATA_LINK_CARD]: linkCard,
+        // The ONE marker-attr builder (task 1745) — the live `paint` writes
+        // the same entries.
+        ...cardAtomLinkAttrs(node),
         ...(display.empty ? { "data-empty": "true" } : {}),
       }),
       ...display.children,
@@ -297,7 +286,11 @@ export const Citation = Node.create<CitationOptions>({
           // the hover bridge reads, and both of those now read it from there too.
           // The VALUE is the registry's id door (task 1636): per-kind id, else
           // the `linkId` mirror — what the grab compares it against.
-          setAttrIfChanged(dom, CITATION_ATOM.domIdAttr, cardAtomEntityId(next));
+          // Task 1745: the id attr AND the `data-link-*` contract attrs come
+          // from the ONE builder `renderHTML` also spreads.
+          for (const [name, value] of Object.entries(cardAtomLinkAttrs(next))) {
+            setAttrIfChanged(dom, name, value);
+          }
           // The content rebuild (`replaceChildren`) runs only when what it is
           // derived from moved (task 840).
           if (
@@ -309,11 +302,15 @@ export const Citation = Node.create<CitationOptions>({
           }
         },
         onClick({ node: current, dom, pos }) {
+          // The registry's id door (task 1745): a mirror-only citation clicks
+          // through to the id it paints; an id-less one dispatches nothing.
+          const citationId = cardAtomEntityId(current);
+          if (!citationId) return;
           const rect = dom.getBoundingClientRect();
           // Names its ORIGIN doc (task 1252) — see `pane-click-origin.ts`.
           dispatchCitationClick({
             docId: docIdRef?.current ?? null,
-            citationId: current.attrs.citationId,
+            citationId,
             // Viewport Y of the clicked citation — the card is placed level
             // with it (`placeSelectedCard`).
             clickY: rect.top,

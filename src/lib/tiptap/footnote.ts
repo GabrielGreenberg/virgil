@@ -16,17 +16,13 @@ import {
 // the atom SSOT instead of hardcoded literals, so a NodeView rename can't drift
 // from ATOM_REGISTRY (that would silently kill InlineAtomGrab for this kind).
 // Pinned by atom-selectable-parity.test.ts.
-import { ATOM_REGISTRY, cardAtomEntityId } from "@/lib/tiptap/atom-registry";
+import {
+  ATOM_REGISTRY,
+  cardAtomEntityId,
+  cardAtomLinkAttrs,
+} from "@/lib/tiptap/atom-registry";
 import { createLeafNodeView } from "@/lib/tiptap/leaf-node-view";
 import { createViewLifetime, type ViewLifetime } from "@/lib/tiptap/view-lifetime";
-// The link DOM contract + the `<cardKind>:<cardId>` grammar, from their one
-// speller (task 202) — a hand-built `footnote:${id}` here was a second copy.
-import {
-  DATA_LINK_CARD,
-  DATA_LINK_ID,
-  DATA_LINK_KIND,
-  linkCardKey,
-} from "@/links/link-dom-contract";
 
 const FOOTNOTE_ATOM = ATOM_REGISTRY.footnote;
 // FN-A1-02: orphan-worthiness reads the SAME registry-driven content model as
@@ -160,21 +156,15 @@ export const Footnote = Node.create<FootnoteOptions>({
   },
 
   renderHTML({ HTMLAttributes, node }) {
-    const footnoteId =
-      (node.attrs.linkId as string) ||
-      (node.attrs.footnoteId as string) ||
-      "";
-    const linkCard =
-      (node.attrs.linkCard as string) ||
-      (footnoteId ? linkCardKey("footnote", footnoteId) : "");
     return [
       "span",
       mergeAttributes(HTMLAttributes, {
         "data-type": FOOTNOTE_ATOM.domType,
         class: FOOTNOTE_ATOM.domClass,
-        [DATA_LINK_ID]: footnoteId,
-        [DATA_LINK_KIND]: "footnote",
-        [DATA_LINK_CARD]: linkCard,
+        // The ONE marker-attr builder (task 1745) — the live NodeView's
+        // `paint` writes the same entries, so clipboard HTML and live DOM
+        // carry the same id.
+        ...cardAtomLinkAttrs(node),
         ...(node.attrs.thanks ? { "data-thanks": "true" } : {}),
       }),
       footnoteLabel(node.attrs),
@@ -416,7 +406,11 @@ export const Footnote = Node.create<FootnoteOptions>({
           // the hover bridge reads, and both of those now read it from there too.
           // The VALUE is the registry's id door (task 1636): per-kind id, else
           // the `linkId` mirror — what the grab compares it against.
-          setAttrIfChanged(dom, FOOTNOTE_ATOM.domIdAttr, cardAtomEntityId(next));
+          // Task 1745: the id attr AND the `data-link-*` contract attrs come
+          // from the ONE builder `renderHTML` also spreads.
+          for (const [name, value] of Object.entries(cardAtomLinkAttrs(next))) {
+            setAttrIfChanged(dom, name, value);
+          }
           setDataIfChanged(dom, "thanks", next.attrs.thanks ? "true" : null);
           setTextIfChanged(dom, footnoteLabel(next.attrs));
           setTitleIfChanged(dom, richJsonToPlainText(next.attrs.content));
@@ -424,14 +418,17 @@ export const Footnote = Node.create<FootnoteOptions>({
         // Click on the marker just routes the user to the side panel — the
         // panel hosts the full Tiptap mini editor for footnote bodies now.
         onClick({ node: current, dom }) {
-          if (!current.attrs.footnoteId) return;
+          // The registry's id door (task 1745): a mirror-only footnote clicks
+          // through to the id it paints, rather than bailing.
+          const footnoteId = cardAtomEntityId(current);
+          if (!footnoteId) return;
           const rect = dom.getBoundingClientRect();
           // Names its ORIGIN doc (task 1252): the shell's bridge routes a
           // click from a non-current pane (the Library Reader) into that
           // pane's own host, never the editor's store / prefs.
           dispatchFootnoteClick({
             docId: docIdRef?.current ?? null,
-            footnoteId: current.attrs.footnoteId,
+            footnoteId,
             clickY: rect.top,
           });
         },
