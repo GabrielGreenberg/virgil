@@ -253,7 +253,9 @@
      it is painted (--pod-gap / --pod-seam / the Library's LIB_GRID_GUTTER).
      18 = what every editor-side gutter already offered (a 10px gap ± 4), so
      no editor grab shrinks; the Library's three resizers rise to it from 6,
-     the code splitter from 10, the bottom seam's reachable half from 14.
+     the code splitter from 10, the bottom seam's reachable half from 14
+     (the "from" figures are the pre-task-1241 grabs, history — read the
+     painted thicknesses from their tokens, never from this comment).
      Read by the one grab rule set at `.drag-gap-{h,v}.band-grip::before`. */
   --gutter-grab: 18px;
   --pod-border: 1px solid var(--border-light);
@@ -6302,8 +6304,9 @@ body[data-drop-mode-active="true"] {
 
 /* ── The GRAB (task 1241) — every engine gutter's pointer target, stated once ──
    Hit area ≠ painted band (STYLE_GUIDE "Resize gutters"): a gutter PAINTS at
-   its own thickness (--pod-gap 10, --pod-seam 6, the Library's 6) but GRABS
-   at no less than --gutter-grab. Before, the grab was spelled per site — an
+   its own thickness (--pod-gap, --pod-seam, the Library's LIB_GRID_GUTTER —
+   values live at their declarations, not here) but GRABS at no less than
+   --gutter-grab. Before, the grab was spelled per site — an
    inline React hit child on three horizontal handles, a ::before on two
    vertical variants, nothing at all on the code splitter (10px) or the three
    Library resizers (6px) — so the same gesture asked for an 18px target in
@@ -6360,18 +6363,20 @@ body[data-drop-mode-active="true"] {
   left: min(0px, calc(100% - var(--gutter-grab)));
   right: 0;
 }
-/* The PanelColumn↔editor gutter's pill nudge. Its rationale dates from the
-   first panel chrome (fcd5f7d9: "panel wrappers add 4px padding on each
-   side", so the visible gap was taken to be 8px wider than the handle, its
-   centre 4px toward the editor). The pod frame has been rebuilt since and the
-   nudge has NOT been re-measured against it (task 1241 — a preview
-   measurement is owed: is the pill centred in the gap as seen?). Kept as-is
-   until measured; it moves only the pill, never the grab. */
+/* The PanelColumn↔editor gutter's pill nudge — a DERIVED offset (task 1748),
+   not a remembered padding. The visible gap runs from the column's content
+   edge to the editor sheet: the painted gutter, then whatever sits between
+   the gutter and the sheet (the column's inboard padding + the pane row's
+   gap). The pill centres in THAT gap, i.e. half the trailing space past the
+   gutter's centre. PanelColumn computes it from the same constants it lays
+   the row out with and publishes it as `--gutter-pill-offset` on the gutter
+   element, so it tracks both painted widths (gutter-inset vs pod-gap). It
+   moves only the pill, never the grab. */
 .drag-gap-v.drag-gap-toward-editor-right.band-grip::after {
-  left: calc(50% + 4px);
+  left: calc(50% + var(--gutter-pill-offset, 0px));
 }
 .drag-gap-v.drag-gap-toward-editor-left.band-grip::after {
-  left: calc(50% - 4px);
+  left: calc(50% - var(--gutter-pill-offset, 0px));
 }
 
 /* ── Shared resize-gutter grip (`.band-grip`) — orientation-agnostic ──
