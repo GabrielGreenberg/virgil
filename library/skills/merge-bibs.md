@@ -2,8 +2,9 @@
 description: |
   Walk every deep-indexed library paper and fold each one's
   `references.bib` into `master.bib`. Per-entry rules:
-  (1) Duplicate of an already-authenticated master entry → defer to
-  master. (2) Duplicate of an UNAUTH master entry → authenticate using
+  (1) Duplicate of a SETTLED master entry (`TERMINAL_BIB_STATES`:
+  `authenticated` / `canonical` / `manuscript`) → defer to master.
+  (2) Duplicate of an UNSETTLED master entry → authenticate using
   the collective field info from both; if they prove distinct, split.
   (3) No duplicate → authenticate and add. Adds even if auth comes back
   `unverified`/`failed` (the work is real, just hard to look up), but
@@ -39,7 +40,7 @@ description: |
 > arm of the same per-entry authenticate engine as `/library/import-bib`,
 > so it can add many sourced rows in one sweep. Never fake one: an entry
 > that only reaches `unverified` / `failed` is added as such (the work is
-> real) — that terminal state IS the surfaced gap; do not hand-upgrade a
+> real) — that outcome IS the surfaced gap; do not hand-upgrade a
 > low-confidence match to `authenticated`.
 
 ## Bootstrap (run this first)
@@ -403,8 +404,8 @@ PY
 ```
 
 `auth_failed[]` entries **were written to master.bib** — the engine routes
-`unverified`/`failed` there instead of `added[]` (`merge_paper_references.py`
-`:621-630`), so they are additions that need attention, not skips. That is what
+`unverified`/`failed` there instead of `added[]` (`merge_paper_references.py`,
+the closing state branch of `_process_no_dup`), so they are additions that need attention, not skips. That is what
 the skill's headline promise ("Adds even if auth comes back
 `unverified`/`failed`") looks like in the aggregate, so it gets its own row.
 
@@ -657,6 +658,6 @@ recommendation.
   win). To pre-merge across papers, lower `BATCH` or run with
   `--batch 1`.
 - It does not re-run `/library/authenticate-bib` on duplicates that
-  are already terminally-stated (`authenticated`, `canonical`,
-  `manuscript`). Use `/library/authenticate-bib <citekey>` directly
+  are already settled (`TERMINAL_BIB_STATES`: `authenticated`,
+  `canonical`, `manuscript`). Use `/library/authenticate-bib <citekey>` directly
   to retry one of those.

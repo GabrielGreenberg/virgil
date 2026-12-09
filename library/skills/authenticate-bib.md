@@ -70,8 +70,8 @@ All paths in the rest of this skill resolve against the library root.
 > **Shared doctrine — find-or-surface, never fabricate.** Read
 > [_find-or-surface.md](_find-or-surface.md). This skill is the
 > verification arm of that doctrine: authenticate against real sources,
-> and let the terminal state (`unverified` / `failed` / `canonical`) be
-> the surfaced gap — never "authenticate" a guess or invent a field.
+> and let an outcome other than `authenticated` (`unverified` / `failed` /
+> `canonical`) be the surfaced gap — never "authenticate" a guess or invent a field.
 
 Run the bib authentication subprocess for ONE citekey. Useful when:
 - A user added an entry to `master.bib` by hand and wants it verified
@@ -487,8 +487,8 @@ review-manifest row in place: the request is still live.
    ```
 
    `--bib-state` updates the `% bib.state = <X>` comment preceding the
-   entry to the terminal state (`authenticated` / `unverified` /
-   `canonical` / `failed`) in the same locked write — no separate
+   entry to the verdict's state (`authenticated` / `unverified` /
+   `canonical` / `failed` / `manuscript`) in the same locked write — no separate
    step-10 marker-comment edit is needed. `--base-raw-file` is step 1's
    read: any field you set or drop that changed on disk since then (a
    user's manual edit landed mid-lookup) is HELD — the user's newer value
