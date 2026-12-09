@@ -28,10 +28,10 @@ import {
  * as rgba(59, 130, 246, …) keeps painting blue after the user retints the
  * accent, so the fill moves and the halo around it does not.
  *
- * These are value-keyed regression locks, not a general guard: a general
- * "raw literal duplicates a :root token" guard is the right end state, but it
- * currently reports ~490 pre-existing sites tree-wide and needs its own sweep
- * (deferred; see the task's progress log).
+ * These are value-keyed regression locks, not a general guard. The general
+ * "raw literal duplicates a :root token" guard — deferred here while it
+ * reported ~490 sites — landed as `raw-hex-token-duplicate-census.test.ts`
+ * (task 2026-12-09-1752) once the sweeps had shrunk the population to two dozen.
  */
 const ROOT = path.resolve(__dirname, "..", "..");
 const globals = readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
