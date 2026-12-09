@@ -77,15 +77,17 @@ For each citekey, in the order given:
 Use the `Agent` tool with `subagent_type: "general-purpose"`. The prompt
 is self-contained — the subagent has zero context from this session.
 Use this template (substitute `<skill>`, `<citekey>`, `<date>`,
-`<run-N>`):
+`<run-N>`, and `<library>` — the ABSOLUTE library root Preflight resolved;
+the template never names `~/Virgil-Library/`, because the subagent's
+snapshot and diff must read the same folder its skill run mutates):
 
-> **You are running the Library skill `<skill>` on citekey `<citekey>` against the real `~/Virgil-Library/`. You are NOT iterating the skill; you are executing it as a fresh agent would.**
+> **You are running the Library skill `<skill>` on citekey `<citekey>` against the real `<library>/`. You are NOT iterating the skill; you are executing it as a fresh agent would.**
 >
 > Steps:
 > 1. Read the skill source at `library/skills/<skill>.md` (relative to current cwd) IN FULL. Treat it as your instructions for what follows.
-> 1.5. **Snapshot the paper's baseline.** If `~/Virgil-Library/papers/<citekey>/` exists, first mint your own scratch directory with `mktemp -d "${TMPDIR:-/tmp}/virgil-iterate-skill.XXXXXX"` and carry the printed path as `<runDir>` (scratch per `_scratch.md` — sibling runs on the same citekey must not share a fixed path), then run `cp -R ~/Virgil-Library/papers/<citekey>/ <runDir>/baseline/` so a regression diff is possible after the run. If the paper folder doesn't exist yet (pre-triage `index-paper` case), skip snapshotting — there is nothing to diff against.
+> 1.5. **Snapshot the paper's baseline.** If `<library>/papers/<citekey>/` exists, first mint your own scratch directory with `mktemp -d "${TMPDIR:-/tmp}/virgil-iterate-skill.XXXXXX"` and carry the printed path as `<runDir>` (scratch per `_scratch.md` — sibling runs on the same citekey must not share a fixed path), then run `cp -R "<library>/papers/<citekey>/" "<runDir>/baseline/"` so a regression diff is possible after the run. If the paper folder doesn't exist yet (pre-triage `index-paper` case), skip snapshotting — there is nothing to diff against.
 > 2. Execute the skill on citekey `<citekey>` exactly as the markdown describes. Mutate the real library (move files, run python scripts, write catalog rows, edit master.bib, etc.) just as if a user had invoked the skill directly. If the skill says to invoke a python script, invoke it. If it says to fetch DOI metadata, fetch it. Do not paper over ambiguity by guessing silently — when the markdown leaves a choice underspecified, log the ambiguity in section 3 of your memo.
-> 3. After the skill run completes (success, partial, or failure), if a baseline snapshot was created in step 1.5, run `diff -r <runDir>/baseline/ ~/Virgil-Library/papers/<citekey>/ > <runDir>/diff.txt` (or use `git diff --no-index` if you prefer). Read the diff to inform the "Diff summary" memo section.
+> 3. After the skill run completes (success, partial, or failure), if a baseline snapshot was created in step 1.5, run `diff -r "<runDir>/baseline/" "<library>/papers/<citekey>/" > "<runDir>/diff.txt"` (or use `git diff --no-index` if you prefer). Read the diff to inform the "Diff summary" memo section.
 > 4. Read `library/dev/test-corpus.json` (relative to cwd). If `<citekey>` appears as a row in `papers[]`, extract its `regression_guards` array — these are pass/fail assertions the run must satisfy. If the citekey is NOT in test-corpus.json, write "Not in test corpus — no regression guards" in that memo section.
 > 5. Write a memo to `library/dev/iterations/<date>-<skill>/<citekey>.md` (relative to cwd, create parent dirs as needed) using EXACTLY this template:
 >
@@ -113,7 +115,7 @@ Use this template (substitute `<skill>`, `<citekey>`, `<date>`,
 >
 > ## Final library state
 > - catalog.json entry for <citekey>: indexed.state=<v>, bib.state=<v>, warnings=<list>
-> - files written: <paths under ~/Virgil-Library/>
+> - files written: <paths under <library>/>
 > - queue files remaining: <paths or "none">
 >
 > ## Suggested skill edits
@@ -217,8 +219,10 @@ run. This is exactly the failure mode that bit us on 2026-05-09.
 Use the detach-and-poll pattern from `library/skills/index-pending.md`
 ("Large queues / running from inside a subagent") instead: kick off
 the drain in a detached shell, arm a Bash background waiter that polls
-`python3 .virgil/scripts/library/queue_slot.py outstanding --native --count`
-until it prints `0`, with the drain's pid as the belt — exactly the loop in
+`python3 library/scripts/queue_slot.py outstanding --native --count --library "<library>"`
+(the repo-cwd form: this driver runs from the Virgil repo, where the
+library-relative `.virgil/scripts/…` path does not exist, and `<library>` is
+the root Preflight resolved) until it prints `0`, with the drain's pid as the belt — exactly the loop in
 `index-pending.md`'s Phase B, which owns it (never an empty-folder test: the
 drain never empties deferred kinds, poisoned entries or the review
 manifest), and only spawn iterate-skill
