@@ -27,6 +27,12 @@
  */
 
 import type { Node as PMNode } from "@tiptap/pm/model";
+import {
+  DATA_LINK_CARD,
+  DATA_LINK_ID,
+  DATA_LINK_KIND,
+  linkCardKey,
+} from "@/links/link-dom-contract";
 
 export type AtomKind = "footnote" | "citation" | "ref" | "inline-math" | "dynamic";
 
@@ -332,6 +338,35 @@ export function cardAtomEntityId(node: PMNode): string {
   if (typeof own === "string" && own) return own;
   const mirror = attrs[CARD_ATOM_MIRROR_ID_ATTR];
   return typeof mirror === "string" ? mirror : "";
+}
+
+/** THE marker DOM attrs of a Card-bearing atom — one builder for every site
+ *  that writes them (task 1745): the static `renderHTML` (clipboard / static
+ *  card tier), the live NodeView `paint`, and so the marker the click reads.
+ *  Before it, the three sites answered "what is this atom's id" three ways
+ *  (static: mirror first; live: own id first and NO `data-link-*`; click: the
+ *  raw per-kind attr), so a mirror-only footnote painted an id but clicked
+ *  through to nothing, and the live DOM broke `link-dom-contract.ts`'s
+ *  "`data-link-id` / `data-link-kind` on every marker, always".
+ *
+ *  Every value derives from {@link cardAtomEntityId}: the row's DOM id attr
+ *  (`data-footnote-id`, …), `data-link-id`, `data-link-kind` (the row's kind),
+ *  and `data-link-card` (the stored `linkCard`, else built from kind + id).
+ *  An id-less atom gets `""` for the id attrs and NO card token — the same
+ *  shape `renderHTML` always gave it. `{}` for a non-Card atom. */
+export function cardAtomLinkAttrs(node: PMNode): Record<string, string> {
+  const m = BY_NODE_NAME.get(node.type.name);
+  if (!m || !isCardAtomMeta(m)) return {};
+  const id = cardAtomEntityId(node);
+  const stored = (node.attrs ?? {}).linkCard;
+  const card =
+    typeof stored === "string" && stored ? stored : id ? linkCardKey(m.kind, id) : "";
+  return {
+    [m.domIdAttr]: id,
+    [DATA_LINK_ID]: id,
+    [DATA_LINK_KIND]: m.kind,
+    [DATA_LINK_CARD]: card,
+  };
 }
 
 /** The DOM attrs those ids are written to (`data-footnote-id`, …). */
