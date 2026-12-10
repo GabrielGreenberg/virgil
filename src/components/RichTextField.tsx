@@ -51,6 +51,7 @@ import { actionHint } from "@/components/action-hint";
 import { collabReadOnly } from "@/lib/tiptap/collab-read-only-gate";
 import { reseedEditor } from "@/lib/reseed-caret";
 import { refreshAtomDisplay } from "@/lib/borrowed-render";
+import { installTypedTextInterceptor } from "@/lib/tiptap/text-input-door";
 
 interface RichTextFieldProps {
   /** Initial content. The editor remounts when `instanceKey` changes. */
@@ -634,25 +635,14 @@ function RichTextFieldImpl({
   // text-only step, no split) and call preventDefault so the browser
   // never gets to do its split. Composition / multi-line inserts /
   // non-text inputs fall through to PM's default path.
+  //
+  // The insert goes through `handleTextInput` first (task 1768): with the DOM
+  // never mutated, PM's own input path never runs, and that chain is the only
+  // trigger for typed `\cite{}`, `$…$`, `\footnote{`, `% ` and every
+  // InputRule. One door owns both halves — see `text-input-door.ts`.
   useEffect(() => {
     if (!editor) return;
-    const dom = editor.view.dom as HTMLElement;
-    const onBeforeInput = (e: InputEvent) => {
-      if (e.inputType !== "insertText") return;
-      if (e.isComposing) return;
-      const data = e.data;
-      if (data == null || data.length === 0) return;
-      if (/[\r\n]/.test(data)) return;
-      e.preventDefault();
-      const { from, to } = editor.view.state.selection;
-      editor.view.dispatch(
-        editor.view.state.tr.insertText(data, from, to).scrollIntoView()
-      );
-    };
-    dom.addEventListener("beforeinput", onBeforeInput, true);
-    return () => {
-      dom.removeEventListener("beforeinput", onBeforeInput, true);
-    };
+    return installTypedTextInterceptor(editor.view);
   }, [editor]);
 
   // Keep TipTap's `editable` flag in sync with the `editable` prop. The
