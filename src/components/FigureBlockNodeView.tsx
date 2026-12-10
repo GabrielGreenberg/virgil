@@ -15,6 +15,9 @@ import {
   withReplacedFigurePath,
   withUpdatedFigureWidth,
   clampWidthPercent,
+  renderedWidthPercent,
+  sourceWidthPercent,
+  steppedWidthPercent,
   DEFAULT_SCALE_PERCENT,
   MAX_WIDTH_PERCENT,
   MIN_WIDTH_PERCENT,
@@ -427,8 +430,14 @@ function FigureFullView({ node, getPos, editor, extension }: NodeViewProps) {
   // zero-change bail in `applyScale` then refused the one value the box was
   // showing: typing 50 dispatched nothing while typing 60 worked. The chrome
   // and the renderer must agree about the same figure.
+  //
+  // Task 1759: and the number is the SOURCE's, not a clamp of it — a
+  // `width=0.05\textwidth` figure showed 10 (so typing 10 equalled the shown
+  // value and the bail below dispatched nothing), and a 150% figure showed
+  // 100. The editable range bounds what a commit WRITES, never what the box
+  // reads or compares against.
   const currentPercent: number | null =
-    firstSource?.widthPercent != null ? clampWidthPercent(firstSource.widthPercent) : null;
+    firstSource?.widthPercent != null ? sourceWidthPercent(firstSource.widthPercent) : null;
 
   // ---- mutation helpers (close over editor + node + getPos) ----
 
@@ -497,14 +506,18 @@ function FigureFullView({ node, getPos, editor, extension }: NodeViewProps) {
     return next != null && applyGraphicsCommandEdit(editor, pos, next);
   };
 
+  // `newPercent` arrives already bounded by its gesture — a typed value is
+  // clamped into the editable range by `FigureChrome`, a stepper press by
+  // `steppedWidthPercent` (which may stay outside the range when the source
+  // already is: 150 − 10 → 140). Re-clamping here is what wrote 0.9 for that
+  // press (task 1759).
   const applyScale = (newPercent: number): boolean => {
-    const clamped = clampWidthPercent(newPercent);
     // The task-470 zero-move rule: a gesture that produced no NET change
     // persists nothing (a redundant `setNodeMarkup` is an undo step and an
     // autosave arm). A source with NO width is never "unchanged" — every
     // first commit lands, including the seed the steppers start from.
-    if (currentPercent !== null && clamped === currentPercent) return true;
-    return applyGraphicsEdit((text) => withUpdatedFigureWidth(text, clamped));
+    if (currentPercent !== null && newPercent === currentPercent) return true;
+    return applyGraphicsEdit((text) => withUpdatedFigureWidth(text, newPercent));
   };
 
   // Whether a picked path has somewhere to land — asked BEFORE the import, so
@@ -765,7 +778,7 @@ function FigureFullView({ node, getPos, editor, extension }: NodeViewProps) {
   const hugSource = sources.length === 1 ? sources[0] : null;
   const hugStyle =
     hugSource?.widthPercent != null
-      ? ({ maxWidth: `${hugSource.widthPercent}%` } as React.CSSProperties)
+      ? ({ maxWidth: `${renderedWidthPercent(hugSource.widthPercent)}%` } as React.CSSProperties)
       : undefined;
   const visualSources = hugSource
     ? sources.map((s) => ({ ...s, widthPercent: null }))
@@ -914,7 +927,7 @@ interface FigurePanelProps {
 function FigurePanel({ docId, source, registerRefresh }: FigurePanelProps) {
   const { url, status, error, hint, refresh } = useResolvedFigureUrl(docId, source.path);
   const widthStyle = source.widthPercent
-    ? { maxWidth: `${source.widthPercent}%` }
+    ? { maxWidth: `${renderedWidthPercent(source.widthPercent)}%` }
     : undefined;
 
   useEffect(() => registerRefresh(refresh), [refresh, registerRefresh]);
@@ -1004,6 +1017,13 @@ export function FigureChrome({
       setDraft(draftFor(currentPercent));
       return;
     }
+    // The value the box already shows is no change, even when it lies outside
+    // the editable range (task 1759): blurring a box that reads 150 must not
+    // clamp it to 100 and write that.
+    if (num === currentPercent) {
+      setDraft(draftFor(currentPercent));
+      return;
+    }
     const clamped = clampWidthPercent(num);
     // `null !== 50`, so the first commit on a width-less figure LANDS — the
     // box can only display a value it can commit (task 537).
@@ -1023,7 +1043,7 @@ export function FigureChrome({
   const stepBy = (delta: number, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    onScale(stepOrigin + delta * STEP_PERCENT);
+    onScale(steppedWidthPercent(stepOrigin, delta * STEP_PERCENT));
   };
 
   const stopProp = (e: React.SyntheticEvent) => {

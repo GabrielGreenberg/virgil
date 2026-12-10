@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { surfaceEditableNow } from "@/lib/tiptap/surface-editable";
 import { announceEditRefused, editRefusalNotice } from "@/lib/edit-refusal";
+import { rawFigureTextCarriesApparatus } from "@/lib/figures/parse-attrs";
 
 /**
  * Task 1265 — ONE delete door for a figure-family block.
@@ -36,8 +37,10 @@ export function figureDeleteLabel(typeName: string): string {
  * THE CONFIRM RULE: ask first iff the block carries something the user would
  * lose by authoring or a `\ref` would dangle on — caption content (any inline
  * content, not just text: a caption of one citation or one math atom counts),
- * a `[short]` LoF caption, or a `\label`. A truly bare stub (no caption, no
- * label) — and every graphicsBlock, which can hold neither — deletes at once:
+ * a `[short]` LoF caption, or a `\label` — the model's OR one held byte-raw in
+ * the body halves (a subfigure's caption/label, task 1759). A truly bare stub
+ * (no caption, no label) — and every graphicsBlock, which can hold neither —
+ * deletes at once:
  * there is nothing a dialog would protect. The image path is NOT in the rule:
  * it is a reference to a file on disk, which delete never touches.
  */
@@ -49,7 +52,16 @@ export function figureDeleteNeedsConfirm(node: PMNode): boolean {
   node.forEach((child) => {
     if (child.type.name === "figureCaption" && child.content.size > 0) captioned = true;
   });
-  return captioned;
+  if (captioned) return true;
+  // Task 1759: the apparatus the MODEL does not hold rides byte-raw in the
+  // body halves — a subfigure's `\caption{A}\label{fig:a}`, a second
+  // figure-depth `\label`. Reading only the model attrs deleted a figure whose
+  // every label lived in its subfigures with no question asked, and each
+  // `\ref{fig:a}` became `??`.
+  return (
+    rawFigureTextCarriesApparatus((node.attrs.extras as string | undefined) ?? "") ||
+    rawFigureTextCarriesApparatus((node.attrs.trailingExtras as string | undefined) ?? "")
+  );
 }
 
 /**

@@ -238,12 +238,46 @@ export function clampWidthPercent(n: number): number {
   return i;
 }
 
-/** Parse a width=… directive into a CSS percentage. Returns null if the
- *  width is absolute (cm, in, pt), unmodeled, or absent. */
+/** Parse a width=… directive into a percentage of the line width — the
+ *  SOURCE fact, uncapped (task 1759): `width=1.5\textwidth` reads 150 and
+ *  `width=0.05\textwidth` reads 5. Returns null if the width is absolute
+ *  (cm, in, pt), unmodeled, or absent. The renderer caps what it PAINTS
+ *  (`renderedWidthPercent`); the chrome compares and steps from this value.
+ *  Pre-1759 the cap lived here, so a 150% figure's box read 100 and one "−"
+ *  wrote 0.9 — a decision made from a projection, not from the source. */
 export function parseWidthSpec(options: string): number | null {
   const w = readGraphicsWidth(options);
   if (w.kind !== "relative" || !(w.factor > 0)) return null;
-  return Math.min(MAX_WIDTH_PERCENT, w.factor * 100);
+  return w.factor * 100;
+}
+
+/** The width the RENDERER paints for a source width (a CSS max-width
+ *  percentage of the text column): the column is the ceiling, as it was
+ *  before task 1759 moved the cap out of `parseWidthSpec`. Display only —
+ *  never a value the chrome compares against or writes. */
+export function renderedWidthPercent(percent: number): number {
+  return Math.min(MAX_WIDTH_PERCENT, percent);
+}
+
+/** The width the chrome SHOWS and compares against for a source width: the
+ *  source's own percentage rounded to the box's integer granularity — never
+ *  clamped into the editable range (task 1759: `width=0.05\textwidth` shows
+ *  5, not 10, so typing 10 is a change and lands). */
+export function sourceWidthPercent(percent: number): number {
+  return Math.round(percent);
+}
+
+/** One stepper press from `origin` (task 1759). The step moves by `delta`
+ *  and is held inside the editable range — EXCEPT that a source already
+ *  outside it is never jumped into it: the bound on the far side is the
+ *  origin itself. From 150, "−" gives 140 (not 100 — not 90); from 5, "+"
+ *  gives 15. A press can only move the width toward the range, never further
+ *  out (the button pointing outward is disabled at or past its bound). */
+export function steppedWidthPercent(origin: number, delta: number): number {
+  const lo = Math.min(MIN_WIDTH_PERCENT, origin);
+  const hi = Math.max(MAX_WIDTH_PERCENT, origin);
+  const next = Math.round(origin + delta);
+  return Math.min(hi, Math.max(lo, next));
 }
 
 /** One `\includegraphics` as TeX reads it — the verbatim command plus the
@@ -667,6 +701,29 @@ function scanFigure(envContent: string): FigureBodyScan {
   return scan.unbalanced ? scanFigureBody(envContent, true) : scan;
 }
 
+/** Whether raw figure-body bytes (`extras` / `trailingExtras`) carry any LIVE
+ *  authored apparatus — a non-empty `\label{…}` or `\caption{…}` at ANY
+ *  depth, sub-floats included (task 1759). The figure-level caption and
+ *  binding label are model attrs and never sit here; what does is everything
+ *  the model leaves byte-raw: a `subfigure`'s `\caption{A}\label{fig:a}`, a
+ *  second figure-depth `\label` (task 379). Read by the SAME lexical scan
+ *  the extractor uses, run depth-blind — so a `% \label{…}` comment or a
+ *  `\verb|\label{x}|` declares nothing, and no regex is added. */
+export function rawFigureTextCarriesApparatus(text: string): boolean {
+  let rest = text;
+  while (rest) {
+    const scan = scanFigureBody(rest, true);
+    if (scan.labels.some((l) => l.body.trim() !== "")) return true;
+    const cap = scan.caption;
+    if (!cap) return false;
+    if (cap.body.trim() !== "" || (cap.short ?? "").trim() !== "") return true;
+    // The depth-blind scan records only the FIRST caption; an empty one (a
+    // placeholder `\caption{}` in subfigure A) must not hide subfigure B's.
+    rest = rest.slice(cap.end);
+  }
+  return false;
+}
+
 /** Extract the figure-own `\caption` — its long braced body plus the optional
  *  `[short]` list-of-figures argument. `short` is the raw opaque bracket
  *  contents (null when the source had no bracket), tied to the SAME `\caption`
@@ -910,8 +967,9 @@ export function extractGraphicsAttrs(command: string): GraphicsAttrs | null {
 // source of truth for LaTeX round-trip.
 // ---------------------------------------------------------------------------
 
-/** Format a percentage in [MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT] as a LaTeX
- *  fraction string. */
+/** Format a positive percentage as a LaTeX fraction string. Usually in
+ *  [MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT]; a stepper press from a source
+ *  outside the range may write outside it too (150 − 10 → "1.4"). */
 function formatWidthFraction(percent: number): string {
   if (percent === MAX_WIDTH_PERCENT) return "1.0";
   // Two decimals max; strip trailing zero (so 50 → "0.5", 35 → "0.35").

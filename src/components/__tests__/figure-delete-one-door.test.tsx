@@ -227,3 +227,44 @@ describe("figureDeleteNeedsConfirm — the one rule", () => {
     expect(figureDeleteNeedsConfirm(hardBreakOnly)).toBe(true);
   });
 });
+
+// Task 1759: the rule read only the MODEL's apparatus, so a figure whose every
+// caption and label lived inside its subfigures (byte-raw in `extras`) deleted
+// with no question — and each `\ref{fig:a}` became `??`.
+describe("figureDeleteNeedsConfirm — apparatus held byte-raw in the body halves", () => {
+  const SUBFIGS =
+    "\\centering\n" +
+    "\\begin{subfigure}{0.45\\textwidth}\n\\includegraphics{a.png}\n\\caption{A}\\label{fig:a}\n\\end{subfigure}\n" +
+    "\\begin{subfigure}{0.45\\textwidth}\n\\includegraphics{b.png}\n\\end{subfigure}\n";
+  const bareWith = (attrs: Record<string, string>) =>
+    held.editor!.schema.nodes.figureBlock.create(
+      { extras: EMPTY, ...attrs },
+      held.editor!.schema.nodes.figureCaption.create(),
+    );
+
+  it("a subfigure-only label asks first", async () => {
+    await mount(emptyFigure({}));
+    expect(figureDeleteNeedsConfirm(bareWith({ extras: SUBFIGS }))).toBe(true);
+  });
+
+  it("a label in trailingExtras asks first", async () => {
+    await mount(emptyFigure({}));
+    expect(figureDeleteNeedsConfirm(bareWith({ trailingExtras: "\\label{fig:second}\n" }))).toBe(true);
+  });
+
+  it("an empty placeholder caption does not hide a later subcaption", async () => {
+    await mount(emptyFigure({}));
+    const extras =
+      "\\begin{subfigure}{.4\\textwidth}\\caption{}\\end{subfigure}\n" +
+      "\\begin{subfigure}{.4\\textwidth}\\caption{B}\\end{subfigure}\n";
+    expect(figureDeleteNeedsConfirm(bareWith({ extras }))).toBe(true);
+  });
+
+  it("CONTROL — commented-out or verbatim apparatus declares nothing", async () => {
+    await mount(emptyFigure({}));
+    const extras =
+      "\\centering\n% \\label{fig:old}\n% \\caption{TODO}\n\\verb|\\label{x}|\n\\includegraphics{a.png}\n";
+    expect(figureDeleteNeedsConfirm(bareWith({ extras }))).toBe(false);
+    expect(figureDeleteNeedsConfirm(bareWith({}))).toBe(false);
+  });
+});
