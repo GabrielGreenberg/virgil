@@ -14,7 +14,7 @@
  */
 
 import { useRef, useState, type ReactNode } from "react";
-import { Button, Chevron, PodDisclosure } from "@/components/panel-primitives";
+import { Button, Chevron, PANEL, PodDisclosure } from "@/components/panel-primitives";
 import { CommitActions } from "@/components/CommitActions";
 import { usePanelBodyStyle } from "@/hooks/usePanelTypography";
 import { useTabIndent } from "@/hooks/useTabIndent";
@@ -130,6 +130,31 @@ export const FIELD_TEXTAREA_CLASS: Record<SuggestionField, string> = {
   instructions:
     "w-full bg-surface-muted border border-[var(--border)] rounded px-2 py-1.5 placeholder:text-ink-muted focus:outline-none focus:border-edge-strong resize-none min-h-[36px]",
 };
+
+/** The READ-ONLY Original passage's chrome — `FIELD_TEXTAREA_CLASS.original_text`
+ *  itself (so the read-only and editable renderings of one field cannot drift
+ *  on chrome; the textarea-only members `placeholder:*` / `focus:*` /
+ *  `resize-none` are inert on a div) plus `break-words`, which a textarea gets
+ *  for free and a div does not. The ONE spelling every read-only Original
+ *  reads: `FieldBlock`'s captured passage AND the comment cards' excerpt cue
+ *  (`useExcerptCue`) — which used to hand-copy the string minus `w-full` /
+ *  `min-h-[36px]`, so a short excerpt drew a shorter red box in a comment card
+ *  than in a suggestion card and a comment⇄suggestion morph jumped height
+ *  (task 2026-12-09-1753). */
+export const READONLY_ORIGINAL_CLASS = `${FIELD_TEXTAREA_CLASS.original_text} break-words`;
+
+/** The ONE collapsed-Original one-liner, shared by the comment cards' excerpt
+ *  cue and the collapsed suggestion card (task 2026-12-09-1753 — they were
+ *  styled two ways: quoted at `/80` vs `→`-prefixed at `/70`). A diff legend's
+ *  removed half, so its red is pinned with the field dialect
+ *  (`destructive-red-tokens.test.ts`), not repainted. */
+export function CollapsedOriginalLine({ text }: { text: string }) {
+  return (
+    <span className="text-ink-subtle">
+      → <span className="text-red-700/70 italic">{text}</span>
+    </span>
+  );
+}
 
 // Per the design rule: substantive fields show a word count + copy button next
 // to the section title. Explanation is meta and skips both.
@@ -255,7 +280,7 @@ function FieldTitleRow({
           {label}
         </span>
         {kindHint && (
-          <span className="text-2xs text-[var(--muted-light)] lowercase">
+          <span className="text-2xs text-ink-muted lowercase">
             {kindHint}
           </span>
         )}
@@ -263,7 +288,7 @@ function FieldTitleRow({
       {(showWordCount || showCopy) && (
         <div className="flex items-center gap-2 shrink-0">
           {showWordCount && (
-            <span className="text-2xs text-[var(--muted-light)] tabular-nums">
+            <span className="text-2xs text-ink-muted tabular-nums">
               {words} {words === 1 ? "word" : "words"}
             </span>
           )}
@@ -336,16 +361,12 @@ export function useExcerptCue({
         <CapturedPassage
           {...src}
           bodyStyle={bodyStyle}
-          className="bg-danger-soft border border-red-200 rounded px-2 py-1.5 text-red-700 break-words"
+          className={READONLY_ORIGINAL_CLASS}
         />
       )}
     </div>
   );
-  const compressedExcerpt = (
-    <span className="text-red-700/80 italic">
-      &quot;{capturedPassageOneLine(src)}&quot;
-    </span>
-  );
+  const compressedExcerpt = <CollapsedOriginalLine text={capturedPassageOneLine(src)} />;
   return { excerptBlock, compressedExcerpt };
 }
 
@@ -416,11 +437,9 @@ export function FieldBlock({
           latex={value}
           content={content}
           bodyStyle={passageStyle}
-          // The SAME class string the textarea wears, so the read-only and
-          // editable renderings of one field cannot drift on chrome. The
-          // textarea-only members (`placeholder:*`, `focus:*`, `resize-none`)
-          // are inert on a div.
-          className={FIELD_TEXTAREA_CLASS[field]}
+          // The textarea's own class string (+ break-words) — see
+          // READONLY_ORIGINAL_CLASS, which the comment excerpt cue reads too.
+          className={READONLY_ORIGINAL_CLASS}
         />
       )}
       {!folded && !asPassage && (
@@ -655,6 +674,7 @@ export function AppliedRecordBody({
   originalContent,
   explanation,
   family,
+  panelKey,
 }: {
   id: string;
   originalText: string;
@@ -665,6 +685,8 @@ export function AppliedRecordBody({
    *  above the Original foldout; omitted when empty/whitespace. */
   explanation?: string;
   family: PendingChangeFamily;
+  /** The family's panel body key — the explanation's typography (see below). */
+  panelKey: PanelBodyKey | undefined;
 }) {
   const controller = usePendingChangeController();
   // Keyed by the controller's paper (task 1455): a card id is unique only
@@ -679,10 +701,15 @@ export function AppliedRecordBody({
   // The original renders with the FOOTNOTE typography (per the footnote styling
   // guide) — same as footnote/archive card bodies — not the revision panel body.
   const bodyStyle = usePanelBodyStyle("footnote");
+  // The EXPLANATION is not main text (STYLE_GUIDE "Card body typography — the
+  // two-class rule"): it takes the panel body face, exactly as `FieldBlock`
+  // renders the same field on a human draft (task 2026-12-09-1753 — it used
+  // to read `bodyStyle` and so switched to footnote serif on these branches).
+  const explanationStyle = usePanelBodyStyle(panelKey);
   const hasExplanation = !!explanation && explanation.trim().length > 0;
   return (
     <div
-      className="px-3 pt-2 pb-2 space-y-1.5"
+      className={`${PANEL.cardBody} space-y-1.5`}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Row 1 — actions: the preview toggle (left) + Check / Cross commit icons
@@ -726,7 +753,7 @@ export function AppliedRecordBody({
         <div
           data-applied-explanation
           className="break-words text-ink-body"
-          style={bodyStyle}
+          style={explanationStyle}
         >
           {explanation}
         </div>
@@ -788,6 +815,7 @@ export function PendingAiRecordBody({
   originalContent,
   explanation,
   family,
+  panelKey,
 }: {
   /** The AI-authored pending suggestion. Carries the anchor links and BOTH
    *  replacement fields the insert verb's gate reads — there is no spelling of
@@ -800,16 +828,23 @@ export function PendingAiRecordBody({
    *  the Original foldout; omitted when empty/whitespace. */
   explanation?: string;
   family: PendingChangeFamily;
+  /** The family's panel body key — the explanation's typography (see below). */
+  panelKey: PanelBodyKey | undefined;
 }) {
   const [showOriginal, setShowOriginal] = useState(false);
   const originalText = card.original_text;
   // Original renders with the FOOTNOTE typography (per the footnote styling
   // guide) — matching AppliedRecordBody.
   const bodyStyle = usePanelBodyStyle("footnote");
+  // The EXPLANATION is not main text (STYLE_GUIDE "Card body typography — the
+  // two-class rule"): it takes the panel body face, exactly as `FieldBlock`
+  // renders the same field on a human draft (task 2026-12-09-1753 — it used
+  // to read `bodyStyle` and so switched to footnote serif on these branches).
+  const explanationStyle = usePanelBodyStyle(panelKey);
   const hasExplanation = !!explanation && explanation.trim().length > 0;
   return (
     <div
-      className="px-3 pt-2 pb-2 space-y-1.5"
+      className={`${PANEL.cardBody} space-y-1.5`}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Row 1 — the pending card's action, through the ONE row that owns every
@@ -826,7 +861,7 @@ export function PendingAiRecordBody({
         <div
           data-applied-explanation
           className="break-words text-ink-body"
-          style={bodyStyle}
+          style={explanationStyle}
         >
           {explanation}
         </div>
@@ -869,7 +904,7 @@ export function StaleNotice({
   const controller = usePendingChangeController();
   return (
     <div
-      className="px-3 pt-2 pb-2 space-y-2"
+      className={`${PANEL.cardBody} space-y-2`}
       onClick={(e) => e.stopPropagation()}
     >
       <p className="text-xs text-ink-subtle">

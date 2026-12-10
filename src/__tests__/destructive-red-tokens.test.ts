@@ -439,8 +439,10 @@ const PINNED_STOCK_RED_SITES: readonly string[] = [
   // `Revisions/RevisionSuggestionCard`, the same compressed diff legend
   // transcribed twice. Task 714 collapsed the twin cards into one shared
   // `SuggestionCard`, so the legend now has ONE site. This is the list
-  // shrinking, which is the only direction it may move.
-  "src/panels/_shared/SuggestionCard.tsx",
+  // shrinking, which is the only direction it may move. And task
+  // 2026-12-09-1753 moved the collapsed card's removed-half ink into the ONE
+  // collapsed-Original one-liner (`CollapsedOriginalLine`), so the card file
+  // itself left the list.
   "src/panels/_shared/suggestion-fields.tsx",
 ];
 

@@ -14,6 +14,7 @@ import {
   compressedBodyStyle,
   usePanelCardTryDelete,
   cardBodyScroll,
+  PANEL,
 } from "@/components/panel-primitives";
 import { useCardKindTheme } from "@/cards/use-card-kind-theme";
 import { getLinkedTextObjectIds, hasTextAnchor } from "@/links/links";
@@ -24,6 +25,7 @@ import type { PendingChangeFamily } from "@/links/apply-suggestion";
 import {
   PendingActionRow,
   AppliedRecordBody,
+  CollapsedOriginalLine,
   FIELD_ORDER,
   FIRST_EDITABLE_FIELD,
   FieldBlock,
@@ -236,12 +238,13 @@ export function SuggestionCard({
           originalContent={card.appliedChange ? undefined : card.selectedContent}
           explanation={card.explanation}
           family={family}
+          panelKey={bodyKey}
         />
       ) : isStale ? (
         // Flag-ON stale: quiet notice + Dismiss (delete). No doc mutation.
         <StaleNotice id={card.id} family={family} />
       ) : compressed ? (
-        <div className="px-3 pt-1.5 pb-1.5">
+        <div className={PANEL.cardBodyCompressed}>
           <div style={{ ...cardBodyStyle, ...compressedBodyStyle(compressedLines) }}>
             {/* What would LAND — `suggestionReplacement`, the one speller of
                 the user_text-over-suggested_text precedence (task 958): a human
@@ -250,7 +253,7 @@ export function SuggestionCard({
             {hasSuggestionReplacement(card) ? (
               /* affirmative-green-exempt: a DIFF legend, not an affirmative
               control — `text-emerald-700/90` (added / suggested) reads only
-              against the `text-red-700/70` (removed / original) two lines
+              against the removed / original red of `CollapsedOriginalLine` two lines
               below, and its red twin is likewise pinned rather than
               repainted (`destructive-red-tokens.test.ts` →
               PINNED_STOCK_RED_SITES). Converting one half onto the
@@ -260,7 +263,7 @@ export function SuggestionCard({
               decision about the compressed diff dialect, not this sweep. */
               <span className="text-emerald-700/90">{suggestionReplacement(card).replace(/\s+/g, " ").trim()}</span>
             ) : card.original_text ? (
-              <span className="text-ink-subtle">→ <span className="text-red-700/70 italic">{capturedPassageOneLine({ latex: card.original_text, content: card.selectedContent })}</span></span>
+              <CollapsedOriginalLine text={capturedPassageOneLine({ latex: card.original_text, content: card.selectedContent })} />
             ) : (
               <CardEmptyText kind={family} />
             )}
@@ -276,11 +279,12 @@ export function SuggestionCard({
           originalContent={card.selectedContent}
           explanation={card.explanation}
           family={family}
+          panelKey={bodyKey}
         />
       ) : (
         <div
           ref={cardBodyRoomRef}
-          className={`px-3 pt-2 pb-2 space-y-2.5 ${cardBodyScroll(isPoppedOut)}`}
+          className={`${PANEL.cardBody} space-y-2.5 ${cardBodyScroll(isPoppedOut)}`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* This branch is HUMAN-authored only (AI cards render the minimal

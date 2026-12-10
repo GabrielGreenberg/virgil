@@ -42,6 +42,8 @@ const BESPOKE_BODIES = ["src/panels/_shared/SuggestionCard.tsx"];
 const NOT_BODIES: Record<string, string> = {
   "src/panels/Search/SearchPanel.tsx":
     "a search-hit ROW (a <button> of a few lines) borrows the padding token; it never expands",
+  "src/panels/_shared/suggestion-fields.tsx":
+    "the applied / AI-pending / stale RECORD bodies borrow the padding token (task 2026-12-09-1753); they are branches of SuggestionCard, whose editable expanded body takes the cap in SuggestionCard.tsx",
 };
 
 describe("card-body scroll census (task 1424)", () => {
