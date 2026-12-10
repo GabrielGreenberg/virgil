@@ -54,6 +54,7 @@ import type {
   CardFateSettlement,
 } from "@/lib/tiptap/card-fate";
 import type { ChoiceOptions, ConfirmChoice } from "@/components/ConfirmDialog";
+import type { ConfirmTone } from "@/components/confirm-cue-policy";
 
 /** One card the delete would strand. */
 export interface StrandedCard {
@@ -129,10 +130,19 @@ export function strandedCards(
   return out;
 }
 
-/** The dialog's copy. Exported for the test. */
-export function cardFateDialog(count: number): ChoiceOptions {
+/** The dialog's copy. Exported for the test.
+ *
+ *  `tone` is the ASKING DOOR's (task 2026-12-10-1770 — see `CardFateAskOptions`):
+ *  the keystroke gate asks in the default tone (Attach cued, 1558's ruling); the
+ *  grab-handle Delete asks `"danger"`, so Cancel is cued and `Enter` cancels —
+ *  the same cue that door's plain confirm gives a card-free block. Under
+ *  `"danger"` the committing button (Attach) is painted destructive by
+ *  `confirmActionVariant`, and that paint is TRUE: every committing answer of
+ *  this dialog deletes the text, Attach included. */
+export function cardFateDialog(count: number, tone: ConfirmTone = "default"): ChoiceOptions {
   const noun = count === 1 ? "card is" : "cards are";
   return {
+    tone,
     title: count === 1 ? "Delete text with a card?" : "Delete text with cards?",
     message: `${count === 1 ? "A" : count} ${noun} attached to the text you're deleting. What should happen to ${count === 1 ? "it" : "them"}?`,
     confirmLabel: "Attach to previous paragraph",
@@ -203,12 +213,12 @@ function attach(
 /** Build the per-pane {@link CardFateHandler}. */
 export function buildCardFateHandler(deps: CardFateHostDeps): CardFateHandler {
   return {
-    async ask(req) {
+    async ask(req, opts) {
       const stranded = strandedCards(req, deps.handlers(), deps.anchorPidsOf());
       // Nothing this host can name (e.g. a card kind no margin bundle holds):
       // fail OPEN to the old behaviour rather than ask about zero cards.
       if (stranded.length === 0) return "unanchor";
-      const choice = await deps.choose(cardFateDialog(stranded.length));
+      const choice = await deps.choose(cardFateDialog(stranded.length, opts?.tone));
       return CHOICE_FATE[choice];
     },
 

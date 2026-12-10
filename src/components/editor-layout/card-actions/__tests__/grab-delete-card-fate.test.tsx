@@ -110,11 +110,12 @@ function harness(
     settle?: (fate: CardFate, req: CardFateRequest) => CardFateSettlement | null | false;
   },
 ) {
-  const calls = { asks: [] as CardFateRequest[], settles: [] as [CardFate, CardFateRequest][], confirms: 0 };
+  const calls = { asks: [] as CardFateRequest[], askTones: [] as (string | undefined)[], settles: [] as [CardFate, CardFateRequest][], confirms: 0 };
   const lifecycleCalls: string[] = [];
   const handler: CardFateHandler = {
-    async ask(req) {
+    async ask(req, askOpts) {
       calls.asks.push(req);
+      calls.askTones.push(askOpts?.tone);
       return opts.fate;
     },
     settle(fate, req) {
@@ -179,6 +180,13 @@ describe("task 1558 unit 3 — the grab-handle Delete asks the card-fate questio
     const req = h.calls.asks[0];
     expect(req.loss.blocks.map((b) => b.uuid)).toEqual(["p-target"]);
     expect(req.loss.anchors.map((a) => a.id)).toEqual(["anchor-n1"]);
+  });
+
+  it("task 1770: asks in the DANGER tone its plain confirm uses — Enter cues Cancel with cards attached", async () => {
+    const editor = mountDoc(doc());
+    const h = harness(editor, { fate: null });
+    await h.dispatch("delete", TARGET);
+    expect(h.calls.askTones).toEqual(["danger"]);
   });
 
   it("KEEP UNANCHORED: the delete lands with the fate meta and the span card is SPARED", async () => {
