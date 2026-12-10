@@ -10,6 +10,13 @@
 //
 // The main editor itself handles its own Cmd-Z (its keymap runs first and
 // prevents the default), so this only ever acts on a press no field claimed.
+//
+// Nor does it act while a DIALOG owns the press (task 1769): with a modal up,
+// focus sits on its BUTTON — not a text field — so pre-1769 Cmd-Z undid the
+// paper's last edit behind the scrim, where the user could not see it. The
+// gate is the dialog stack's one helper, `dialogOwnsKey`, shared with Print.
+
+import { dialogOwnsKey } from "@/components/dialog-stack";
 
 /** "undo" / "redo" for an undo chord (Mod-Z, Shift-Mod-Z, Ctrl-Y), else null. */
 export function timelineUndoDirection(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): "undo" | "redo" | null {
@@ -46,6 +53,8 @@ export function handleTimelineUndoKey(
   const dir = timelineUndoDirection(e);
   if (!dir) return false;
   if (ownsItsOwnUndo(e.target)) return false;
+  // dialog-posture: gated — undo/redo never acts on the paper beneath a dialog.
+  if (dialogOwnsKey(e)) return false;
   const editor = getEditor();
   if (!editor || editor.isDestroyed) return false;
   e.preventDefault();

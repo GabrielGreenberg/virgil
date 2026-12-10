@@ -185,7 +185,7 @@ import TexFilePickerModal from "./TexFilePickerModal";
 import NewDocumentModal from "./NewDocumentModal";
 import { useFocusMode } from "@/hooks/useFocusMode";
 import { useCloseChord, activeTabCloser } from "@/hooks/useCloseChord";
-import { isModalOpen } from "./dialog-stack";
+import { dialogOwnsKey } from "./dialog-stack";
 import { useParaNavHistory } from "@/hooks/useParaNavHistory";
 import { frontmostOnScreen } from "@/floats/owner-floats";
 import { serializeToLatex } from "@/lib/latex-serializer";
@@ -1259,14 +1259,16 @@ export default function EditorLayout() {
   // doc or in code view (where our dialog is disabled).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // dialog-posture: gated — Print never stacks over a dialog (below).
       const press = chordPress(e, PRINT_SHORTCUT);
       if (!press) return;
       if (!currentDocId || codeView || pdfView) return;
       e.preventDefault();
       if (press === "held") return; // a held ⌘P re-opens nothing
-      // A modal owns the keyboard (task 1762): ⌘P must not stack the Print
-      // dialog over it — nor hand the chord to the browser's print sheet.
-      if (isModalOpen()) return;
+      // A dialog owns the keyboard (task 1762; one helper since 1769): ⌘P must
+      // not stack the Print dialog over it — nor hand the chord to the
+      // browser's print sheet.
+      if (dialogOwnsKey(e)) return;
       setPrintOpen(true);
     };
     window.addEventListener("keydown", onKey);
@@ -1289,6 +1291,8 @@ export default function EditorLayout() {
   // to hide.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // dialog-posture: allowed — saving the paper changes nothing on screen
+      // and is wanted from anywhere, a dialog included.
       const press = chordPress(e, SAVE_SHORTCUT);
       if (!press) return;
       if (!currentDocId) return; // no paper open — let the browser have it
@@ -1310,6 +1314,7 @@ export default function EditorLayout() {
   // keymap claims its own presses first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // dialog-posture: gated — inside the handler (`dialogOwnsKey`).
       handleTimelineUndoKey(e, getActiveMainEditor);
     };
     window.addEventListener("keydown", onKey);
@@ -2390,6 +2395,7 @@ export default function EditorLayout() {
   // the "+" menu's hint renders the same string (task 998); a held chord opens
   // one window (task 1450).
   useEffect(() => {
+    // dialog-posture: allowed — a new window leaves this one untouched.
     const onKey = newWindowChordHandler(openNewVirgilWindow);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

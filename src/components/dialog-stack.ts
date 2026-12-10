@@ -117,6 +117,34 @@ export function isModalOpen(): boolean {
   return stack.some((e) => e.modal);
 }
 
+/**
+ * Does an open dialog own this APP-LEVEL chord press (task 1769)?
+ *
+ * The one gate a window-level chord handler asks before acting on what lies
+ * BENEATH the dialogs — the paper's undo timeline (Cmd-Z / Cmd-Shift-Z /
+ * Ctrl-Y), the Print dialog (Cmd-P). True when:
+ *
+ *   - a MODAL is open — modality is the claim "I own the keyboard", and its
+ *     scrim hides the paper, so a press that changed the paper would change it
+ *     where the user cannot see; or
+ *   - the press's target lies inside an open dialog's FRAME — a scrimless
+ *     window (Preferences, Bug Report) the user is in is the frontmost window,
+ *     and a chord pressed there is that window's, not the paper's.
+ *
+ * Chords that are legitimately live under a dialog (Save, New window) do not
+ * ask; they declare so at their call site (`dialog-posture:`), pinned by
+ * `window-chord-dialog-posture-census.test.ts`.
+ */
+export function dialogOwnsKey(e: Pick<Event, "target">): boolean {
+  if (isModalOpen()) return true;
+  const t = e.target;
+  if (typeof Node === "undefined" || !(t instanceof Node)) return false;
+  return stack.some((entry) => {
+    const frame = entry.getFrame();
+    return !!frame && frame.contains(t);
+  });
+}
+
 /** Is this dialog the live keyboard owner? */
 export function isKeyOwner(token: DialogToken): boolean {
   return keyOwner() === token;
