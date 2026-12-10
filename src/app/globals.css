@@ -4118,6 +4118,13 @@ textarea {
   color: var(--danger-strong);
 }
 
+/* The fix a misspelled `\graphicspath` entry needs (task 1757): advice, not
+   damage — muted ink under the red headline. */
+.figure-block .figure-error-hint {
+  margin-top: 0.5em;
+  color: var(--ink-muted);
+}
+
 /* Figure block chrome — the hover-revealed corner row of controls
  * (folder picker, scale stepper, refresh). Lives at the wrapper level so a
  * single refresh button drives all panels in a subfigure block. A populated

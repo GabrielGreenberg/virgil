@@ -912,7 +912,7 @@ interface FigurePanelProps {
 }
 
 function FigurePanel({ docId, source, registerRefresh }: FigurePanelProps) {
-  const { url, status, error, refresh } = useResolvedFigureUrl(docId, source.path);
+  const { url, status, error, hint, refresh } = useResolvedFigureUrl(docId, source.path);
   const widthStyle = source.widthPercent
     ? { maxWidth: `${source.widthPercent}%` }
     : undefined;
@@ -927,7 +927,14 @@ function FigurePanel({ docId, source, registerRefresh }: FigurePanelProps) {
     // rendering of the paper; the path is in the `.tex`, and danger-red
     // editor text in the body of a manuscript reads as damage, not as
     // information. The image simply is not there, which is the truth.
-    content = <div className={chromeOnly("figure-error")}>Figure not found: {source.path}</div>;
+    // A misspelled `\graphicspath` entry names its fix (task 1757) — chrome
+    // too, for the same reason: it is advice to the author, not the paper.
+    content = (
+      <div className={chromeOnly("figure-error")}>
+        Figure not found: {source.path}
+        {hint && <div className="figure-error-hint">{hint}</div>}
+      </div>
+    );
   } else if (status === "error") {
     content = <div className={chromeOnly("figure-error")}>{error || `Failed to render ${source.path}`}</div>;
   } else if (url) {

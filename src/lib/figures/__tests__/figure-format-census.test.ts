@@ -40,10 +40,9 @@ describe("census · the figure-format table is the only extension list", () => {
     }
   });
 
-  it("the probe list is the includable rows, in pdfTeX's order", () => {
-    expect([...FIGURE_PROBE_EXTS]).toEqual(
-      FORMATS.filter((f) => f.includable).map((f) => f.ext),
-    );
+  it("the probe list is the includable rows, then their upper-case spellings (pdftex.def's order)", () => {
+    const lower = FORMATS.filter((f) => f.includable).map((f) => f.ext);
+    expect([...FIGURE_PROBE_EXTS]).toEqual([...lower, ...lower.map((e) => e.toUpperCase())]);
     expect(FIGURE_PROBE_EXTS).not.toContain("webp");
   });
 

@@ -17,6 +17,10 @@ import {
   peekDocGraphicsPath,
   subscribeDocGraphicsPath,
 } from "@/lib/figures/doc-graphics-path";
+import {
+  findGraphicsPathMisspelling,
+  graphicsPathMisspellingHint,
+} from "@/lib/figures/graphics-path";
 
 export type FigureUrlStatus = "loading" | "ready" | "not-found" | "error";
 
@@ -24,6 +28,10 @@ export interface UseResolvedFigureUrlResult {
   url: string | null;
   status: FigureUrlStatus;
   error: string | null;
+  /** On `not-found`: how to fix the paper when a misspelled `\graphicspath`
+   *  entry is why (the file is where its author meant, not where pdfTeX looks —
+   *  task 1757). Null otherwise. */
+  hint: string | null;
   refresh: () => void;
 }
 
@@ -170,6 +178,7 @@ export function useResolvedFigureUrl(
   const [url, setUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<FigureUrlStatus>("loading");
   const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
   const [bust, setBust] = useState(0);
   const gpKey = useSyncExternalStore(
     useCallback(
@@ -203,6 +212,7 @@ export function useResolvedFigureUrl(
     const ckey = rasterCacheKey(docId, source, gpKey);
     const hit = gpKey === UNREAD_GP ? undefined : rasterCache.get(ckey);
     let adoptedKey: string | null = null;
+    setHint(null);
     if (hit) {
       heldUrlKey = urlCacheKey(docId, source, hit.cacheKey);
       const url = acquireSharedFigureUrl(heldUrlKey, hit.blob);
@@ -222,6 +232,14 @@ export function useResolvedFigureUrl(
         const sourceFile = await readFigureSource(docId, source, dirs);
         if (cancelled) return;
         if (!sourceFile) {
+          // The preview resolves exactly as pdfTeX does, so a misspelled entry
+          // misses here too — then say WHY when the lenient reading explains it.
+          const miss = await findGraphicsPathMisspelling(
+            dirs,
+            async (d) => (await readFigureSource(docId, source, d)) !== null,
+          ).catch(() => null);
+          if (cancelled) return;
+          setHint(miss ? graphicsPathMisspellingHint(miss) : null);
           setStatus("not-found");
           return;
         }
@@ -312,5 +330,5 @@ export function useResolvedFigureUrl(
     })();
   }, [docId, source, gpKey]);
 
-  return { url, status, error, refresh };
+  return { url, status, error, hint, refresh };
 }
