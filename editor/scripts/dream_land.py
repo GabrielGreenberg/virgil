@@ -512,8 +512,44 @@ ROUTE_GATE = "gate-failure"
 # machine/config step (tasks 1366, 001). Always a question in `blocked/`.
 ROUTE_RULING = "ruling"
 
+# Every kind `task_route` understands. The census in test_dream_task_filing
+# (task 1763) asserts each maps to exactly one digest bucket below, so the next
+# kind cannot land bucketless the way `ruling` did (1606 added the `gates`
+# bucket; 1366 then added `ruling` with no bucket at all).
+ROUTE_KINDS = (ROUTE_CHANGE, ROUTE_GATE, ROUTE_RULING)
+
 QUEUE_INCOMING = "incoming"
 QUEUE_BLOCKED = "blocked"
+
+# THE digest's buckets — the keys of the night's `report.json` and of the
+# digest frontmatter's counts, in render order. The first three are the three
+# CLASSIFIER verdicts; `gates` and `rulings` are route kinds with no verdict.
+# Derived from the route, never chosen by the night (`digest_bucket`): the
+# night copies `file-task`'s `bucket` into its report.
+BUCKET_ACTED = "acted"
+BUCKET_PROPOSED = "proposed"
+BUCKET_REFUSED = "refused"
+BUCKET_GATES = "gates"
+BUCKET_RULINGS = "rulings"
+DIGEST_BUCKETS = (BUCKET_ACTED, BUCKET_PROPOSED, BUCKET_REFUSED,
+                  BUCKET_GATES, BUCKET_RULINGS)
+_VERDICT_BUCKET = {LAND_ACTS: BUCKET_ACTED, LAND_PROPOSES: BUCKET_PROPOSED,
+                   LAND_REFUSED: BUCKET_REFUSED}
+
+
+def digest_bucket(route: dict) -> str:
+    """The ONE digest bucket a routed finding is recorded under (task 1763).
+
+    A `change` is recorded by its verdict; a red gate under `gates`; a ruling —
+    and an unrecognized kind, which the router also files as a question —
+    under `rulings`. Total over every route `task_route` returns, so no filed
+    task can be left out of the night's record or counted toward nothing."""
+    kind = route.get("kind") or ROUTE_CHANGE
+    if kind == ROUTE_CHANGE:
+        return _VERDICT_BUCKET[route["mode"]]
+    if kind == ROUTE_GATE:
+        return BUCKET_GATES
+    return BUCKET_RULINGS
 
 PRIORITY_NORMAL = "normal"
 PRIORITY_HIGH = "high"

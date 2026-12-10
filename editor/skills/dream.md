@@ -4,8 +4,8 @@ description: |
   loop (EDITOR_SKILLS_V1 §14; design MEMO_DEV_DREAM_DESIGN.md §4). Triggers ONLY
   in a DEV-mode session (VIRGIL_DEV=1 or the dev-mode marker): on "run the dream", "dream over the
   memos", "do the overnight pass", or on a schedule (/loop or a scheduled task).
-  Reads the reflection memos the chip-17 capture layer accumulated since the
-  last dream, detects cross-memo patterns, and FILES each finding as a task in
+  Reads every reflection memo the chip-17 capture layer accumulated that no
+  prior dream has read, detects cross-memo patterns, and FILES each finding as a task in
   ~/virgil-tasks/ — the worker lands it, the catcher surfaces anything needing
   a ruling. The dream is a DETECTOR: it writes no code, opens no branch and
   merges nothing (task 522). Flagged+fix-now fast-path, a nightly gate sweep, a
@@ -43,7 +43,7 @@ chip 17 — drops a tiered memo into the memo sink (`_common.memos_root`: pinned
 `Virgil-Inbox/dev-loop/memos` → local; `dream.py paths memos` prints where it
 resolves, step 1's `memoSinkKind` which rung answered) after every skill that
 runs under DEV mode. This skill is the overnight pass that **consumes** those
-memos: read everything since the last dream, find the cross-memo patterns, and
+memos: read every memo no prior digest consumed, find the cross-memo patterns, and
 **file each one as a task** — ready work for the task worker, or a question for
 Gabriel — while **refusing** to cross three load-bearing boundaries. You write
 no code and you land nothing (task 522).
@@ -52,7 +52,7 @@ You are the loop driver. Two scripts do the deterministic work so you can spend
 your judgment on the patterns and on writing tasks worth working:
 
 - **[`dream.py`](../scripts/dream.py)** — `select` (find + group the memos
-  since the last dream, reusing reflect.py's memo reader), `file-task` (mint a
+  no prior digest consumed, reusing reflect.py's memo reader), `file-task` (mint a
   task into `~/virgil-tasks/` under the three-minter collision protocol), and
   `digest` (write the morning summary + the `consumed` seen-set the next dream reads). Gated
   on DEV mode, bar the read-only `paths` / `next-id` (`_UNGATED`).
@@ -102,7 +102,8 @@ bump, push, GitHub Pages deploy. So a finding filed at 22:06 is typically landed
 by the worker within the hour and DEPLOYED by the midnight update, which is the
 same end-to-end latency the old self-merge had, with a verified diff and a human
 review path in the middle of it. `/loop /editor/dream` on an interval remains a
-supported manual mode — same since-last-digest selection, and a same-day re-run
+supported manual mode — same seen-set selection (every memo no digest's
+`consumed:` names), and a same-day re-run
 rotates the prior digest rather than erasing it.
 
 The three slots are deliberately disjoint (22:06 dream · 23:09 remote-inbox
@@ -188,7 +189,7 @@ this step is a queue read and nothing else.
      already filed, would it collide — survives above, aimed at the artifact
      that now exists. -->
 
-### 1. Read the memos since the last dream
+### 1. Read the memos no dream has read yet
 
 ```bash
 python3 editor/scripts/dream.py select
@@ -245,7 +246,7 @@ rule; the corpus is not yours to reconstruct.
 Step 8 writes a self-reflection into it, so from the second night onward that
 flag is *self-satisfied* — true because the reader wrote there, not because a
 skill run was captured. `selfReferentialOnly` doesn't close the gap either: it
-is scoped to the WINDOW since the last dream, so it reads as *"a quiet night"*
+is scoped to the WINDOW (the memos no digest has consumed), so it reads as *"a quiet night"*
 however many years the sink has gone without a real memo. Read
 **`everCapturedNonDream`** (with `lastNonDreamMemoAt` / `nonDreamLifetimeCount`)
 for the lifetime question — the fourth member of the conflation class
@@ -256,8 +257,11 @@ above the sink check.
 in the memos: the loop has no input, so every pattern you can detect is
 necessarily about the loop's OWN procedure — which is `neverSelfMerge`, routes
 to `blocked/`, and accrues to a queue only the human drains. Say so in the
-digest (the renderer emits the banner from the same flag) and prefer filing one
-ruling over filing another own-procedure change. It does **not** mean capture is broken:
+digest (the renderer emits the banner from the same flag) and do **not** file
+another own-procedure change on the strength of it. The famine RULING is not
+yours to file either: `digest` files it itself (`dream-preflight::input-famine`,
+see "The preflight alarms FILE themselves" below) and dedupes on exactly that
+signature, so a hand-filed twin would be minted again every night. It does **not** mean capture is broken:
 the floor is automatic (`apply_response` fires `reflect.py` after every commit),
 so the ordinary cause is simply that no editor skill has been run on a real
 paper in DEV mode. Verify before you diagnose — one `create_card.py` write
@@ -538,6 +542,9 @@ for you.
     X? should a convention become a macro?), however ordinary its change shape.
     Without the kind, such a finding routes as ready work and a worker would
     implement an unruled product decision. The preflight alarms use it too.
+    Record it in the digest's **`rulings`** bucket (step 7) — `file-task`
+    answers `"bucket": "rulings"` for it — so a ruling-only night is a night
+    that did work, not a no-op.
 
   A blocked task **leads with `## Questions`**, a **bold recommendation**, and
   the sentence *"I cannot just take my own recommendation here because ___"*
@@ -652,8 +659,8 @@ of the old step 6 that survives whole, because it was never about landing:
    `node scripts/lib/python-suites.mjs`. All three families, no shortcuts.
    The Python leg is that ONE runner (task 622), never a loop of your own over
    `test_*.py` files: it discovers every suite under BOTH silos' `scripts/`
-   (editor AND library), runs each with `--standalone` so pytest need not be
-   installed, and FAILS a suite that exits 0 having run nothing. A bare
+   (editor AND library), passes `--standalone` to each suite that accepts it
+   (the rest run under plain `python3`) so pytest need not be installed, and FAILS a suite that exits 0 having run nothing. A bare
    `python3 <file>` loop is a vacuous green (most suites have no `__main__`),
    `python3 -m pytest` is a false red where pytest is absent, and both skip the
    library suites (task 1509, measured 2026-11-07). Spell it the same way in
@@ -662,8 +669,12 @@ of the old step 6 that survives whole, because it was never about landing:
    the only thing that runs the full sweep unattended every night.
 3. **Red** → **attribute it before you file it.** A red gate is evidence about
    the TREE, and the honest artifact depends on whether you can say *which
-   commit* broke it: `git log --oneline -20 -- <the failing area>`, then check
-   out the suspect's parent and re-run the failing leg. File it with
+   commit* broke it: `git log --oneline -20 -- <the failing area>` and name the
+   suspect — the newest commit touching the failing suite or its subject — from
+   the log and the failure's own text. **Never check anything out to confirm
+   it:** the live checkout's HEAD is never moved (the human drives it; see
+   step 0 and "no worktree" above), and no worktree is opened for a bisect.
+   Confirming the suspect is the worker's job, in its own worktree. File it with
    `{"kind": "gate-failure", "commit": "<sha>"}` and the door routes it to
    `incoming/` at high priority, with the failing gate's output tail in
    `## Description`. Record it in the digest's **`gates`** bucket (step 7) —
@@ -699,9 +710,13 @@ can't drift:
 python3 editor/scripts/dream.py digest --report @report.json
 ```
 
-`report.json` — the first three buckets are the three **verdicts** (that is
-what `dream_land` calls them); the fourth, `gates`, holds the step-6 red gates,
-which have no verdict. Every entry carries the **task** it was filed as:
+`report.json` has one list per **digest bucket** — `dream_land.DIGEST_BUCKETS`,
+and nowhere else. The first three are the three **verdicts** (that is what
+`dream_land` calls them); `gates` holds the step-6 red gates and `rulings` the
+`"kind": "ruling"` findings, neither of which has a verdict. **You do not
+choose the bucket:** `file-task`'s output names it (`"bucket"`, derived from the
+route — task 1763), so copy each entry into the list it names. Every entry
+carries the **task** it was filed as:
 
 ```json
 { "acted":    [ { "summary": "...", "paths": ["editor/skills/x.md"],
@@ -714,6 +729,8 @@ which have no verdict. Every entry carries the **task** it was filed as:
                   "reason": "...", "memoRefs": ["..."] } ],
   "gates":    [ { "summary": "...", "gate": "vitest", "commit": "<sha or empty>",
                   "task": "2026-09-01-017", "queue": "incoming" } ],
+  "rulings":  [ { "summary": "...", "task": "2026-09-01-018", "queue": "blocked",
+                  "memoRefs": ["..."] } ],
   "selfNote": "<one line on how this dream went — feeds step 8>" }
 ```
 
@@ -721,7 +738,7 @@ It writes `editor/dev/dream-digests/<YYYY-MM-DD>.md` (gitignored and LOCAL —
 not beside the synced memo sink — a reader OUTSIDE the dream, such as the catcher's nightly-digest
 step, finds this root through `dream.py paths digests` rather than by spelling
 it: it has moved twice and the prose copy went stale both times, task 538),
-recording the four buckets, the counts by tier/skill/lens, and the
+recording every bucket, the counts by tier/skill/lens, and the
 `consumed` list (exactly the memos `select` showed you) the next dream skips.
 **Quote each entry's real `task` id and queue** —
 the digest then reads as what actually happened rather than as what was
@@ -760,7 +777,7 @@ the dream improves at dreaming is by reading its past self-critiques. A
 `skill=dream` memo is read first by the next dream (it's your own track record).
 
 **Recursion guard — skip step 8 on a no-signal no-op.** `select` emits
-`selfReferentialOnly: true` whenever **no** memo since the last dream came from a
+`selfReferentialOnly: true` whenever **no** memo in the window came from a
 real skill run (`nonDreamMemoCount == 0`) — that covers a window holding only the
 dream's OWN prior self-reflections *and* an **empty** window, which is the
 strongest no-signal case, not an exemption. (Read the flag; never re-derive the
@@ -768,13 +785,13 @@ condition by eye from `memoCount`. The empty window is precisely where a
 by-eye reading goes wrong, and doing so re-opens the two-night oscillator:
 suppress on the self-memo night → empty window next night → write a fresh
 contentless memo → suppress again → …) When that flag is
-true **and** this run filed **nothing** in any of the four buckets (a pure
+true **and** this run filed **nothing** in any bucket (a pure
 no-op), do **not** write a step-8 memo — a self-reflection with no real skill signal to
 reflect on is exactly what perpetuates the infinite self-referential recursion
 (dream reads its own note → no-ops → writes another note → …). Still write the
 digest (step 7, always) and flag the cadence in its `selfNote` line so the next
 dream reads zero new memos until a **real** skill runs. Reflect normally
-whenever the run did real work (any bucket > 0, a gate-only night included) —
+whenever the run did real work (any bucket > 0, a gate-only or ruling-only night included) —
 even in a self-referential window — since then there is something worth
 recording. **You do not compute this:** `digest` does, and its `Done:` line
 says `reflect: owed` or `reflect: skip (no-signal no-op)` (frontmatter

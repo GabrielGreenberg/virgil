@@ -109,7 +109,9 @@ from _common import (
 
 # The routing SSOT. `file-task` asks it rather than re-deriving a queue from a
 # verdict, so "where does this go?" has one implementation (task 522).
-from dream_land import task_route  # noqa: E402  (sibling module)
+from dream_land import (  # noqa: E402  (sibling module)
+    DIGEST_BUCKETS, digest_bucket, task_route,
+)
 
 # Reuse the chip-17 memo reader + its vocab — do NOT reinvent a parser.
 from reflect import (  # noqa: E402  (sibling module in editor/scripts/)
@@ -1004,22 +1006,25 @@ def _is_under(p: Path, root: Path) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _load_report(arg: str | None) -> dict:
+def _load_report(arg: str | None, flag: str = "--report") -> dict:
+    """Inline JSON or @file → dict. `flag` is the CALLER's option name, so an
+    error names the flag the user actually typed (task 1763: `file-task --task
+    @missing` used to say "--report file not found")."""
     if not arg:
         return {}
     if arg.startswith("@"):
         path = Path(arg[1:]).expanduser()
         if not path.exists():
-            print(f"error: --report file not found: {path}", file=sys.stderr)
+            print(f"error: {flag} file not found: {path}", file=sys.stderr)
             sys.exit(2)
         arg = path.read_text(encoding="utf-8")
     try:
         data = json.loads(arg)
     except json.JSONDecodeError as e:
-        print(f"error: invalid --report JSON: {e}", file=sys.stderr)
+        print(f"error: invalid {flag} JSON: {e}", file=sys.stderr)
         sys.exit(2)
     if not isinstance(data, dict):
-        print("error: --report must be a JSON object", file=sys.stderr)
+        print(f"error: {flag} must be a JSON object", file=sys.stderr)
         sys.exit(2)
     return data
 
@@ -1048,6 +1053,7 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
     proposed = report.get("proposed") or []
     refused = report.get("refused") or []
     gates = report.get("gates") or []
+    rulings = report.get("rulings") or []
     counts = summ["counts"]
     by_tier = counts["byTier"]
 
@@ -1057,7 +1063,7 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
               "extraSinkMemos", "extraSinkNonDreamMemos",
               "extraSinkMemosInWindow",
               "nightsSinceLastDigest", "nightsSinceReason",
-              "acted", "proposed", "refused", "gates", "alarms",
+              *DIGEST_BUCKETS, "alarms",
               "reflectOwed",
               "bootstrap", "selfNote", "dreamSha", "consumed", "seeded"):
         v = fm[k]
@@ -1074,7 +1080,7 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
         f"flagged {by_tier.get(TIER_FLAGGED, 0)} · noted {by_tier.get(TIER_NOTED, 0)} · "
         f"unremarkable {by_tier.get(TIER_UNREMARKABLE, 0)}. "
         f"Acted on {len(acted)}, proposed {len(proposed)}, refused {len(refused)}, "
-        f"red gates {len(gates)}."
+        f"red gates {len(gates)}, rulings {len(rulings)}."
     )
     out.append("")
     if not fm.get("memoSinkPresent", True):
@@ -1291,6 +1297,23 @@ def _render_digest(fm: dict, report: dict, summ: dict, recs: list[dict]) -> str:
         out.append("- None.")
     out.append("")
 
+    # The FIFTH bucket (task 1763). A ruling (task 1366) is a question only the
+    # human can answer — no verdict, not a gate — so before this bucket a night
+    # whose only work was a ruling recorded nothing and read as a no-op. Every
+    # route kind has a bucket now, pinned by the census in
+    # test_dream_task_filing (`digest_bucket` is total over `ROUTE_KINDS`).
+    out.append(f"## Rulings — filed as questions ({len(rulings)})")
+    out.append("_A decision or action only the human can take (`\"kind\": "
+               "\"ruling\"`): filed to `blocked/` with `## Questions`, never "
+               "as ready work._")
+    if rulings:
+        for e in rulings:
+            out.append(f"- ❓ **{e.get('summary', '?')}**{_task_pointer(e)}"
+                       f"{_fmt_refs(e.get('memoRefs'))}")
+    else:
+        out.append("- None.")
+    out.append("")
+
     alarms = fm.get("_alarms") or []
     out.append(f"## Standing alarms — filed ({len(alarms)})")
     out.append("_A start-of-night condition whose remedy only the human can "
@@ -1427,8 +1450,9 @@ def _self_note(report: dict) -> str:
 def cmd_digest(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="dream.py digest")
     p.add_argument("--report", default=None,
-                   help="the agent's qualitative entries (acted/proposed/refused/"
-                        "gates/selfNote) as inline JSON or @file")
+                   help="the agent's qualitative entries (one list per digest "
+                        "bucket — acted/proposed/refused/gates/rulings — plus "
+                        "selfNote) as inline JSON or @file")
     a = p.parse_args(argv)
     report = _load_report(a.report)
 
@@ -1454,10 +1478,9 @@ def cmd_digest(argv: list[str]) -> int:
         "dreamedAt": iso,
         "since": (_digest_dreamed_at(last_digest) or "(bootstrap)"),
         "memoCount": len(recs),
-        "acted": len(report.get("acted") or []),
-        "proposed": len(report.get("proposed") or []),
-        "refused": len(report.get("refused") or []),
-        "gates": len(report.get("gates") or []),
+        # One count per digest bucket — the bucket list is dream_land's
+        # DIGEST_BUCKETS, so a new route kind's bucket is counted with no edit.
+        **{b: len(report.get(b) or []) for b in DIGEST_BUCKETS},
         # ONE meaning of `bootstrap` across select and digest: the first dream
         # (no prior digest). The agent's free-text line is `selfNote` (task 1608
         # — it used to be stamped here as `bootstrap`, true on nearly every night).
@@ -1501,8 +1524,10 @@ def cmd_digest(argv: list[str]) -> int:
     # 1606): skip the self-memo only on a no-signal NO-OP — no real skill memo in
     # the window AND nothing filed in ANY bucket. The prose used to count three
     # buckets, so a night whose only work was a red gate read as a no-op and
-    # left no self-reflection behind it. Same predicate as `selfReferentialOnly`.
-    filed = fm["acted"] + fm["proposed"] + fm["refused"] + fm["gates"]
+    # left no self-reflection behind it; a ruling-only night repeated that
+    # (task 1763) until the sum read the bucket list instead of naming four.
+    # Same predicate as `selfReferentialOnly`.
+    filed = sum(fm[b] for b in DIGEST_BUCKETS)
     fm["reflectOwed"] = bool([r for r in recs if r["skill"] != "dream"]) or filed > 0
 
     # Start-of-night alarms whose remedy is a HUMAN action FILE a task (task
@@ -1529,7 +1554,7 @@ def cmd_digest(argv: list[str]) -> int:
     tail = f" · copy → {published}" if published else ""
     print(f"Done: dreamed over {len(recs)} memo(s) "
           f"(acted {fm['acted']}, proposed {fm['proposed']}, refused {fm['refused']}, "
-          f"gates {fm['gates']}). "
+          f"gates {fm['gates']}, rulings {fm['rulings']}). "
           f"reflect: {'owed' if fm['reflectOwed'] else 'skip (no-signal no-op)'}. "
           f"wrote {rel}{tail}")
     return 0
@@ -1826,7 +1851,7 @@ def cmd_file_task(argv: list[str]) -> int:
                    help="the night's qualitative half (title/type/size/sections/"
                         "the finding to route) as inline JSON or @file")
     a = p.parse_args(argv)
-    spec = _load_report(a.task)
+    spec = _load_report(a.task, "--task")
     if not spec:
         die("file-task needs --task (inline JSON or @file)")
 
@@ -1919,6 +1944,7 @@ def _file_task(spec: dict, root: Path) -> dict:
         if live is not None:
             return {"filed": False, "deduped": True, "id": live[0],
                     "queue": live[1], "signature": signature,
+                    "bucket": digest_bucket(route),
                     "reason": "a live task already carries this finding "
                               "signature — filed once, not nightly"}
 
@@ -1988,6 +2014,9 @@ def _file_task(spec: dict, root: Path) -> dict:
            "queue": route["queue"],
            "status": route["status"],
            "priority": route["priority"],
+           # The report.json key this task is recorded under (task 1763) —
+           # derived from the route, so the night copies it, never chooses it.
+           "bucket": digest_bucket(route),
            "reason": route["reason"]}
     if signature:
         out["signature"] = signature
@@ -2054,7 +2083,7 @@ def cmd_amend_task(argv: list[str]) -> int:
                    help='{"Description": "...", "Done when": "...", '
                         '"memoRefs": [...]} as inline JSON or @file')
     a = p.parse_args(argv)
-    spec = _load_report(a.append)
+    spec = _load_report(a.append, "--append")
     if not spec:
         die("amend-task needs --append (inline JSON or @file)")
     unknown = sorted(set(spec) - _AMEND_KEYS)
