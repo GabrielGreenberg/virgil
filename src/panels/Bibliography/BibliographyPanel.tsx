@@ -539,7 +539,7 @@ function BibliographyPanel({
   const panelExtras = (
     <>
       {showSearch && (
-        <div className="px-3 py-2 border-b border-[var(--border-light)] bg-surface-muted/50">
+        <div className={`${PANEL.headerStrip} py-2 bg-surface-muted/50`}>
           <div className="flex items-center gap-1.5">
             <svg
               width="12"
@@ -619,7 +619,7 @@ function BibliographyPanel({
         <div
           role="status"
           data-bib-delete-status={lastDelete.kind}
-          className="px-3 py-1.5 border-b border-[var(--border-light)] flex items-center gap-2 text-xs"
+          className={`${PANEL.headerStrip} py-1.5 flex items-center gap-2 text-xs`}
         >
           <span className="flex-1 min-w-0 text-ink-muted">
             {lastDelete.kind === "deleted" ? (
