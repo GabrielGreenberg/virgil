@@ -539,7 +539,7 @@ class LateArrivals(unittest.TestCase):
         ledger = self._legacy()
         self.assertEqual([r["path"] for r in dream._window(corpus, ledger)],
                          ["2026-09-01/09-00-00-draft-footnote.md"])
-        self.assertEqual(dream._seeded(corpus, ledger),
+        self.assertEqual([k.split("@", 1)[0] for k in dream._seeded(corpus, ledger)],
                          ["2026-08-30/09-00-00-draft-footnote.md"])
 
     def test_the_legacy_marker_is_INERT_once_any_digest_carries_a_seen_set(self):
@@ -871,7 +871,7 @@ class UnionEndToEnd(unittest.TestCase):
         os.utime(late, (ts, ts))
         text = self._digest()
         self.assertIn("memoCount: 1", text)
-        self.assertIn('consumed: ["2026-08-31/09-00-00-draft-footnote.md"]', text)
+        self.assertIn('consumed: ["2026-08-31/09-00-00-draft-footnote.md@', text)
         self.assertNotIn("unreachableMemos", text, "the detector is retired")
 
     def test_MIGRATION_night_reads_a_late_synced_memo_and_seeds_nothing_else(self):

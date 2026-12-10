@@ -85,6 +85,16 @@ def digest_fm(dig, name):
     return fm
 
 
+def paths(raw):
+    """A digest's `consumed`/`seeded` JSON list with the content hashes
+    stripped (task 1764: entries are `path@<hash>`)."""
+    return [x.split("@", 1)[0] for x in json.loads(raw)]
+
+
+def hashed(raw):
+    return all("@" in x for x in json.loads(raw))
+
+
 SELF = "2026-08-17/06-31-00-dream.md"
 
 
@@ -106,9 +116,10 @@ def night_one():
 print("\n=== two nights: night N+1 reads the self-memo, night N+2 does not ===")
 sb, mem, dig, sel1 = night_one()
 check(sel1["memoCount"] == 1, "night 1 is shown the real memo")
-check(json.loads(digest_fm(dig, "2026-08-17.md")["consumed"])
-      == ["2026-08-17/05-00-00-draft-footnote.md"],
-      "night 1's digest lists exactly what it consumed")
+check(paths(digest_fm(dig, "2026-08-17.md")["consumed"])
+      == ["2026-08-17/05-00-00-draft-footnote.md"]
+      and hashed(digest_fm(dig, "2026-08-17.md")["consumed"]),
+      "night 1's digest lists exactly what it consumed, content-addressed")
 
 sel2 = select(mem, dig, now="2026-08-18T05:59:00")
 check([m["path"] for m in sel2["memos"]] == [SELF],
@@ -147,7 +158,7 @@ seen = select(mem, dig, now="2026-08-17T06:33:00")
 check([m["path"] for m in seen["memos"]] == [SELF],
       "the re-run's select is shown the step-8 memo (and not the consumed memo)")
 dream(mem, dig, "digest", now="2026-08-17T06:33:42")
-check(json.loads(digest_fm(dig, "2026-08-17.md")["consumed"]) == [SELF],
+check(paths(digest_fm(dig, "2026-08-17.md")["consumed"]) == [SELF],
       "the re-run consumes what it was shown")
 check(select(mem, dig, now="2026-08-18T05:59:00")["memoCount"] == 0,
       "…so the next dream does not read it a second time")
@@ -162,7 +173,7 @@ reflect(mem, sb, "draft-footnote", "-", now="2026-08-17T05:00:00")
 select(mem, dig, now="2026-08-17T05:59:00")
 reflect(mem, sb, "find-citation", "-", now="2026-08-17T05:59:30")   # mid-night
 dream(mem, dig, "digest", now="2026-08-17T06:00:00")
-check(json.loads(digest_fm(dig, "2026-08-17.md")["consumed"])
+check(paths(digest_fm(dig, "2026-08-17.md")["consumed"])
       == ["2026-08-17/05-00-00-draft-footnote.md"],
       "the digest consumes only what select showed")
 check([m["path"] for m in select(mem, dig, now="2026-08-18T05:59:00")["memos"]]
@@ -190,12 +201,50 @@ check([m["path"] for m in mig["memos"]] == ["2026-08-17/05-00-00-find-citation.m
 check(mig["legacyMarker"] == "2026-08-16T05:00:00.000Z",
       "…and select says it is the migration night")
 dream(mem, dig, "digest", now="2026-08-17T06:00:00")
-check(json.loads(digest_fm(dig, "2026-08-17.md")["seeded"])
+check(paths(digest_fm(dig, "2026-08-17.md")["seeded"])
       == ["2026-08-16/05-00-00-draft-footnote.md"],
       "the migration digest credits the legacy-covered memo as `seeded`")
 nxt = select(mem, dig, now="2026-08-18T05:59:00")
 check(nxt["legacyMarker"] is None and nxt["memoCount"] == 0,
       "from the next night on the legacy marker is inert and nothing is re-read")
+
+
+# ── task 1764: a memo EDITED after the night that consumed it is re-read ───
+print("\n=== a memo appended to after it was consumed is read again ===")
+sb = sandbox()
+mem = tempfile.mkdtemp(prefix="seenset-m-")
+dig = tempfile.mkdtemp(prefix="seenset-d-")
+M = "2026-08-17/05-00-00-draft-footnote.md"
+reflect(mem, sb, "draft-footnote", "-", now="2026-08-17T05:00:00")
+select(mem, dig, now="2026-08-17T05:59:00")
+dream(mem, dig, "digest", now="2026-08-17T06:00:00")
+check(select(mem, dig, now="2026-08-17T06:10:00")["memoCount"] == 0,
+      "control: an UNCHANGED consumed memo stays excluded")
+# The maintainer's explicit flag, appended to the SAME file after the dream ran.
+reflect(mem, sb, "draft-footnote", "-", "--tag", "fix the gloss spacing",
+        "--fix-now", now="2026-08-17T07:00:00")
+again = select(mem, dig, now="2026-08-18T05:59:00")
+check([m["path"] for m in again["memos"]] == [M],
+      "the --tag/--fix-now promotion re-selects the consumed memo next night "
+      f"(got {[m['path'] for m in again['memos']]})")
+check(any(m["path"] == M for m in again["flagged"]),
+      "…and it is read as FLAGGED (the promotion is what the night sees)")
+dream(mem, dig, "digest", now="2026-08-18T06:00:00")
+check(select(mem, dig, now="2026-08-19T05:59:00")["memoCount"] == 0,
+      "…and once that night consumes the new content it is not read a third time")
+
+# A legacy (pre-1764) digest names a BARE path: consumed at any content.
+sb = sandbox()
+mem = tempfile.mkdtemp(prefix="seenset-m-")
+dig = tempfile.mkdtemp(prefix="seenset-d-")
+reflect(mem, sb, "draft-footnote", "-", now="2026-08-17T05:00:00")
+Path(dig, "2026-08-17.md").write_text(
+    "---\ndreamedAt: 2026-08-17T06:00:00.000Z\n"
+    f"consumed: {json.dumps([M])}\n---\n\n# pre-1764\n")
+reflect(mem, sb, "draft-footnote", "-", "--tag", "late tag",
+        now="2026-08-17T07:00:00")
+check(select(mem, dig, now="2026-08-18T05:59:00")["memoCount"] == 0,
+      "a legacy bare-path `consumed` entry still excludes the memo at any content")
 
 
 print(f"\n{PASS} passed, {FAIL} failed")
