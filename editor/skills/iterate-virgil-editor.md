@@ -332,6 +332,7 @@ first matching row wins:
 - **`result: failure` and you applied no edit** (a runner crash / an unexecutable case — `flagged` with zero `[block]`s, or every proposed edit `blocked`): do NOT re-run — re-running a crash or a refused boundary cannot converge. Log the failure (and any refused block, with its boundary) for the maintainer and advance. **Not clean.**
 - **`tier: flagged` AND you applied ≥1 inline edit (acts/surface) this attempt**: re-run the same test case with `attempt<k+1>` against a fresh sandbox to verify the edit actually fixed the friction (and didn't introduce new ambiguity). The synthetic request body is reused verbatim.
 - **`tier: flagged` but every proposed edit was `blocked` (refused)**: do NOT re-run — re-running can't converge on a boundary you won't cross. Log the refused block(s) for the maintainer and advance. **Not clean.**
+- **`tier: flagged` and you proposed NO edit** (2d's sandbox/environmental-only memo — e.g. "fixture missing X", no real skill ambiguity): if it was a sandbox quirk, re-clone (`dev_loop.py clone-sandbox`) and re-run the same case as `attempt<k+1>`; otherwise log the environmental issue for the maintainer and advance. **Not clean** — the attempt never exercised the skill without friction.
 - **`result: partial`** (`noted`): NOT clean — the runner did not finish. If you applied ≥1 edit this attempt, re-run once (`attempt<k+1>`); otherwise log it as unresolved and advance.
 - **`tier: noted` (result `success`) or `unremarkable`**: this test case is clean. Advance to the next test case.
 

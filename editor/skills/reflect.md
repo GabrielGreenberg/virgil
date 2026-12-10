@@ -91,9 +91,11 @@ observation is about, or `session` for a general observation (a compile issue,
 an app behavior) that belongs to no one skill. With **no paper open** (a repo
 session), a `session` observation passes `-` as its `<docPath>`:
 `/editor/reflect - session - --memo-json …` — one paperless memo per day,
-later same-day observations append to it. Never borrow a paper (the sample
-included) to satisfy the slot: that attributes the memo to a doc it is not
-about. Only if the script itself reports DEV mode off do you fall back to
+later same-day observations append to it. The paperless `-` is accepted only
+for the REPO-SCOPED writers (`reflect.py`'s `PAPERLESS_WRITERS`: `session`, and
+`dream` for its own step-8 self-memo); every other skill names the paper it ran
+against. Never borrow a paper (the sample included) to satisfy the slot: that
+attributes the memo to a doc it is not about. Only if the script itself reports DEV mode off do you fall back to
 offering a paper-side note.
 
 **Memo routing rule — one decision rule, stated identically in
@@ -180,9 +182,15 @@ always mean the former; **never file a reflection under `.virgil/memos/`.**
    ```
 
    Omit a bucket that is empty. The script seeds a canned note for a
-   signal-bearing outcome (rejected / refused / impossible / errored) only where
-   you left the matching bucket blank, so the memo is never empty when the
-   outcome itself is the signal.
+   signal-bearing outcome only where you left the matching bucket blank, so the
+   memo is never empty when the outcome itself is the signal
+   (`reflect.py`'s `_default_seed` is the owner — read it there if this drifts):
+
+   | Task outcome | Seeded bucket |
+   |---|---|
+   | `result: rejected` | `alignment` — except for `accept-suggestion` / `reject-suggestion` (`_DECISION_EXECUTOR_SKILLS`), which EXECUTED the user's rejection: nothing seeded |
+   | `result: refused` / `impossible` / `errored` | `issues` |
+   | no `result`, `status: failed` | `issues` |
 
    **A supplied bucket REPLACES that bucket's prior body — it does not append**
    (on a task-bearing memo; a task-less `-` memo is the exception, below).
@@ -204,7 +212,9 @@ always mean the former; **never file a reflection under `.virgil/memos/`.**
    python3 editor/scripts/reflect.py <docPath> <skill> <taskId> --tag "<their note>"
    ```
 
-5. **Echo the script's `Done:` line.** It reports the tier and the memo path.
+5. **Echo the script's `Done:` line.** It reports the tier and the memo's
+   ABSOLUTE path — the sink is normally the synced inbox outside the repo, so
+   read the memo back at exactly that path, never one relative to your cwd.
 
 The call is **idempotent**: re-running the same `<skill>` for the same
 `<taskId>` updates that one memo (keyed on skill + Task, not the timestamped
@@ -297,5 +307,5 @@ captures), not two shapes. See [editor/dev/README.md](../dev/README.md).
 
 ## Reply format
 
-Echo the script's one-line `Done:` reply (tier + memo path). If DEV mode is
+Echo the script's one-line `Done:` reply (tier + absolute memo path). If DEV mode is
 off, say so in one line and stop.

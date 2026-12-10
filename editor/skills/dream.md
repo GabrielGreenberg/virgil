@@ -114,14 +114,18 @@ moves.
 ## Args
 
 ```
-/editor/dream                 # dream over the memos (docPath defaults to a sample paper)
-/editor/dream <docPath>       # use <docPath> for paragraph-context lookups + the self-reflect
+/editor/dream                 # dream over the memos
+/editor/dream <docPath>       # use <docPath> for step 2's paragraph-context lookups
 ```
 
 `<docPath>` is only needed so step 2 can ground a finding in the worked-on text
-(`get_para_context.py`) and so step 8's self-reflection has a `virgil/` folder
-to satisfy `reflect.py` — it is **not** the subject of the dream. Default it to
-`samples/annotation-history` when the user names none.
+(`get_para_context.py`) — it is **not** the subject of the dream. When the user
+names none, ground a finding in the paper its memo names (the memo's `doc`), if
+any. Step 8's self-reflection names **no** paper: the dream is a repo-scoped
+writer, so it passes `-` as its `<docPath>` (`reflect.py`'s
+`PAPERLESS_WRITERS`, task 1766). Never borrow a paper — the sample included —
+for that slot: it would attribute the dream's self-memo to a doc it is not
+about.
 
 ## The flow
 
@@ -765,10 +769,12 @@ gets no copy; the durable digest has already landed either way.
 
 The dream is a Virgil skill, so it reflects on itself like any other —
 **after** the digest, so the memo is in no digest's `consumed` list and the
-**next** dream (or a same-day re-run's `select`) reads it — exactly once:
+**next** dream (or a same-day re-run's `select`) reads it — exactly once. It is
+paperless (`-` as `<docPath>`, `doc: -` in the memo): a dream is about the memo
+sink, not about any paper:
 
 ```bash
-python3 editor/scripts/reflect.py <docPath> dream - \
+python3 editor/scripts/reflect.py - dream - \
   --memo-json '{"buckets":{...how the dream itself went: bad groupings, a
   pattern you were unsure about, a routing call that felt wrong...},
   "confidence":"low"}'

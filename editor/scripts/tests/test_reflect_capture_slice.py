@@ -518,7 +518,24 @@ run(mem, str(sb), "session", "-", now="2026-06-08T10:00:00")
 check(len(memo_files(mem)) == 3, "a paper-bearing session memo stays a SEPARATE floor from the paperless one")
 r = run(mem, "-", "draft-footnote", "-")
 check(r.returncode != 0 and "only for" in r.stderr + r.stdout,
-      "`-` is refused for a skill other than `session`")
+      "`-` is refused for a skill outside PAPERLESS_WRITERS")
+
+# ── task 1766: the dream's self-memo is paperless too ─────────────────────────
+print("\n=== paperless dream self-memo + absolute Done path (task 1766) ===")
+dmem = Path(tempfile.mkdtemp(prefix="memos-"))
+r = subprocess.run([sys.executable, REFLECT, "-", "dream", "-", "--memo-json",
+                    json.dumps({"buckets": {"alignment": "grouping felt loose"}})],
+                   capture_output=True, text=True, cwd=nopaper,
+                   env={**os.environ, "VIRGIL_DEV_MEMOS_DIR": str(dmem), "VIRGIL_DEV": "1",
+                        "VIRGIL_REFLECT_NOW": "2026-06-09T09:00:00"})
+dm = only_memo(dmem)
+check(r.returncode == 0 and dm is not None and fm_of(dm).get("doc") == "-",
+      "`reflect.py - dream -` writes a paperless self-memo (`doc: -`, no borrowed paper)")
+done = next((l for l in r.stdout.splitlines() if l.startswith("Done:")), "")
+printed = done.rsplit(" ", 1)[-1] if done else ""
+check(dm is not None and Path(printed).is_absolute()
+      and Path(printed).resolve() == dm.resolve(),
+      "the Done: line prints the memo's ABSOLUTE path (openable outside the sink)")
 r = run(mem, "-", "session", "req-1")
 check(r.returncode != 0 and "taskId '-'" in r.stderr + r.stdout,
       "`-` with a real Task id is refused (no queue to resolve it)")
