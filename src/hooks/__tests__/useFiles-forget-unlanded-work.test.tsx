@@ -93,6 +93,7 @@ vi.mock("@/lib/multi-window/window-liveness", () => ({
 vi.mock("@/lib/multi-window/doc-ownership", () => ({
   claimDoc: vi.fn(async () => ({ owned: true })),
   ownsDoc: () => true,
+  canHandOff: () => true,
   releaseAll: vi.fn(async () => {}),
   releaseDoc: vi.fn(async () => {}),
   requestHandoff: vi.fn(async () => true),
