@@ -359,7 +359,7 @@ function CitationsPanel({
       panelExtras={
         draftCitation ? (
           <div className="mx-2 mt-2">
-            <div className="text-xs font-medium text-ink-subtle mb-1">
+            <div className="section-caption mb-1">
               New citation
             </div>
             <CitationCard
@@ -444,7 +444,7 @@ function CitationsPanel({
                 <span className="flex-1 border-t border-edge-subtle" />
               </div>
             )}
-            <div className="ml-4 mb-0.5 text-2xs font-medium text-ink-muted">
+            <div className="section-caption ml-4 mb-0.5">
               {nestedInfo.number != null
                 ? `↳ in ${kindLabel} ${nestedInfo.number}`
                 : `↳ in ${kindLabel}`}

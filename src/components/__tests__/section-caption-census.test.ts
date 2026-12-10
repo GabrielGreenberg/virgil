@@ -41,6 +41,31 @@ export function legendOffenders(rel: string, source: string): string[] {
   return out;
 }
 
+/** The SENTENCE-CASE twin (task 2026-12-09-1755): a panel caption hand-typed
+ *  as `text-2xs|text-xs` + `font-medium` + a caption ink (`--ink-muted` /
+ *  `--ink-subtle` / `--ink-faint`) on a `<div>`/`<span>` — no uppercase, no
+ *  tracking, so the scan above never saw it. The Citations panel's "New
+ *  citation" (12px, subtle ink — visibly larger/darker than its sibling "In
+ *  examples") and "↳ in Footnote N" escaped this way. Scoped to `src/panels/**`,
+ *  where the caption register lives; a chip (`rounded`) is a different register.
+ *  No allowlist: the sweep that landed this found no legitimate twin. */
+export function sentenceCaptionOffenders(rel: string, source: string): string[] {
+  if (!rel.startsWith("panels/")) return [];
+  const out: string[] = [];
+  source.split("\n").forEach((line, i) => {
+    if (
+      /<(?:div|span)\b/.test(line) &&
+      /\btext-(?:2xs|xs)\b/.test(line) &&
+      /\bfont-medium\b/.test(line) &&
+      /\btext-ink-(?:muted|subtle|faint)\b/.test(line) &&
+      !/\brounded\b/.test(line)
+    ) {
+      out.push(`${rel}:${i + 1}: ${line.trim()}`);
+    }
+  });
+  return out;
+}
+
 describe("section caption CENSUS (task 1333)", () => {
   it("no hand-rolled small uppercase caption outside the primitives and named registers", () => {
     const offenders: string[] = [];
@@ -61,6 +86,21 @@ describe("section caption CENSUS (task 1333)", () => {
         });
     }
     expect(offenders, "use the .section-caption class (or <MenuSectionLabel> inside a menu)").toEqual([]);
+  });
+
+  it("no hand-typed sentence-case panel caption (task 2026-12-09-1755)", () => {
+    const offenders = walkFiles(SRC, { skipDirs: ["__tests__"] })
+      .filter((f) => f.endsWith(".tsx"))
+      .flatMap((f) => sentenceCaptionOffenders(relative(SRC, f), readFileSync(f, "utf8")));
+    expect(offenders, "use the .section-caption class — never hand-type the caption's size and weight").toEqual([]);
+  });
+
+  it("the sentence-case scan catches a planted twin and spares chips / non-panel files", () => {
+    const planted = '<div className="text-xs font-medium text-ink-subtle mb-1">New citation</div>';
+    expect(sentenceCaptionOffenders("panels/Planted.tsx", planted)).toHaveLength(1);
+    expect(sentenceCaptionOffenders("panels/Planted.tsx", '<span className="ml-4 text-2xs font-medium text-ink-muted">x</span>')).toHaveLength(1);
+    expect(sentenceCaptionOffenders("panels/Planted.tsx", planted.replace("mb-1", "rounded"))).toEqual([]);
+    expect(sentenceCaptionOffenders("components/Planted.tsx", planted)).toEqual([]);
   });
 
   it("every <legend> goes through <Fieldset> (task 1498)", () => {
