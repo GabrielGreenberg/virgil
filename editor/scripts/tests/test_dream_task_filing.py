@@ -683,6 +683,86 @@ class DigestGatesBucket(_QueueCase):
         self.assertIn("file-task", text)
 
 
+class DigestBucketCensus(DigestGatesBucket):
+    """Task 1763 — every route kind has exactly one digest bucket. 1606 added
+    `gates` because a red gate fit no verdict caption; 1366 then added the
+    `ruling` kind with no bucket at all, so a ruling-only night recorded
+    nothing and read as a no-op. The bucket is now DERIVED from the route
+    (`dream_land.digest_bucket`), and this census is what keeps the next kind
+    from landing bucketless."""
+
+    RULING = {"summary": "should the parser accept \\foo?",
+              "task": "2026-09-01-021", "queue": "blocked"}
+
+    def _routes(self):
+        """One route per kind the router understands — and, for `change`, one
+        per verdict, since the verdict is what picks among the first three."""
+        yield task_route({"kind": dream_land.ROUTE_GATE, "commit": "abc"})
+        yield task_route({"kind": dream_land.ROUTE_GATE})
+        yield task_route({"kind": dream_land.ROUTE_RULING})
+        yield task_route({"kind": "something-new"})
+        for change in (SKILL_CHANGE, RULEBOOK_CHANGE,
+                       {"paths": ["editor/AGENTS.md"],
+                        "intent": "edit the Don't rules"}):
+            yield task_route({"kind": dream_land.ROUTE_CHANGE, "change": change})
+
+    def test_every_route_kind_maps_to_exactly_one_bucket(self):
+        kinds_seen = set()
+        for route in self._routes():
+            bucket = dream_land.digest_bucket(route)
+            self.assertIn(bucket, dream_land.DIGEST_BUCKETS, route)
+            kinds_seen.add(route["kind"])
+        self.assertTrue(set(dream_land.ROUTE_KINDS) <= kinds_seen,
+                        "a ROUTE_* kind the census does not exercise")
+
+    def test_ROUTE_KINDS_names_every_route_constant(self):
+        consts = {v for k, v in vars(dream_land).items()
+                  if k.startswith("ROUTE_") and k != "ROUTE_KINDS"}
+        self.assertEqual(consts, set(dream_land.ROUTE_KINDS))
+
+    def test_every_verdict_has_a_bucket(self):
+        for mode in (dream_land.LAND_ACTS, dream_land.LAND_PROPOSES,
+                     dream_land.LAND_REFUSED):
+            self.assertIn(dream_land.digest_bucket(
+                {"kind": dream_land.ROUTE_CHANGE, "mode": mode}),
+                dream_land.DIGEST_BUCKETS)
+
+    def test_every_bucket_is_counted_in_the_frontmatter(self):
+        _, text = self.digest({"bootstrap": "x"})
+        for b in dream_land.DIGEST_BUCKETS:
+            self.assertIn(f"\n{b}: 0\n", text, b)
+
+    def test_file_task_names_the_bucket(self):
+        spec = {"title": "t", "finding": {"kind": "ruling"},
+                "sections": _sections(Questions="**Recommend X.** Which?")}
+        self.assertEqual(self.file_task(spec)["bucket"], "rulings")
+        spec = {"title": "t2", "finding": {"kind": "change",
+                                           "change": SKILL_CHANGE},
+                "sections": _sections()}
+        self.assertEqual(self.file_task(spec)["bucket"], "acted")
+
+    def test_a_rulings_only_night_is_recorded_and_NOT_a_no_op(self):
+        out, text = self.digest({"rulings": [self.RULING], "bootstrap": "x"})
+        self.assertIn("\nrulings: 1\n", text)
+        self.assertIn("reflectOwed: true", text)
+        self.assertIn("reflect: owed", out)
+        section = text.split("## Rulings — filed as questions (1)")[1] \
+            .split("\n## ")[0]
+        self.assertIn("should the parser accept", section)
+        self.assertIn("2026-09-01-021", section)
+        for verdict in ("## Scoped", "## Structural", "## Refused", "## Red gates"):
+            block = text.split(verdict)[1].split("\n## ")[0]
+            self.assertNotIn("should the parser", block, verdict)
+
+    def test_a_missing_task_file_error_names_the_callers_flag(self):
+        r = subprocess.run([sys.executable, DREAM_PY, "file-task",
+                            "--task", "@/nonexistent/x.json"],
+                           capture_output=True, text=True, cwd=str(ROOT))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--task file not found", r.stderr)
+        self.assertNotIn("--report", r.stderr)
+
+
 class RulingKind(unittest.TestCase):
     """Task 1366: a product question / human action is a FIRST-CLASS kind, not
     something that reaches `blocked/` through the unrecognized-kind fallback."""
