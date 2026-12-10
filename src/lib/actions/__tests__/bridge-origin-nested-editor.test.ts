@@ -49,6 +49,7 @@ import {
   type EditorExtensionsCtx,
 } from "@/lib/editor-extensions";
 import { buildCardBodySchema, starterKitConfigForScope } from "@/lib/tiptap/borrowed-schema";
+import { installTypedTextInterceptor } from "@/lib/tiptap/text-input-door";
 import {
   VIRGIL_ACTION_REGISTRY,
   type ActionContext,
@@ -142,17 +143,41 @@ function mountCardBody(text: string, scope: "card" | "excerpt" = "card"): Editor
   editor.view.dispatch(
     editor.state.tr.setSelection(TextSelection.create(editor.state.doc, end)),
   );
+  // The SAME capture-phase interceptor `RichTextField` installs (task 1768):
+  // card-body typing reaches the input chain only through it.
+  installTypedTextInterceptor(editor.view);
+  CARD_BODIES.add(editor);
   return editor;
 }
 
-/** Drive the REAL `handleTextInput` chain on a view — what typing a character
- *  does, without a DOM keyboard. */
+const CARD_BODIES = new WeakSet<Editor>();
+
+/** Type one character the way the user does. A CARD BODY gets a real
+ *  `beforeinput` event, so the assertion goes through `RichTextField`'s
+ *  interceptor — never around it (task 1768: a `someProp` call here kept this
+ *  suite green while real typing never reached the rule). The main editor has
+ *  no interceptor; its typing reaches the chain through PM's DOM-change path,
+ *  which jsdom cannot drive, so it is offered the chain directly. Returns
+ *  whether a handler claimed the input (the result differs from a plain
+ *  insert). */
 function typeChar(editor: Editor, ch: string): boolean {
-  const { from, to } = editor.state.selection;
   const view = editor.view;
-  return !!view.someProp("handleTextInput", (f) =>
-    f(view, from, to, ch, () => view.state.tr),
-  );
+  const { from, to } = editor.state.selection;
+  if (!CARD_BODIES.has(editor)) {
+    return !!view.someProp("handleTextInput", (f) =>
+      f(view, from, to, ch, () => view.state.tr),
+    );
+  }
+  const plain = view.state.tr.insertText(ch, from, to).doc;
+  const ev = new InputEvent("beforeinput", {
+    inputType: "insertText",
+    data: ch,
+    bubbles: true,
+    cancelable: true,
+  });
+  view.dom.dispatchEvent(ev);
+  expect(ev.defaultPrevented).toBe(true);
+  return !editor.state.doc.eq(plain);
 }
 
 /** Type `\cite{key}` at the caret: the literal prefix goes in as text (it is
