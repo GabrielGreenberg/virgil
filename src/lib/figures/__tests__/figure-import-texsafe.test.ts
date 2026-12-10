@@ -51,6 +51,12 @@ describe("the TeX-safe name rule, pure", () => {
     ["a^b$c&d.png", "a-b-c-d.png"],
     ['say "hi".png', "say -hi.png"],
     ["%%%.png", "figure.png"],
+    // Task 1760: never a hidden (dotfile) or extension-only name.
+    ["#.notes.png", "notes.png"],
+    [".png", "figure.png"],
+    ["..png", "figure.png"],
+    [".hidden.png", "hidden.png"],
+    ["%.%.png", "figure.png"],
   ])("%j mints %j", (picked, minted) => {
     expect(texSafeAssetName(picked)).toBe(minted);
     expect(isTexSafeGraphicsPath(minted)).toBe(true);

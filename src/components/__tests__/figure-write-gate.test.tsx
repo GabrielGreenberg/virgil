@@ -262,6 +262,42 @@ describe("the gate is re-asked after every await", () => {
     warn.mockRestore();
   });
 
+  // Task 1760: the COPY is async too. By the time `importFigureFile` resolves
+  // the bytes are on disk — a write that can no longer land must say so and
+  // name the file it left behind, never return silently.
+  it("the pen taken while the file is being COPIED: announced, naming the copy", async () => {
+    const { container } = await mount();
+    pick.importFigureFile.mockImplementationOnce(async () => {
+      held.editor!.setEditable(false);
+      return "figures/plot-2.png";
+    });
+    await clickAndSettle(container.querySelector('[aria-label="Pick image file"]')!);
+    expect(pick.importFigureFile).toHaveBeenCalledTimes(1);
+    expect(figure()!.attrs.extras).toBe(EXTRAS);
+    expect(notices).toHaveLength(1);
+    expect(notices[0].title).toBe("Image not added");
+    expect(notices[0].message).toContain("stopped accepting edits");
+    expect(notices[0].message).toContain("“figures/plot-2.png”");
+    expect(notices[0].draft).toBe("new.png");
+  });
+
+  it("the figure removed while the file is being COPIED: announced, naming the copy", async () => {
+    const { container } = await mount();
+    pick.importFigureFile.mockImplementationOnce(async () => {
+      const f = figure()!;
+      const ed = held.editor!;
+      const size = ed.state.doc.nodeAt(f.pos)!.nodeSize;
+      ed.view.dispatch(ed.state.tr.delete(f.pos, f.pos + size));
+      return "figures/plot-2.png";
+    });
+    await clickAndSettle(container.querySelector('[aria-label="Pick image file"]')!);
+    expect(figure()).toBeNull();
+    expect(notices).toHaveLength(1);
+    expect(notices[0].title).toBe("Image not added");
+    expect(notices[0].message).toContain("changed or removed");
+    expect(notices[0].message).toContain("“figures/plot-2.png”");
+  });
+
   it("a cancelled pick says nothing", async () => {
     const { container } = await mount();
     pick.pickFigureFile.mockImplementation(async () => null as never);

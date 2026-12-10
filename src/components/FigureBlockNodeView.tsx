@@ -527,10 +527,14 @@ function FigureFullView({ node, getPos, editor, extension }: NodeViewProps) {
   // (`withInsertedFigureGraphics`), so only a graphicsBlock can lack a target.
   const canTakePath = isFigure || hasLiveIncludegraphics(command);
 
-  const applyPath = (newPath: string) => {
-    if (!figureMayWrite()) return;
+  // Task 1760: answers whether the path LANDED, and if not, why — the import
+  // has already written the bytes by the time this runs, so a silent no-op
+  // here is an orphan in `figures/` the user never hears about. Every
+  // non-applied branch is a refusal the caller voices.
+  const applyPath = (newPath: string): "applied" | "read-only" | "changed" => {
+    if (!figureMayWrite()) return "read-only";
     const hit = liveTarget();
-    if (!hit) return;
+    if (!hit) return "changed";
     const { pos } = hit;
     const { extras, trailingExtras, command } = liveParts(hit.node);
     if (isFigure) {
@@ -540,11 +544,10 @@ function FigureFullView({ node, getPos, editor, extension }: NodeViewProps) {
         (hasLiveIncludegraphics(extras) || hasLiveIncludegraphics(trailingExtras)
           ? null
           : withInsertedFigureGraphics(parts, newPath));
-      if (next) applyFigureExtrasEdit(editor, pos, next);
-    } else {
-      const next = withReplacedFigurePath(command, newPath);
-      if (next != null) applyGraphicsCommandEdit(editor, pos, next);
+      return next && applyFigureExtrasEdit(editor, pos, next) ? "applied" : "changed";
     }
+    const next = withReplacedFigurePath(command, newPath);
+    return next != null && applyGraphicsCommandEdit(editor, pos, next) ? "applied" : "changed";
   };
 
   // Task 1265: the same door as the lozenge's × — an "empty" figure (no
@@ -631,7 +634,19 @@ function FigureFullView({ node, getPos, editor, extension }: NodeViewProps) {
     }
     try {
       const relPath = await importFigureFile(handle, picked);
-      applyPath(relPath);
+      // Task 1760: the copy is async — the pen can be taken or the block
+      // removed while it runs. The bytes have landed by now, so a write that
+      // no longer can is said out loud, naming the file so it can be found.
+      const outcome = applyPath(relPath);
+      if (outcome !== "applied") {
+        refuse(
+          "failed",
+          `${outcome === "read-only" ? "the document stopped accepting edits" : "the figure was changed or removed"} ` +
+            `while the file was being copied. The copy was saved as “${relPath}” but nothing ` +
+            "in the paper refers to it — pick it again to use it, or delete it.",
+          pickedName,
+        );
+      }
     } catch (err) {
       // Task 1081: a file inside the paper folder whose path LaTeX would
       // misread is refused before anything is dispatched — say why.

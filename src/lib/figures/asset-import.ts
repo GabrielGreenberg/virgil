@@ -85,14 +85,28 @@ export function isTexSafeGraphicsPath(path: string): boolean {
 /** Mint a TeX-safe basename from a picked one: every unsafe character becomes
  *  `-`, runs of `-` collapse, and a stem left empty becomes `figure`. A name
  *  that is already safe comes back unchanged (so pre-1081 assets keep their
- *  names and the reuse rung still finds them). */
+ *  names and the reuse rung still finds them).
+ *
+ *  Task 1760: the minted name is never HIDDEN. A leading `.` makes a dotfile
+ *  (invisible in Finder) that `splitBasename` — and the graphics resolver —
+ *  read as extension-less, so it is stripped from the stem the same way a
+ *  leading `-` is (`#.notes.png` → `notes.png`), and a name that is only an
+ *  extension (`.png`) is stem-less → `figure.png`. Applies to an otherwise
+ *  safe picked name too: a dotfile was never a name LaTeX could find. */
 export function texSafeAssetName(basename: string): string {
-  if (isTexSafeGraphicsPath(basename)) return basename;
-  const { stem, ext } = splitBasename(basename);
+  const hidden = basename.startsWith(".");
+  if (!hidden && isTexSafeGraphicsPath(basename)) return basename;
+  let { stem, ext } = splitBasename(basename);
+  if (hidden) {
+    const rest = basename.replace(/^\.+/, "");
+    ({ stem, ext } = rest.includes(".")
+      ? splitBasename(rest)
+      : { stem: "", ext: rest ? `.${rest}` : "" });
+  }
   const clean = (s: string) =>
     s.replace(TEX_UNSAFE_PATH_CHAR, "-").replace(/-{2,}/g, "-");
-  let safeStem = clean(stem).replace(/^-+|-+$/g, "");
-  if (safeStem === "" || safeStem === ".") safeStem = "figure";
+  let safeStem = clean(stem).replace(/^[-.]+|-+$/g, "");
+  if (safeStem === "") safeStem = "figure";
   return `${safeStem}${clean(ext)}`;
 }
 
