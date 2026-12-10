@@ -2962,6 +2962,15 @@ keyboard a11y, dismissal). CI-enforced over both silos by
 accessible name. A DISABLED `Button` keeps pointer events, so its refusal
 reason is `data-hint={reason}` too.
 
+**Stated exception — CodeMirror's own overlays.** Inside a CodeMirror surface
+(code view, source pod, style editor) the LaTeX command hover tooltip and the
+autocomplete list are CodeMirror's, not hand-rolled: they are reference/menu
+content anchored to a source position. They wear Virgil's MENU look through
+ONE fragment, `CM_PALETTE_OVERLAYS` in `src/lib/codemirror/virgil-cm-palette.ts`
+(task 1761), which every surface spreads (pinned by `color-token-consumers.test.ts`).
+Enabling a new CodeMirror feature with a stock look means adding its selectors
+to `CM_OVERLAY_STOCK_SELECTORS` there.
+
 ### Adding a hint
 
 Spread `useHint(...)` onto an element, or wrap it with `<Hint>`:

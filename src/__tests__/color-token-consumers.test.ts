@@ -1096,6 +1096,30 @@ describe("CodeMirror surfaces carry no raw colour literal", () => {
     );
     expect(hits).toEqual([]);
   });
+
+  /* Task 2026-12-10-1761: the literal scan above only sees colours Virgil
+   * SPELLED. Every overlay CodeMirror paints by itself (autocomplete, hover
+   * tooltips, search panel, fold chip) came from stock baseThemes in
+   * node_modules, which no source scan reaches. So: every surface spreads the
+   * overlay fragment, and the fragment restates every stock selector its
+   * enabled features paint. */
+  it("every CodeMirror surface spreads CM_PALETTE_OVERLAYS", () => {
+    const surfaces = files.filter((rel) => rel !== PALETTE);
+    const missing = surfaces.filter(
+      (rel) => !/\bCM_PALETTE_OVERLAYS\b/.test(strip(read(rel), true, true)),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("the overlay fragment themes every stock overlay selector", async () => {
+    const { CM_PALETTE_OVERLAYS, CM_OVERLAY_STOCK_SELECTORS } = await import(
+      "@/lib/codemirror/virgil-cm-palette"
+    );
+    const stated = Object.keys(CM_PALETTE_OVERLAYS);
+    const wanted = Object.values(CM_OVERLAY_STOCK_SELECTORS).flat();
+    expect(wanted.length).toBeGreaterThanOrEqual(20); // non-vacuous
+    expect(wanted.filter((sel) => !stated.includes(sel))).toEqual([]);
+  });
 });
 
 /**

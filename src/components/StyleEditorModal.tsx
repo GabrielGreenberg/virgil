@@ -52,6 +52,7 @@ import {
 } from "@/lib/latex-lexer";
 import {
   CM_PALETTE_CORE,
+  CM_PALETTE_OVERLAYS,
   CM_PALETTE_GUTTERS,
   withCmPalette,
 } from "@/lib/codemirror/virgil-cm-palette";
@@ -73,6 +74,7 @@ const editorTheme = EditorView.theme(
     },
     CM_PALETTE_CORE,
     CM_PALETTE_GUTTERS,
+    CM_PALETTE_OVERLAYS,
   ),
 );
 
