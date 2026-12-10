@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/field-primitives";
+import { PANEL_HEADER_STRIP } from "@/components/panel-header-strip";
 import { iconHint } from "@/components/Hint";
 import { isCommitEnter, isCancelEscape } from "@/lib/key-intent";
 
@@ -60,7 +61,7 @@ export interface PanelGoalStripProps {
   onClear: () => void;
 }
 
-const WRAPPER = "px-3 py-1.5 border-b border-edge-subtle";
+const WRAPPER = `${PANEL_HEADER_STRIP} py-1.5`;
 const INLINE_WRAPPER = `${WRAPPER} flex items-center gap-2 text-2xs`;
 const GHOST_BTN =
   "text-[var(--muted-light)] hover:text-ink-strong cursor-pointer text-2xs rounded px-1 py-0.5 hover-on-light focus-ring";

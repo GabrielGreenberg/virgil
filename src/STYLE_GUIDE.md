@@ -2197,6 +2197,14 @@ rule landed), not drift: Outline's `variant="raw"` body is a dense tree
 that scrolls flush under the header with no card gutter, so without a
 line its first row butts straight against the title. Other `raw` panels
 (Search, Errors) open on a search field / padded list and don't need one.
+
+**Header-extras strips have ONE spelling** (task 2026-12-09-1756). A full-width
+row in a panel's `panelExtras` slot — a filter input, a search row, a
+goal/tracker row, a status line — is not the header divider above; it is a
+strip, and it takes `PANEL.headerStrip` (`px-3 border-b border-edge-subtle`,
+owned by `src/components/panel-header-strip.ts`) plus its own vertical padding
+(`py-2` input row, `py-1.5` status row). Never hand-spell the rule with
+`--border-light` / `--border` — `panel-header-strip-census.test.ts` fails it.
 The header's own controls are all ordinary `iconbtn-sm` buttons — Add
 included; no header control has a colored category hover. Don't copy the
 divider to another panel; a new case earns its own entry here.

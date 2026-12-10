@@ -22,6 +22,7 @@
  */
 
 import { cardBodyRoomRef } from "@/lib/card-body-room";
+import { PANEL_HEADER_STRIP } from "@/components/panel-header-strip";
 import { type ReactNode, type RefObject, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, forwardRef, useState, useRef, useEffect, useLayoutEffect, useCallback, useId, createContext, useContext, Children, cloneElement, isValidElement, useMemo } from "react";
 import type { JSONContent } from "@tiptap/react";
 import { usePaneResizeHandle } from "@/lib/pane-resize";
@@ -2328,6 +2329,10 @@ export const PANEL = {
    *  Borderless: shares the body fill (--pod-panel), no divider — header and
    *  body read as one continuous warm sheet. */
   header: "px-4 h-[var(--header-h)] shrink-0 bg-[var(--pod-panel)]",
+  /** A header-extras strip (`panelExtras` row): horizontal inset + the ONE
+   *  hairline under it. The row adds its own vertical padding. See
+   *  `./panel-header-strip`. */
+  headerStrip: PANEL_HEADER_STRIP,
   /** Empty-state message. */
   empty: "p-6 text-center text-sm text-[var(--muted)]",
 } as const;
