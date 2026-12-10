@@ -151,13 +151,15 @@ For each test case in the brainstormed list:
 #### 2a. Sandbox
 
 Fresh clone for every attempt — prior attempts' state must not
-contaminate the next:
+contaminate the next. Clone through `dev_loop.py clone-sandbox` (it replaces
+any prior copy), never a bare `cp -R`: it also writes the sandbox marker
+(`virgil/.sandbox`), which is what keeps the runner's writebacks out of the
+live dream memo sink (see "The unified memo shape" below):
 
 ```bash
 DATE=$(date +%Y-%m-%d)
 SBOX="editor/dev/sandboxes/${DATE}-<skill>-<case-slug>-attempt<k>"
-rm -rf "$SBOX"
-cp -R samples/annotation-history "$SBOX"
+python3 editor/scripts/dev_loop.py clone-sandbox samples/annotation-history "$SBOX"
 ```
 
 #### 2b. Inject the synthetic request
@@ -260,7 +262,7 @@ one shared reader. The script does the `[block]`→`flagged`/`[nice-to-have]`→
 > 5. Reply with ONLY the script's `Done:` line (it carries the memo path + `tier=<t>, block=<n>, nice=<m>`). Do not edit `editor/skills/<skill>.md`. Do not write any file outside the sandbox (the writer owns the memo path).
 >
 > Hard rules:
-> - All mutations confined to `<sandbox-abs-path>` (your critique JSON included). The writer script is the ONLY thing that writes outside the sandbox, and only to the iterations memo path.
+> - All mutations confined to `<sandbox-abs-path>` (your critique JSON included). The writer script is the ONLY thing that writes outside the sandbox, and only to the iterations memo path. (The skill's own writebacks would otherwise file a dev-loop reflection memo; the sandbox marker the clone step wrote suppresses it — do not remove `virgil/.sandbox`.)
 > - You may not edit any file under `editor/skills/`.
 > - If the skill markdown contradicts itself, follow your best interpretation and log the contradiction as an ambiguity.
 > - The point is to surface friction. Be exact and unsparing about ambiguities — vague memos waste the iteration.
@@ -435,6 +437,14 @@ sink") are **two labeled streams, one shape**: iterate's synthesized stress-test
 captures. The dream consumes only `memos/`; iterate consumes only `iterations/`
 (inline, this loop) — but both read through the one reader, and both route edits
 through the one guard. See [editor/dev/README.md](../dev/README.md).
+
+The separation is ENFORCED, not assumed: the runner's writebacks go through
+`apply_response.py`, whose commit finalizer fires a reflection in a DEV session,
+and `/editor/review` reflects directly via `reflect.py`. Both doors read
+`_common._is_throwaway_paper`, which refuses a sandbox — a paper carrying the
+`virgil/.sandbox` marker (written by `clone-sandbox`) or living under
+`editor/dev/sandboxes/` — so no synthetic run lands a memo in `memos/` unless
+the memo sink is pinned away from the default (task 1765).
 
 ## Hard rules
 

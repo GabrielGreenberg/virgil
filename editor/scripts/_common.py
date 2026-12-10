@@ -1695,10 +1695,58 @@ def unknown_skill_reason(name: str) -> str | None:
             "bare name of the skill that ran, e.g. `draft-footnote`")
 
 
+#: The SANDBOX MARKER (task 1765): a file at `<paper>/virgil/.sandbox` declares
+#: the paper a throwaway clone — a harness's synthetic input, never real skill
+#: use. A sandbox is identified by what it CARRIES, not where it lives, so any
+#: harness that clones a paper (iterate-virgil-editor today, whatever clones one
+#: tomorrow) is covered wherever it puts the copy. Written by
+#: `mark_sandbox_paper` (the one writer — `dev_loop.py clone-sandbox`), read by
+#: `_is_throwaway_paper`.
+SANDBOX_MARKER = Path("virgil") / ".sandbox"
+
+#: Sandbox roots (task 1765) — the location rule backing the marker, for a
+#: clone made by hand (`cp -R`) that never got one. Matched as a path TAIL of
+#: any ancestor, not against one resolved repo root: iterate runs from whichever
+#: checkout (primary or a worktree) its driver sits in, and `VIRGIL_REPO_ROOT`
+#: may name a different one.
+SANDBOX_ROOTS = (("editor", "dev", "sandboxes"),)
+
+
+def mark_sandbox_paper(doc: Path) -> Path:
+    """Write the sandbox marker into a cloned paper folder; returns its path."""
+    marker = Path(doc) / SANDBOX_MARKER
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("throwaway sandbox clone — reflections about this paper "
+                      "never reach the dev-loop memo sink (task 1765)\n",
+                      encoding="utf-8")
+    return marker
+
+
+def _is_sandbox_paper(doc: Path) -> bool:
+    """True for a paper carrying the sandbox marker, or living under a known
+    sandbox root of the source repo. Never raises."""
+    try:
+        d = Path(doc).resolve()
+        base = d if d.is_dir() else d.parent
+        if (base / SANDBOX_MARKER).is_file():
+            return True
+        for anc in (base, *base.parents):
+            if any(anc.parts[-len(t):] == t for t in SANDBOX_ROOTS):
+                return True
+    except OSError:
+        return False
+    return False
+
+
 def _is_throwaway_paper(doc: Path) -> bool:
-    """True for a reflection about a paper that lives in the system temp dir
-    while the memo sink is the machine-global DEFAULT — i.e. a test sandbox
-    about to write into the human's real dev-loop stream.
+    """True for a reflection about a THROWAWAY paper — one in the system temp
+    dir, or a harness sandbox (`_is_sandbox_paper`: the `virgil/.sandbox`
+    marker or a `SANDBOX_ROOTS` location; task 1765) — while the memo sink is
+    the machine-global DEFAULT — i.e. a test sandbox about to write into the
+    human's real dev-loop stream. Read at BOTH memo doors: `spawn_reflection`
+    (the tail-trigger) and `reflect.py`'s own main (a skill's direct
+    reflection, e.g. review.md's per-subskill call) — so a synthetic run cannot
+    reach the sink by either path.
 
     This is the chokepoint fix for the dominant source of dev-loop noise, found
     on the night of 2026-08-09 and diagnosable in one grep only because the
@@ -1743,6 +1791,8 @@ def _is_throwaway_paper(doc: Path) -> bool:
             known = set()
         if not known or override.resolve() not in known:
             return False  # pinned away from the default — the caller has said where these go
+    if _is_sandbox_paper(doc):
+        return True
     try:
         return Path(tempfile.gettempdir()).resolve() in doc.resolve().parents
     except OSError:

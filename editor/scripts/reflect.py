@@ -96,6 +96,7 @@ from _common import (
     VIRTUAL_ID_PANELS,
     is_virtual_request_id,
     DevHomeUnresolved,
+    _is_throwaway_paper,
     atomic_write,
     canonical_skill_name,
     dev_mode_enabled,
@@ -733,6 +734,15 @@ def main(argv: list[str]) -> int:
         doc = None
     else:
         doc = resolve_doc(a.doc)
+        # The throwaway door (task 1765): the SAME rule `spawn_reflection`
+        # applies, applied here too — a skill's DIRECT reflection (review.md's
+        # per-subskill call) about a sandbox clone or a temp-dir paper never
+        # reaches the default sink either. A sink pinned away still writes.
+        if _is_throwaway_paper(doc):
+            print(f"reflect: {doc} is a throwaway paper (sandbox marker / "
+                  "sandbox root / temp dir) and the memo sink is the default "
+                  "— no memo written.")
+            return 0
     memo = _load_memo_json(a.memo_json)
     in_buckets = memo.get("buckets") or {}
     if not isinstance(in_buckets, dict):
