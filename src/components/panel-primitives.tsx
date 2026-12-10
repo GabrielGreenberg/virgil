@@ -2074,7 +2074,7 @@ export function EditableCard({
           rich-text editor; clicking the card expands it via onClick. */}
       {compressed ? (
         <div
-          className="px-3 pt-1.5 pb-1.5 text-ink-subtle cursor-pointer"
+          className={PANEL.cardBodyCompressed}
           style={
             partnerClaim
               ? { opacity: 0.55, pointerEvents: "none", filter: "saturate(0.7)" }
@@ -2313,6 +2313,11 @@ export const PANEL = {
    *  body (the multi-pod publication-details + BibTeX-fields + annotations
    *  layout reads better at the roomier `cardInner` px-4 py-3 — backlog #28). */
   cardBody: "px-3 pt-1.5 pb-2",
+  /** The COLLAPSED card body's wrapper — EditableCard's compressed branch and
+   *  the bespoke collapsed bodies (SuggestionCard). `cursor-pointer` because a
+   *  collapsed body clicks through to expand (`useAnchoredCardShell`); the
+   *  suggestion card used to omit it (task 2026-12-09-1753). */
+  cardBodyCompressed: "px-3 pt-1.5 pb-1.5 text-ink-subtle cursor-pointer",
   /** The ONE expanded-card-body height cap (task 1424) — half the pane's
    *  scrollport, internal scroll (`.card-body-scroll`, globals.css). Read it
    *  through `cardBodyScroll(isPoppedOut)`, which swaps in the popped-out
