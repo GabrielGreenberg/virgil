@@ -95,6 +95,7 @@ vi.mock("@/lib/multi-window/doc-ownership", () => ({
     return { owned: true };
   }),
   ownsDoc: (id: string) => h.owned.has(id),
+  canHandOff: (id: string) => h.owned.has(id),
   releaseAll: vi.fn(async () => {}),
   releaseDoc: h.releaseDoc,
 }));

@@ -38,7 +38,7 @@ import { getWindowId } from "@/lib/multi-window/window-id";
 import { settleWindowStartup } from "@/lib/multi-window/window-liveness";
 import {
   claimDoc,
-  ownsDoc,
+  canHandOff,
   releaseAll,
   releaseDoc,
 } from "@/lib/multi-window/doc-ownership";
@@ -601,7 +601,9 @@ export function useFiles() {
     const onEvent = (e: BusEvent) => {
       if (e.type !== "doc-handoff-request") return;
       if (e.toWindowId !== getWindowId()) return;
-      if (!ownsDoc(e.docId)) return;
+      // Not while a forget/reset section is open over it (task 1767): its
+      // confirm may still purge the paper, so the peer must not take it.
+      if (!canHandOff(e.docId)) return;
       // Update the UI, then release (both in `retireOpenDoc`). The DRAIN is `releaseDoc`'s
       // (task 596): it awaits this doc's pending writes before dropping
       // the hold, which is the only ordering under which those writes

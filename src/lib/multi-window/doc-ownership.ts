@@ -80,6 +80,16 @@ const heldReleasers = new Map<string, () => void>();
  */
 const exclusiveSections = new Set<string>();
 
+/**
+ * Docs inside a `withDocIfUnclaimed` section — on EITHER branch (task 1767).
+ * A retire section may await a user confirm, so it is exclusive only if the
+ * hold cannot leave mid-section: while a doc is here, `releaseDoc` DEFERS the
+ * hand-back until the section settles, and `canHandOff` answers false so a
+ * peer's handoff request is refused (the peer gets the honest "didn't release
+ * in time" path) instead of taking a paper the section is about to purge.
+ */
+const sections = new Map<string, Promise<void>>();
+
 /** Docs whose hold `releaseDoc` has dropped from `heldReleasers` but the
  *  browser has not yet taken back — still this window's lock for that span. */
 const releasing = new Map<string, Promise<unknown>>();
@@ -295,6 +305,11 @@ async function drainThenRelease(docId: string, entry: Drain): Promise<void> {
         /* a failed write must not strand the lock */
       }
     }
+    // A retire section in flight keeps the hold until it settles (task
+    // 1767) — still DRAINING, so a re-admit meanwhile cancels as usual.
+    // Never awaited by the section itself: a section that closes its own
+    // tab (reset example) fires `releaseDoc` without awaiting it.
+    while (sections.has(docId)) await sections.get(docId);
   } finally {
     if (draining.get(docId) === entry) draining.delete(docId);
   }
@@ -317,6 +332,11 @@ async function drainThenRelease(docId: string, entry: Drain): Promise<void> {
     cleared();
     release();
   }
+  // `release()` re-pointed the mark at the lock's settle. Announce only once
+  // the browser has the lock back (task 1767): the bus and the lock are
+  // separate channels, and a peer acting on "released" while the lock is
+  // still ours has its `ifAvailable` claim refused.
+  await releasing.get(docId);
   publish({
     type: "doc-handoff-released",
     docId,
@@ -330,6 +350,27 @@ async function drainThenRelease(docId: string, entry: Drain): Promise<void> {
  *  reopen mid-drain must cancel the release, which this read cannot. */
 export function ownsDoc(docId: string): boolean {
   return heldReleasers.has(docId);
+}
+
+/** True iff a peer's handoff request for `docId` may be honored now: this
+ *  window holds it AND no retire section is in flight over it (task 1767). */
+export function canHandOff(docId: string): boolean {
+  return heldReleasers.has(docId) && !sections.has(docId);
+}
+
+/** Run `fn` as a section over `docId`: the mark lives exactly as long as `fn`. */
+async function inSection<T>(docId: string, fn: () => Promise<T>): Promise<T> {
+  let end!: () => void;
+  const done = new Promise<void>((r) => (end = r));
+  const outer = sections.get(docId);
+  sections.set(docId, done);
+  try {
+    return await fn();
+  } finally {
+    if (outer) sections.set(docId, outer);
+    else if (sections.get(docId) === done) sections.delete(docId);
+    end();
+  }
 }
 
 /** Read the current owner of `docId` (cache; lock is source of truth). */
@@ -398,8 +439,11 @@ export async function withDocLock<T>(
  *    the section and deadlocking.
  *
  * Returns `{ ran: false }` without calling `fn` when a peer holds the doc.
- * A window that already owns the doc runs `fn` directly (no peer can hold
- * it). Where Web Locks are unavailable there is only one window.
+ * A window that already owns the doc runs `fn` under its existing hold — and
+ * that hold is PINNED for the span of `fn` (task 1767): `fn` may await a user
+ * confirm, so "no peer can hold it" is true only because `releaseDoc` defers
+ * and `canHandOff` refuses while the section is open. Where Web Locks are
+ * unavailable there is only one window.
  *
  * Callers drain this window's queued writes for the doc BEFORE entering:
  * a write already waiting on a real lock request would make the
@@ -415,7 +459,7 @@ export async function withDocIfUnclaimed<T>(
     heldReleasers.has(docId) ||
     exclusiveSections.has(docId)
   ) {
-    return { ran: true, value: await fn() };
+    return { ran: true, value: await inSection(docId, fn) };
   }
   // Our own release in flight is not a peer: let it finish first. Nor is
   // our own claim in flight — let it land, and if it took the doc, the doc
@@ -424,7 +468,7 @@ export async function withDocIfUnclaimed<T>(
   const inFlight = claiming.get(docId);
   if (inFlight) await inFlight.catch(() => {});
   if (heldReleasers.has(docId) || exclusiveSections.has(docId)) {
-    return { ran: true, value: await fn() };
+    return { ran: true, value: await inSection(docId, fn) };
   }
   const NOT_GRANTED = Symbol("not-granted");
   const out = await navigator.locks.request(
@@ -434,7 +478,7 @@ export async function withDocIfUnclaimed<T>(
       if (!lock) return NOT_GRANTED;
       exclusiveSections.add(docId);
       try {
-        return { value: await fn() };
+        return { value: await inSection(docId, fn) };
       } finally {
         exclusiveSections.delete(docId);
       }

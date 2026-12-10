@@ -85,6 +85,7 @@ const EXCLUDED: Readonly<Record<string, string>> = {
   "src/lib/multi-window/doc-ownership.ts::claiming": "shadows a live Web Lock — released by the lock's own lifetime",
   "src/lib/multi-window/doc-ownership.ts::draining": "shadows a live Web Lock — released by the lock's own lifetime",
   "src/lib/multi-window/doc-ownership.ts::exclusiveSections": "shadows a live Web Lock — released by the lock's own lifetime",
+  "src/lib/multi-window/doc-ownership.ts::sections": "a retire-section mark — lives exactly as long as its fn (inSection's finally)",
   "src/lib/multi-window/doc-ownership.ts::heldReleasers": "shadows a live Web Lock — released by the lock's own lifetime",
   "src/lib/multi-window/doc-ownership.ts::releasing": "shadows a live Web Lock — released by the lock's own lifetime",
   "src/lib/unsaved-work.ts::byDoc": "the 'you have unsaved work' alarm — the caller closes/drains the tab first",
