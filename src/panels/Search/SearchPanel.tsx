@@ -9,6 +9,7 @@ import {
   memo,
 } from "react";
 import type { Editor } from "@tiptap/react";
+import { Input } from "@/components/field-primitives";
 import {
   cardFrameProps,
   PANEL,
@@ -1004,14 +1005,15 @@ function SearchPanel({
   const panelExtras = (
     <>
       <div className={`${PANEL.headerStrip} py-2 flex items-center gap-2`}>
-        <input
+        <Input
           ref={inputRef}
-          type="text"
+          tone="bare"
+          density="dense"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleNavKeys}
           placeholder="Find in document..."
-          className="flex-1 text-sm bg-transparent outline-none placeholder:text-ink-muted"
+          className="flex-1 min-w-0 text-sm px-1 py-0.5"
         />
         <button
           onClick={() => setCaseSensitive((v) => !v)}

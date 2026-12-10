@@ -1410,8 +1410,11 @@ Five states. One implementation each.
   settings, where `.focus-ring`'s `box-shadow` needs "Background graphics"
   and every `iconbtn-*` wearer is chrome the print block already hides.
   (Honest state: of ~55 `outline-none` sites ~24 supply nothing; most are the
-  contenteditable exception, but the `BibEntryCard` request-note inputs and
-  `ManageStylesModal`'s already-`edge-strong` field are real gaps.)
+  contenteditable exception. The `BibEntryCard` request-note input and the
+  three chromeless strip search boxes moved onto `<Input tone="bare">` (task
+  2026-12-09-1754), and a raw TSX field can no longer strip bare unseen —
+  `field-chrome-guardrail.test.ts`; `ManageStylesModal`'s already-`edge-strong`
+  field is the remaining named gap.)
 - **The focus indicator owns the element's `box-shadow`** — the same cascade
   fact as the hover bullet above, read one property over. `.focus-ring` /
   `.iconbtn-*` / `.topbarbtn` are UNLAYERED and Tailwind's `ring-*` is
@@ -2766,10 +2769,17 @@ beyond Enter/Space adds it through `activatableProps(…, { onOtherKey })`,
 never a second `onKeyDown`.
 
 **Intended exceptions, so the next audit doesn't re-file them.** A
-*chromeless* field is a different control and stays hand-rolled: a bare
-search box inside a container that already paints the border (Search,
-Errors, the bib picker), a `border-b` inline rename editor (tab strip,
-outline), a NodeView field styled from `globals.css`. So are the non-text
+*chromeless search box* — a bare field inside a container that already
+paints the border (Search, Errors, the bib picker, the bib review-request
+note) — is **`<Input tone="bare">`**: transparent at rest, and the
+primitive's `focus-visible:border-edge-strong` draws the edge from nothing
+(task 2026-12-09-1754; until then all four stripped `outline-none` with no
+replacement — persistent tab stops whose only focus cue was the caret). A
+`border-b` inline rename editor (tab strip, outline) and a NodeView field
+styled from `globals.css` are different controls and stay hand-rolled. CI:
+`field-chrome-guardrail.test.ts` → "a stripped outline is replaced" fails a
+raw `<input>`/`<textarea>` whose className strips the outline with no
+`focus:`/`focus-visible:` replacement, outside a reasoned allowlist. So are the non-text
 natives — range sliders, color swatches, checkboxes and radios — which
 `<Input>` cannot even express (`TextInputType` makes `type="color"` a
 compile error). The **numeric steppers** (`SizeStepper`,

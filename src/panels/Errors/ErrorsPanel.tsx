@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { PANEL, PrevNextCounter } from "@/components/panel-primitives";
+import { Input } from "@/components/field-primitives";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
 import CompileLogDisclosure from "@/components/CompileLogDisclosure";
 import type { LatexError } from "@/lib/latex-errors";
@@ -166,12 +167,13 @@ function ErrorsPanel({
   const panelExtras =
     visible.length > 0 ? (
       <div className={`${PANEL.headerStrip} py-2`}>
-        <input
-          type="text"
+        <Input
+          tone="bare"
+          density="dense"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder="Filter errors…"
-          className="w-full text-sm bg-transparent outline-none placeholder:text-ink-muted"
+          className="w-full text-sm px-1 py-0.5"
         />
         {dismissedCount > 0 && (
           <div

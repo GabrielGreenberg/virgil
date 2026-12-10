@@ -28,9 +28,10 @@
  *     <Select value={kind} onChange={…} className="text-xs px-2 py-1">…</Select>
  *     <Textarea rows={3} className="w-full px-2 py-1.5 text-xs" />
  *
- * A chromeless field — a bare search box inside a container that already paints
- * the border, an inline `border-b` rename editor, a CSS-class-driven NodeView
- * input — is a DIFFERENT control and stays hand-rolled. The census
+ * A chromeless SEARCH BOX — a bare field inside a container that already paints
+ * the border — is `<Input tone="bare">`: no resting chrome, but the same focus
+ * edge (task 2026-12-09-1754). An inline `border-b` rename editor or a
+ * CSS-class-driven NodeView input is a DIFFERENT control and stays hand-rolled. The census
  * (`src/lib/__tests__/field-chrome-guardrail.test.ts`) only asks about elements
  * that paint field chrome of their own.
  */
@@ -49,7 +50,7 @@ import {
  *  the caller's: a `bg-transparent` appended next to a baked `bg-surface` is
  *  two utilities setting the same property, and which one wins is stylesheet
  *  order, not class order. */
-export type FieldTone = "surface" | "muted" | "transparent";
+export type FieldTone = "surface" | "muted" | "transparent" | "bare";
 
 /** Text color. Same rule as `tone`, and the same reason it is a PROP rather
  *  than something a call site appends — `text-ink-subtle` next to a baked
@@ -86,6 +87,14 @@ const FIELD_TONE: Record<FieldTone, { bg: string; border: string }> = {
   surface: { bg: "bg-surface", border: "border-edge-subtle" },
   muted: { bg: "bg-surface-muted-strong", border: "border-edge-subtle" },
   transparent: { bg: "bg-transparent", border: "border-edge-subtle" },
+  // CHROMELESS (task 2026-12-09-1754): a bare search box inside a strip that
+  // already paints the edge (Search, Errors, the bib picker). It has no resting
+  // border to thicken, so the border is TRANSPARENT at rest and FIELD_BASE's
+  // `focus-visible:border-edge-strong` draws it — the same indicator, from
+  // nothing rather than from `edge-subtle`. Before this tone those boxes were
+  // raw `<input … outline-none>` with no replacement at all: a persistent tab
+  // stop whose only focus cue was the caret (STYLE_GUIDE "Interaction").
+  bare: { bg: "bg-transparent", border: "border-transparent" },
 };
 
 const FIELD_INK: Record<FieldInk, string> = {

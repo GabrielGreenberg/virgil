@@ -33,6 +33,7 @@ import {
   AMBER_PENDING_CHIP,
 } from "@/panels/_shared/amber-attention";
 import { StatusDot } from "@/components/StatusDot";
+import { Input } from "@/components/field-primitives";
 import { isCommitEnter, isCancelEscape } from "@/lib/key-intent";
 import { describedHint } from "@/components/Hint";
 
@@ -241,8 +242,9 @@ export function ReviewRequestStrip({
       className={`${AMBER_ATTENTION_STRIP} rounded-md border overflow-hidden`}
       onClick={(e) => e.stopPropagation()}
     >
-      <input
-        type="text"
+      <Input
+        tone="bare"
+        density="dense"
         autoFocus
         data-review-request-note={type}
         value={composer.draftOf(type)}
@@ -259,7 +261,7 @@ export function ReviewRequestStrip({
           }
         }}
         placeholder={REVIEW_REQUEST_COPY[type].placeholder}
-        className="w-full text-xs bg-transparent text-ink-body placeholder:text-ink-muted focus:outline-none"
+        className="w-full text-xs px-1 py-0.5"
       />
       {composer.errorOf(type) && (
         <div

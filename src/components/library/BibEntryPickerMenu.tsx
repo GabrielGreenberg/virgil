@@ -75,6 +75,7 @@ import { useMenuCombobox, type ComboboxKeyEvent } from "@/components/menu/useMen
 import { useMenuContext } from "@/components/menu/context";
 import { describedHint, iconHint } from "@/components/Hint";
 import { Button } from "@/components/Button";
+import { Input } from "@/components/field-primitives";
 import { NEVER_SPELLCHECK_PROPS } from "@/lib/spellcheck-policy";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
 import { isCancelEscape, isCommitEnter } from "@/lib/key-intent";
@@ -532,14 +533,15 @@ function BibEntryPickerBody({
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
-          <input
+          <Input
             {...inputProps}
             ref={inputRef}
-            type="text"
+            tone="bare"
+            density="dense"
             value={query}
             onChange={(e) => setInternalQuery(e.target.value)}
             placeholder={placeholder}
-            className="flex-1 min-w-0 text-xs bg-transparent outline-none text-ink-body placeholder:text-ink-muted"
+            className="flex-1 min-w-0 text-xs px-1 py-0.5"
             {...NEVER_SPELLCHECK_PROPS}
           />
           {/* Its label names Escape, so it must DO what Escape does — the
