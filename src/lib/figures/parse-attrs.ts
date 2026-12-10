@@ -45,6 +45,14 @@ export interface FigureAttrs {
    *  parser sets `numbered: !captionStarred` and the emitter writes the star
    *  back from it (task 376 M4). One fact, one carrier. */
   captionStarred: boolean;
+  /** The whitespace / `%` comments the source put between `\caption[*]` and
+   *  its `[short]` argument, verbatim; "" for the usual tight form (task
+   *  1758). TeX skips them, so `\caption [S]{L}` is a caption — and a save
+   *  that dropped them would rewrite a line nobody edited. */
+  captionShortGap: string;
+  /** The same, before the `{long}` body (after `]`, or after the name when
+   *  there is no short argument). */
+  captionBodyGap: string;
   /** `\label{...}` body. Empty string if none. */
   label: string;
   /** Does the figure's `\label` live BEFORE its `\caption`, inside `extras`
@@ -288,6 +296,14 @@ function skipTexArgSpace(src: string, i: number): number {
   return i;
 }
 
+/** Is `gap` wholly what TeX skips before a macro argument (the
+ *  `skipTexArgSpace` grammar)? The emitter's guard for re-writing a source's
+ *  verbatim `\caption [S] {L}` gaps (task 1758). */
+export function isTexArgSpace(gap: string): boolean {
+  // A comment with no line end after it would comment out the argument.
+  return skipTexArgSpace(gap, 0) === gap.length && !/%[^\n]*$/.test(gap);
+}
+
 const GRAPHICS_CMD = "\\includegraphics";
 
 /** Read the `\includegraphics[opts]{path}` that starts at `pos` in `src`, by
@@ -479,6 +495,12 @@ interface CaptionHit extends CommandHit {
    *  of the figure's own caption, cut from `extras` with it, and then never
    *  re-emitted (task 376 M4). */
   starred: boolean;
+  /** Verbatim bytes between `\caption[*]` and its `[short]` (task 1758) — ""
+   *  when there is no bracket or nothing sits before it. */
+  shortGap: string;
+  /** Verbatim bytes before the `{long}` body: after `]` when there is a short
+   *  argument, else after the name. */
+  bodyGap: string;
 }
 
 interface LabelHit extends CommandHit {
@@ -574,20 +596,38 @@ function scanFigureBody(envContent: string, ignoreDepth = false): FigureBodyScan
       // `CONTROL_WORD_RE` consumes a trailing `*` into `m[0]`; that byte is the
       // whole numbered/unnumbered fact and it has to reach the model.
       const starred = m[0].endsWith("*");
-      let j = afterName;
+      // TeX's argument grammar, read by the SAME skipper `\includegraphics`
+      // uses (task 1758): spaces, ONE line end and `%` comments may sit before
+      // the optional `[short]` as well as before `{long}`. Checking for `[`
+      // straight after the name read `\caption [S]{L}` — legal, and compiled
+      // as a caption — as no caption at all: the figure lost its number, every
+      // later "Figure N" was off by one, and typing a caption wrote a SECOND
+      // `\caption`. The gaps are kept verbatim so the emitter re-writes them.
+      let j = skipTexArgSpace(envContent, afterName);
       // Optional `[short]` list-of-figures argument (task 263) — opaque.
       let short: string | null = null;
+      let shortGap = "";
+      let bodyFrom = afterName;
       if (envContent[j] === "[") {
         const opt = extractBracketed(envContent, j);
         if (opt) {
           short = opt.content;
-          j = opt.end;
+          shortGap = envContent.slice(afterName, j);
+          bodyFrom = opt.end;
+          j = skipTexArgSpace(envContent, opt.end);
         }
       }
-      while (j < envContent.length && /\s/.test(envContent[j])) j++;
-      const braced = findBracedBody(envContent, j);
+      const braced = envContent[j] === "{" ? findBracedBody(envContent, j) : null;
       if (braced) {
-        caption = { start: i, end: braced.end, body: braced.body, short, starred };
+        caption = {
+          start: i,
+          end: braced.end,
+          body: braced.body,
+          short,
+          starred,
+          shortGap,
+          bodyGap: envContent.slice(bodyFrom, j),
+        };
         // Keep scanning INSIDE the caption body: a `\label` in there still
         // names the figure (`\caption{Foo \label{fig:x}}` is idiomatic), so it
         // must reach the `label` attr for `\ref` to resolve.
@@ -819,6 +859,8 @@ export function extractFigureAttrs(envContent: string): FigureAttrs {
     hasCaption: scan.caption !== null,
     shortCaption: scan.caption?.short ?? null,
     captionStarred: scan.caption?.starred ?? false,
+    captionShortGap: scan.caption?.shortGap ?? "",
+    captionBodyGap: scan.caption?.bodyGap ?? "",
     label: binding?.body ?? "",
     labelBeforeCaption,
     ...parts,

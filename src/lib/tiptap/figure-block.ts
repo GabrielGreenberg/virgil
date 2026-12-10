@@ -126,6 +126,10 @@ export const FigureBlock = Node.create<FigureBlockOptions>({
       // Opaque raw `\caption[<short>]` list-of-figures argument, preserved for a
       // byte-exact round-trip (task 263); null when the caption had no bracket.
       shortCaption: { default: null, renderHTML: () => ({}) },
+      // Verbatim gaps TeX skips inside `\caption [S] {L}` (task 1758) — kept
+      // so a figure Virgil only opened saves byte-identical.
+      captionShortGap: { default: "", renderHTML: () => ({}) },
+      captionBodyGap: { default: "", renderHTML: () => ({}) },
       numbered: { default: true, renderHTML: () => ({}) },
       figureNumber: { default: null, renderHTML: () => ({}) },
     };
