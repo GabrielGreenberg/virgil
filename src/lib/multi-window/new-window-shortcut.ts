@@ -19,6 +19,7 @@ export const NEW_WINDOW_SHORTCUT = "Mod+Shift+N";
  */
 export function newWindowChordHandler(open: () => void): (e: KeyboardEvent) => void {
   return (e) => {
+    // dialog-posture: allowed — opens a new window; this one is untouched.
     const press = chordPress(e, NEW_WINDOW_SHORTCUT);
     if (!press) return;
     e.preventDefault();

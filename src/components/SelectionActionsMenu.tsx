@@ -556,6 +556,8 @@ export function SelectionActionsMenu({
   // keystroke.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // dialog-posture: editor-focus — opens only while the editor is focused,
+      // which a dialog's focus trap rules out.
       const press = chordPress(e, ACTIONS_MENU_SHORTCUT);
       if (!press) return;
       if (press === "held") {

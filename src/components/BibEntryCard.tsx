@@ -478,6 +478,7 @@ export default function BibEntryCard({
       cancelEditBib();
       return;
     }
+    // dialog-posture: field — element-scoped; fires only inside its own field.
     const press = chordPress(e, FIELD_COMMIT_SHORTCUT);
     if (!press) return;
     e.preventDefault();

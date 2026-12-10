@@ -45,6 +45,7 @@ export function useCloseChord(rungs: readonly CloseRung[]): void {
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // dialog-posture: gated — rung 0 answers the dialog (`keyOwnerDismiss`).
       const press = chordPress(e, CLOSE_SHORTCUT);
       if (press === null || e.defaultPrevented) return;
       e.preventDefault();
