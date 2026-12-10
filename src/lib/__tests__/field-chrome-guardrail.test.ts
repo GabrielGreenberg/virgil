@@ -174,9 +174,12 @@ describe("field-chrome census — the walk works", () => {
     // 26 → 25 at task 1667, which moved the tool gutter's native to-do boxes onto
     // the shared TodoDoneToggle — a button, not a field;
     // 25 → 24 at task 2026-12-06-1703, which folded the two native colour
-    // inputs into the one NativeColorInput door.)
-    expect(SITES.length).toBeGreaterThanOrEqual(24);
-    expect(TEXT_SITES.length).toBeGreaterThanOrEqual(18);
+    // inputs into the one NativeColorInput door;
+    // 24 → 20 and 18 → 14 at task 2026-12-09-1754, which moved the four
+    // chromeless strip fields — Errors, Search, the bib picker and the bib
+    // review-request note — onto `<Input tone="bare">`.)
+    expect(SITES.length).toBeGreaterThanOrEqual(20);
+    expect(TEXT_SITES.length).toBeGreaterThanOrEqual(14);
     expect(new Set(SITES.map((s) => s.rel.split("/")[0]))).toEqual(
       new Set(["src", "library"]),
     );
@@ -577,6 +580,96 @@ describe("field-chrome census — no field chrome spelled in style={…}", () =>
     // …versus one that keeps only the box.
     const boxOnly = `<Textarea density="dense" style={{ width: "100%", padding: "5px 8px", fontSize: 13, resize: "vertical" }} />`;
     expect(inlinePrimitiveOffenders("library/x.tsx", boxOnly)).toHaveLength(0);
+  });
+});
+
+/* ── Leg 5b: a raw field that strips the outline supplies the replacement ── */
+
+/**
+ * Task 2026-12-09-1754. STYLE_GUIDE "Interaction": `outline: none` is legal only
+ * where the same rule supplies the replacement. `icon-button-a11y-guardrail`
+ * holds that line for STYLESHEETS; this is its TSX twin. The Errors and Search
+ * filter boxes and the bib picker's search were raw
+ * `<input … bg-transparent outline-none>` — chromeless, so invisible to every
+ * chrome needle above, and with no focus state at all: a persistent tab stop
+ * whose only cue was the caret. They are now `<Input tone="bare">`, whose
+ * transparent border `focus-visible:border-edge-strong` draws.
+ *
+ * A raw text field whose className strips the outline must therefore carry a
+ * `focus:`/`focus-visible:` utility drawing a border/ring/shadow/outline, or the
+ * app's `.focus-ring`/`.focus-outline` class. A field styled from a CSS class
+ * (`par-title-input`, `figure-label-input`, …) strips nothing in its className
+ * and is the stylesheet census's business, not this leg's.
+ */
+const STRIPS_OUTLINE = /(?:^|[\s"'`])(?:focus(?:-visible)?:)?outline-none\b/;
+const SUPPLIES_FOCUS =
+  /\bfocus(?:-visible)?:(?:border|ring|shadow|outline-(?!none\b))|\bfocus-(?:ring|outline)\b/;
+
+/**
+ * Raw fields that may strip with no replacement — keyed by file, shrink-only.
+ * An entry's reason must be one of STYLE_GUIDE's two stated exceptions (a
+ * TRANSIENT inline-rename input, a prose BODY whose caret is the indicator); a
+ * persistent tab stop is never one. (The bib review-request note composer was
+ * the third raw strip the census found — STYLE_GUIDE's "Honest state" named it
+ * a real gap — and it moved onto `<Input tone="bare">` with the filter boxes.)
+ */
+const PERMITTED_BARE_STRIPS: Record<string, string> = {
+  "src/panels/Outline/OutlinePanel.tsx":
+    "TRANSIENT inline-rename: the heading-label editor mounts only while `editing`, is focused on mount, and its `border-b` underline is the indicator (STYLE_GUIDE \"Interaction\" stated exception)",
+  "src/panels/Todo/TodoRow.tsx":
+    "card BODY: the todo notes textarea is the plain-text twin of RichTextField's card body — the caret is the indicator (STYLE_GUIDE \"Interaction\" contenteditable exception); its card root carries .focus-outline",
+};
+
+export function unreplacedStrips(sites: Site[]): Site[] {
+  return sites.filter(
+    (s) =>
+      !NON_TEXT_TYPE.test(s.tag) &&
+      STRIPS_OUTLINE.test(s.tag) &&
+      !SUPPLIES_FOCUS.test(s.tag),
+  );
+}
+
+describe("field-chrome census — a stripped outline is replaced", () => {
+  it("no raw text field strips its outline with nothing in its place", () => {
+    const offenders = unreplacedStrips(TEXT_SITES).filter(
+      (s) => !(s.rel in PERMITTED_BARE_STRIPS),
+    );
+    expect(
+      offenders.map((s) => `${s.rel} :: ${s.tag.slice(0, 160)}`),
+      "MIGRATE to <Input tone=\"bare\"> (chromeless) or <Input> — a raw field with `outline-none` and no focus:/focus-visible: replacement is a tab stop with no focus state",
+    ).toEqual([]);
+  });
+
+  it("keeps the bare-strip allowlist free of stale entries", () => {
+    const hit = new Set(unreplacedStrips(TEXT_SITES).map((s) => s.rel));
+    expect(Object.keys(PERMITTED_BARE_STRIPS).filter((r) => !hit.has(r))).toEqual([]);
+  });
+
+  it("catches the pre-fix shape and leaves a replaced strip alone", () => {
+    // Verbatim the Errors filter box before task 1754.
+    const pre = tagSites(
+      "src/x.tsx",
+      `<input type="text" value={filter} placeholder="Filter errors…" className="w-full text-sm bg-transparent outline-none placeholder:text-ink-muted" />`,
+      RAW_FIELD_TAG,
+    );
+    expect(unreplacedStrips(pre)).toHaveLength(1);
+    const replaced = tagSites(
+      "src/x.tsx",
+      `<input className="border border-transparent outline-none focus-visible:border-edge-strong" />
+       <input className="outline-none focus-ring" />
+       <input className="figure-label-input" />
+       <input type="checkbox" className="outline-none" />`,
+      RAW_FIELD_TAG,
+    );
+    expect(unreplacedStrips(replaced)).toHaveLength(0);
+    // A `focus:outline-none` is a strip too, never its own replacement.
+    const selfCancel = tagSites("src/x.tsx", `<textarea className="focus:outline-none" />`, RAW_FIELD_TAG);
+    expect(unreplacedStrips(selfCancel)).toHaveLength(1);
+  });
+
+  it("the bare tone supplies the edge it strips", () => {
+    const real = FILES.find((f) => f.rel === PRIMITIVE)!.source;
+    expect(strip(real, true)).toMatch(/bare:\s*\{\s*bg:\s*"bg-transparent",\s*border:\s*"border-transparent"\s*\}/);
   });
 });
 
