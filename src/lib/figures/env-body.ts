@@ -35,7 +35,7 @@
 //     and why this one fact must not be frozen into an attr) (task 318).
 // ---------------------------------------------------------------------------
 
-import { captionDeclaresLabel, withPreCaptionLabel } from "./parse-attrs";
+import { captionDeclaresLabel, isTexArgSpace, withPreCaptionLabel } from "./parse-attrs";
 
 export interface FigureEnvBodyParts {
   /** Env body BEFORE the figure's own `\caption`, minus that caption and the
@@ -56,6 +56,13 @@ export interface FigureEnvBodyParts {
   hasCaption: boolean;
   /** Opaque `\caption[<short>]` LoF argument; null when there was no bracket. */
   shortCaption: string | null;
+  /** Verbatim gaps inside the source's `\caption [S] {L}` (task 1758):
+   *  before the bracket, and before the brace. Optional — a FRESH figure has
+   *  no source spacing, and an absent gap is the tight form. Each is written
+   *  only when it is TeX argument space (spaces, one line end, `%` comments),
+   *  so a stale value can never put text between a command and its argument. */
+  captionShortGap?: string;
+  captionBodyGap?: string;
   /** Is this float NUMBERED? In LaTeX that is exactly `\caption` vs
    *  `\caption*` (task 376 M4), so this ONE fact decides the star. Required
    *  rather than defaulted: the two callers that build a FRESH figure and the
@@ -194,41 +201,85 @@ export function buildFigureEnvBody(parts: FigureEnvBodyParts): string {
     ? withPreCaptionLabel(parts.extras || "", parts.label)
     : null;
   const labelAhead = parts.labelBeforeCaption === true && owned === null;
-  const extras = (owned ?? parts.extras ?? "").replace(/\s+$/, "");
+  const rawExtras = owned ?? parts.extras ?? "";
+  const extras = rawExtras.replace(/\s+$/, "");
+  // SOURCE FIDELITY, not "the second save equals the first" (task 1758). The
+  // emitter writes the separators the source already carries and invents one
+  // only where there is none:
+  //   • `extras` normally begins with the source's own line end (the bytes
+  //     right after `\begin{figure}[…]`); prefixing another "\n" gave every
+  //     figure a blank line on the FIRST save of a file Virgil merely opened —
+  //     stable afterwards, so no second-save round-trip test could see it.
+  //     Only a body that starts on the `\begin` line (a fresh stub) gets one.
+  //   • the gap before the caption is `extras`' own trailing whitespace when
+  //     it holds a line end (the caption line's real indent, a blank line the
+  //     author left) — "\n  " only when there is none to re-use.
   if (extras) {
-    out.push("\n");
+    if (!/^[ \t]*\r?\n/.test(extras)) out.push("\n");
     out.push(extras);
   }
+  const tailSpace = rawExtras.slice(extras.length);
+  let sep = tailSpace.includes("\n") ? tailSpace : "\n  ";
+  const pushLine = (text: string) => {
+    out.push(sep);
+    out.push(text);
+    sep = "\n  ";
+  };
   const emitsLabel = !parts.labelBeforeCaption && figureEmitsLabel(parts);
   if (labelAhead && figureEmitsLabel(parts)) {
-    out.push("\n  ");
-    out.push(`\\label{${parts.label}}`);
-  }
-  if (partsEmitCaption(parts)) {
-    // The `[short]` LoF argument rides through opaquely (task 263); a
-    // bracket-free caption stays byte-identical.
-    const shortArg =
-      typeof parts.shortCaption === "string" ? `[${parts.shortCaption}]` : "";
-    const star = parts.numbered ? "" : "*";
-    out.push("\n  ");
-    out.push(`\\caption${star}${shortArg}{${parts.captionTex}}`);
-  }
-  if (emitsLabel) {
-    out.push("\n  ");
-    out.push(`\\label{${parts.label}}`);
+    pushLine(`\\label{${parts.label}}`);
   }
   // Bytes the author wrote AFTER the caption go back after it — a second
   // figure-depth `\label`, a stray second `\caption`, a trailing comment
-  // (task 379). Trimmed at both ends so the emitted position is a function of
+  // (task 379). Trimmed so the emitted position is a function of
   // the SPLIT and not of the whitespace the previous save happened to leave,
   // which is what makes the second cycle byte-identical to the first. The
   // trailing "\n" below is unconditional, so a half ending in a `%` comment
   // cannot comment out `\end{figure}`.
-  const trailing = (parts.trailingExtras || "").trim();
+  //
+  // Except its FIRST line, when that line continues the caption's own
+  // (`\caption{x}% note`): those bytes stay on the caption line rather than
+  // migrating below the label (task 1758).
+  let trailing = parts.trailingExtras || "";
+  let captionLineTail = "";
+  if (partsEmitCaption(parts)) {
+    const nl = trailing.indexOf("\n");
+    const firstLine = nl === -1 ? trailing : trailing.slice(0, nl);
+    if (parts.hasCaption && firstLine.trim()) {
+      captionLineTail = firstLine.replace(/\s+$/, "");
+      trailing = nl === -1 ? "" : trailing.slice(nl);
+    }
+    // The `[short]` LoF argument rides through opaquely (task 263); a
+    // bracket-free caption stays byte-identical. The gaps the source put
+    // inside the command ride through too.
+    const hasShort = typeof parts.shortCaption === "string";
+    const shortArg = hasShort
+      ? `${argGap(parts.captionShortGap)}[${parts.shortCaption}]`
+      : "";
+    const star = parts.numbered ? "" : "*";
+    pushLine(
+      `\\caption${star}${shortArg}${argGap(parts.captionBodyGap)}{${parts.captionTex}}${captionLineTail}`,
+    );
+  }
+  if (emitsLabel) {
+    pushLine(`\\label{${parts.label}}`);
+  }
+  // Leading BLANK lines go (the position is the split's, not the last save's
+  // whitespace); the first content line keeps its own indent (task 1758).
+  trailing = trailing.replace(/^\s*\n/, "").replace(/\s+$/, "");
   if (trailing) {
     out.push("\n");
     out.push(trailing);
   }
   out.push("\n");
   return out.join("");
+}
+
+/** A gap is re-emitted only if it is still TeX argument space — what TeX
+ *  skips before an argument, judged by the SAME skipper the parser read it
+ *  with. Anything else (a hand-edited attr, a blank line) would put text or a
+ *  `\par` between `\caption` and its argument, so it collapses to the tight
+ *  form. */
+function argGap(gap: string | undefined): string {
+  return gap && isTexArgSpace(gap) ? gap : "";
 }

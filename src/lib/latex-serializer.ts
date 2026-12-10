@@ -1939,7 +1939,9 @@ export function serializeParagraphInline(node: JSONContent): string {
  */
 export function serializeFigureEnvBody(node: JSONContent): string {
   const label = (node.attrs?.label as string) ?? "";
-  const extras = ((node.attrs?.extras as string) ?? "").replace(/\s+$/, "");
+  // Untrimmed: its trailing whitespace is the gap the source put before the
+  // caption, which the emitter re-uses (task 1758).
+  const extras = (node.attrs?.extras as string) ?? "";
   // Bytes the author wrote AFTER the caption — a second figure-depth
   // `\label`, a stray second `\caption`, a trailing comment. Carried on the
   // side they were written on so a `\label` cannot cross the caption, which
@@ -1964,6 +1966,8 @@ export function serializeFigureEnvBody(node: JSONContent): string {
     captionTex,
     hasCaption: node.attrs?.hasCaption !== false,
     shortCaption: (node.attrs?.shortCaption as string | null) ?? null,
+    captionShortGap: (node.attrs?.captionShortGap as string) ?? "",
+    captionBodyGap: (node.attrs?.captionBodyGap as string) ?? "",
     // `\caption` vs `\caption*` — see `FigureEnvBodyParts.numbered`.
     numbered: node.attrs?.numbered !== false,
     label,

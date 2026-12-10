@@ -1015,3 +1015,129 @@ describe("figure graphics live in either half (task 1084)", () => {
     expect(edited).toBe(once.replace("width=\\linewidth", "width=0.5\\linewidth"));
   });
 });
+
+// ---------------------------------------------------------------------------
+// Task 1758 — SOURCE FIDELITY is the contract, not "second save == first".
+// Every earlier round-trip suite compared save 2 with save 1, which is blind
+// to a change the FIRST save makes and then holds: the blank line after
+// `\begin{figure}[…]` every opened-and-saved figure gained. These pin
+// `serialize(parse(src)) === src` on the first save.
+// ---------------------------------------------------------------------------
+describe("figure env first-save identity (task 1758)", () => {
+  function firstSave(env: string): string {
+    const out = serializeBody(parseBody(`Before.\n\n${env}\n\nAfter.`));
+    const start = out.indexOf("\\begin{figure");
+    const endTok = out.includes("\\end{figure*}") ? "\\end{figure*}" : "\\end{figure}";
+    const end = out.lastIndexOf(endTok) + endTok.length;
+    return out.slice(start, end);
+  }
+
+  const CORPUS: Array<[string, string]> = [
+    [
+      "standard [htbp] body",
+      "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.5\\textwidth]{a}\n  \\caption{Long.}\n  \\label{fig:a}\n\\end{figure}",
+    ],
+    [
+      "no placement",
+      "\\begin{figure}\n  \\centering\n  \\includegraphics{a}\n  \\caption{Long.}\n  \\label{fig:a}\n\\end{figure}",
+    ],
+    [
+      "space before [short]",
+      "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics{a}\n  \\caption [Short]{Long.}\n  \\label{fig:a}\n\\end{figure}",
+    ],
+    [
+      "newline before [short]",
+      "\\begin{figure}[htbp]\n  \\includegraphics{a}\n  \\caption\n    [Short]{Long.}\n  \\label{fig:a}\n\\end{figure}",
+    ],
+    [
+      "space before {long}",
+      "\\begin{figure}[h]\n  \\includegraphics{a}\n  \\caption[Short] {Long.}\n\\end{figure}",
+    ],
+    [
+      "comment after caption",
+      "\\begin{figure}[htbp]\n  \\includegraphics{a}\n  \\caption{x}% note\n  \\label{l}\n\\end{figure}",
+    ],
+    [
+      "comment after label",
+      "\\begin{figure}[htbp]\n  \\includegraphics{a}\n  \\caption{x}\n  \\label{l}\n  % trailing remark\n\\end{figure}",
+    ],
+    [
+      "tab-indented caption",
+      "\\begin{figure}[htbp]\n\t\\centering\n\t\\includegraphics{a}\n\t\\caption{x}\n  \\label{l}\n\\end{figure}",
+    ],
+    [
+      "starred caption",
+      "\\begin{figure}[htbp]\n  \\includegraphics{a}\n  \\caption*{Unnumbered.}\n\\end{figure}",
+    ],
+    [
+      "caption-less",
+      "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics{a}\n\\end{figure}",
+    ],
+    [
+      "subfigures",
+      "\\begin{figure}[htbp]\n  \\centering\n  \\begin{subfigure}{0.45\\textwidth}\n    \\includegraphics{a}\n    \\caption{A}\n    \\label{fig:sa}\n  \\end{subfigure}\n  \\caption{Both.}\n  \\label{fig:both}\n\\end{figure}",
+    ],
+  ];
+
+  for (const [name, src] of CORPUS) {
+    it(`first save is byte-identical: ${name}`, () => {
+      expect(firstSave(src)).toBe(src);
+    });
+  }
+
+  it("`\\caption [S]{L}` is a caption — numbered, with its short argument", () => {
+    for (const cmd of ["\\caption [S]{L}", "\\caption\n  [S]{L}", "\\caption%\n[S] {L}"]) {
+      const a = extractFigureAttrs(`\n  \\includegraphics{a}\n  ${cmd}\n`);
+      expect(a.hasCaption).toBe(true);
+      expect(a.shortCaption).toBe("S");
+      expect(a.caption).toBe("L");
+      expect(a.extras).not.toContain("\\caption");
+    }
+    const json = parseBody(
+      "\\begin{figure}\n  \\includegraphics{a}\n  \\caption [S]{L}\n\\end{figure}\n\n\\begin{figure}\n  \\caption{Two}\n\\end{figure}",
+    );
+    const figs = findByType(json, "figureBlock");
+    expect(figs.map((f) => f.attrs?.figureNumber)).toEqual([1, 2]);
+  });
+
+  it("a blank line before the optional argument ends the lookahead, as in TeX", () => {
+    const a = extractFigureAttrs("\n  \\caption\n\n  [S]{L}\n");
+    expect(a.hasCaption).toBe(false);
+  });
+
+  it("the popover re-extract cycle is byte-stable over three rounds", () => {
+    const body =
+      "\n  \\centering\n  \\includegraphics{a}\n  \\caption [S]{L}% n\n  \\label{l}\n";
+    let cur = body;
+    for (let k = 0; k < 3; k++) {
+      const a = extractFigureAttrs(cur);
+      cur = buildFigureEnvBody({
+        extras: a.extras,
+        trailingExtras: a.trailingExtras,
+        captionTex: a.caption,
+        hasCaption: a.hasCaption,
+        shortCaption: a.shortCaption,
+        captionShortGap: a.captionShortGap,
+        captionBodyGap: a.captionBodyGap,
+        numbered: !a.captionStarred,
+        label: a.label,
+        labelBeforeCaption: a.labelBeforeCaption,
+      });
+      expect(cur).toBe(body);
+    }
+  });
+
+  it("a gap that is not TeX argument space is never written between command and argument", () => {
+    const out = buildFigureEnvBody({
+      extras: "",
+      captionTex: "L",
+      hasCaption: true,
+      shortCaption: "S",
+      captionShortGap: "junk",
+      captionBodyGap: "% open comment",
+      numbered: true,
+      label: "",
+    });
+    expect(out).toContain("\\caption[S]{L}");
+  });
+});
