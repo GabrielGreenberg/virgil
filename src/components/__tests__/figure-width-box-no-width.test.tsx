@@ -308,3 +308,57 @@ describe("FigureChrome alone — the chrome's own contract for `null`", () => {
     expect(input.value).toBe("40");
   });
 });
+
+// Task 1759: the box read a CLAMP of the source (5 → 10, 150 → 100), so the
+// zero-change bail compared against a value the document did not hold.
+describe("figure width box — shows and compares the SOURCE's width, not a clamp", () => {
+  const figureAt = (w: string): Fixture => ({
+    kind: "figure",
+    extras: `\\centering\n\\includegraphics[width=${w}\\textwidth]{a.png}\n`,
+  });
+
+  it("parseWidthSpec is uncapped", () => {
+    expect(parseWidthSpec("width=1.5\\textwidth")).toBe(150);
+    expect(parseWidthSpec("width=0.05\\textwidth")).toBeCloseTo(5);
+  });
+
+  it("5% shows 5, and typing 10 lands as 0.1", async () => {
+    const { input } = await mount(figureAt("0.05"));
+    expect(input.value).toBe("5");
+    const count = transactionCounter();
+    typeAndEnter(input, "10");
+    expect(count()).toBe(1);
+    expect(emitted()).toContain("\\includegraphics[width=0.1\\textwidth]{a.png}");
+  });
+
+  it("150% shows 150; one − writes 1.4, not 0.9", async () => {
+    const { input, container } = await mount(figureAt("1.5"));
+    expect(input.value).toBe("150");
+    const plus = container.querySelector('button[aria-label="Increase width"]') as HTMLButtonElement;
+    expect(plus.disabled).toBe(true);
+    const minus = container.querySelector('button[aria-label="Decrease width"]') as HTMLButtonElement;
+    act(() => {
+      fireEvent.click(minus);
+    });
+    expect(emitted()).toContain("\\includegraphics[width=1.4\\textwidth]{a.png}");
+  });
+
+  it("re-committing an out-of-range width the box shows writes nothing", async () => {
+    const { input } = await mount(figureAt("1.5"));
+    const count = transactionCounter();
+    typeAndEnter(input, "150");
+    expect(count()).toBe(0);
+    expect(emitted()).toContain("\\includegraphics[width=1.5\\textwidth]{a.png}");
+  });
+
+  it("5%: + steps to 15, − is disabled", async () => {
+    const { container } = await mount(figureAt("0.05"));
+    const minus = container.querySelector('button[aria-label="Decrease width"]') as HTMLButtonElement;
+    expect(minus.disabled).toBe(true);
+    const plus = container.querySelector('button[aria-label="Increase width"]') as HTMLButtonElement;
+    act(() => {
+      fireEvent.click(plus);
+    });
+    expect(emitted()).toContain("\\includegraphics[width=0.15\\textwidth]{a.png}");
+  });
+});
