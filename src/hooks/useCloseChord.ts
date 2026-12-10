@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { chordPress } from "@/lib/portable-chord";
 import { OUTER_LIBRARY_ROOT_ID, type ActivePaneKind } from "@/lib/doc-index";
+import { keyOwnerDismiss } from "@/components/dialog-stack";
 
 /** Cmd-W, bare (no Ctrl / Alt / Shift) — "close the frontmost thing". */
 export const CLOSE_SHORTCUT = "Meta+W";
@@ -12,13 +13,19 @@ export type CloseRung = (() => void) | null;
 /**
  * Cmd-W is ONE ladder — "close the frontmost thing on screen" (task 1685):
  *
+ *   0. the open DIALOG that owns the keyboard (`keyOwnerDismiss`, task 1762),
+ *      through its own dismiss door — a modal's scrim covers everything
+ *      beneath it, and a scrimless window the user is in IS the frontmost
+ *      window. A dialog with no dismiss swallows the chord;
  *   1. the frontmost on-screen float (task 1095 / 1400);
  *   2. else the active closable tab in the Virgil bar, through the same door
  *      its own X uses (`activeTabCloser`);
  *   3. else NOTHING — the keystroke is swallowed, so Cmd-W never closes the
  *      app window (Cmd-Q / Shift-Cmd-W / the window control still do).
  *
- * Each rung is a door the UI already owns; this hook only ORDERS them.
+ * Each rung is a door the UI already owns; this hook only ORDERS them. Rung 0
+ * is the hook's OWN, not the caller's: the dialog stack is module state read
+ * at press time, so no ladder can be built that forgets to ask it.
  *
  * - ONE close per PRESS: an auto-repeat keydown (`"held"`) closes nothing, so
  *   holding Cmd-W a beat too long cannot empty the float stack and then the
@@ -42,7 +49,9 @@ export function useCloseChord(rungs: readonly CloseRung[]): void {
       if (press === null || e.defaultPrevented) return;
       e.preventDefault();
       if (press === "held") return;
-      const close = rungsRef.current.find((r): r is () => void => r !== null);
+      const close =
+        keyOwnerDismiss() ??
+        rungsRef.current.find((r): r is () => void => r !== null);
       close?.();
     };
     document.addEventListener("keydown", onKey);

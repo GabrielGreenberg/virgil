@@ -102,7 +102,13 @@ export function useNonModalDialogKeys({
   });
   useEffect(() => {
     if (!active) return;
-    const token = pushDialog(false, () => getFrameRef.current());
+    // Its dismiss door is the same cancel its Escape runs, so Cmd-W (the close
+    // ladder's rung 0, task 1762) ends this window exactly as Escape does.
+    const token = pushDialog(
+      false,
+      () => getFrameRef.current(),
+      () => onCancelRef.current(),
+    );
     // BUBBLE phase on `window`, same seat as SystemDialog's Escape: the open-menu
     // controller (window capture) still wins while a picker's menu is up, so
     // the first Escape closes the menu and only the next one the window.

@@ -39,6 +39,14 @@ interface Entry {
   modal: boolean;
   /** The dialog's own frame element (the box, not the scrim), read lazily. */
   getFrame: () => HTMLElement | null;
+  /**
+   * The dialog's OWN dismiss door — the one its Escape enters (task 1762).
+   * Called by the close ladder (`useCloseChord` rung 0) so Cmd-W ends the
+   * dialog that owns the keyboard exactly as Escape would, dismiss-cost guard
+   * included. A dialog that cannot be dismissed passes a door that does
+   * nothing: the chord is then swallowed, never handed to what lies beneath.
+   */
+  dismiss: () => void;
 }
 
 let nextId = 1;
@@ -48,9 +56,10 @@ const stack: Entry[] = [];
 export function pushDialog(
   modal: boolean,
   getFrame: () => HTMLElement | null,
+  dismiss: () => void,
 ): DialogToken {
   const token: DialogToken = { id: nextId++ };
-  stack.push({ token, modal, getFrame });
+  stack.push({ token, modal, getFrame, dismiss });
   return token;
 }
 
@@ -81,6 +90,31 @@ export function keyOwner(): DialogToken | null {
     }
   }
   return stack.length ? stack[stack.length - 1].token : null;
+}
+
+/**
+ * Rung 0 of the Cmd-W close ladder (task 1762): the keyboard owner's own
+ * dismiss door, or null when no dialog is open.
+ *
+ * "Close the frontmost thing on screen" must ask THIS stack first, for the same
+ * reason Escape and Enter do: modality is the claim "I own the keyboard", so a
+ * close chord pressed while a dialog is up answers that dialog — never a float
+ * or a document tab beneath its scrim. And a scrimless window the user is in
+ * (Preferences, Bug Report, a dialog float) is the frontmost window, which is
+ * what Cmd-W closes on every platform. The owner is resolved by `keyOwner`'s
+ * existing rule, so Escape and Cmd-W can never disagree about which dialog a
+ * press belongs to.
+ */
+export function keyOwnerDismiss(): (() => void) | null {
+  const owner = keyOwner();
+  if (!owner) return null;
+  const entry = stack.find((e) => e.token === owner);
+  return entry ? entry.dismiss : null;
+}
+
+/** Is a MODAL dialog open (and so the keyboard owner) right now? */
+export function isModalOpen(): boolean {
+  return stack.some((e) => e.modal);
 }
 
 /** Is this dialog the live keyboard owner? */

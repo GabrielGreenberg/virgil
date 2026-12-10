@@ -185,6 +185,7 @@ import TexFilePickerModal from "./TexFilePickerModal";
 import NewDocumentModal from "./NewDocumentModal";
 import { useFocusMode } from "@/hooks/useFocusMode";
 import { useCloseChord, activeTabCloser } from "@/hooks/useCloseChord";
+import { isModalOpen } from "./dialog-stack";
 import { useParaNavHistory } from "@/hooks/useParaNavHistory";
 import { frontmostOnScreen } from "@/floats/owner-floats";
 import { serializeToLatex } from "@/lib/latex-serializer";
@@ -1263,6 +1264,9 @@ export default function EditorLayout() {
       if (!currentDocId || codeView || pdfView) return;
       e.preventDefault();
       if (press === "held") return; // a held ⌘P re-opens nothing
+      // A modal owns the keyboard (task 1762): ⌘P must not stack the Print
+      // dialog over it — nor hand the chord to the browser's print sheet.
+      if (isModalOpen()) return;
       setPrintOpen(true);
     };
     window.addEventListener("keydown", onKey);
