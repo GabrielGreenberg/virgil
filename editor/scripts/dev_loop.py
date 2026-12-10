@@ -76,7 +76,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from _common import atomic_write, iterations_root as _shared_iterations_root
+from _common import atomic_write, iterations_root as _shared_iterations_root, mark_sandbox_paper, rmtree_tolerant
 
 # The shared READER + the bucket/tier VOCABULARY — reused, not re-implemented.
 from reflect import (  # noqa: E402  (sibling module in editor/scripts/)
@@ -477,7 +477,43 @@ def cmd_route_edits(argv: list[str]) -> int:
     return 0
 
 
+def clone_sandbox(src: Path, dst: Path) -> Path:
+    """Fresh sandbox clone of a paper folder, MARKED as one (task 1765).
+
+    The marker (`_common.SANDBOX_MARKER`) is what keeps a runner's writebacks
+    about this clone out of the live dev-loop memo sink — both memo doors read
+    `_is_throwaway_paper`. Cloning through here rather than a bare `cp -R` is
+    what makes the marker impossible to forget."""
+    import shutil
+    src, dst = Path(src), Path(dst)
+    if not (src / "virgil").is_dir():
+        raise ValueError(f"{src} is not a paper folder (no virgil/ sidecar dir)")
+    if dst.exists():
+        # A leftover that will not delete warns here and fails copytree below
+        # (FileExistsError → the CLI's error exit), never a half-merged clone.
+        rmtree_tolerant(dst, what="prior sandbox")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src, dst)
+    mark_sandbox_paper(dst)
+    return dst
+
+
+def cmd_clone_sandbox(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(prog="dev_loop.py clone-sandbox")
+    p.add_argument("src", help="the paper folder to clone (e.g. samples/annotation-history)")
+    p.add_argument("dst", help="the sandbox path (replaced if it exists)")
+    a = p.parse_args(argv)
+    try:
+        dst = clone_sandbox(Path(a.src), Path(a.dst))
+    except (ValueError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(f"Done: sandbox {dst.resolve()} (marked throwaway).")
+    return 0
+
+
 _SUBCOMMANDS = {
+    "clone-sandbox": cmd_clone_sandbox,
     "write-iteration-memo": cmd_write_iteration_memo,
     "route-edits": cmd_route_edits,
 }

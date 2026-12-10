@@ -445,6 +445,84 @@ finally:
         os.environ["VIRGIL_DEV_MEMOS_DIR"] = _prev
 
 
+# ── the SANDBOX MARKER: a harness clone is throwaway wherever it lives ───────
+# Task 1765: iterate-virgil-editor's runners write back through apply_response
+# (→ spawn_reflection) and /editor/review reflects directly (→ reflect.py), on
+# clones under editor/dev/sandboxes/ — NOT under $TMPDIR, so the temp-dir rule
+# above never fired and synthetic runs filed memos the dream mined as real use.
+# A sandbox is now identified by the `virgil/.sandbox` marker (written by
+# `dev_loop.py clone-sandbox`) or a SANDBOX_ROOTS location, and BOTH memo doors
+# refuse it. The temp-dir rule is neutralised here (gettempdir patched) so each
+# leg tests the marker/location rule alone; the default sink is a synthetic
+# inbox, so a failing leg can never write into the real stream.
+print("\n=== sandbox marker: a marked/sandbox-root paper never reaches the default sink ===")
+import dev_loop  # noqa: E402
+_prev_pin = os.environ.get("VIRGIL_DEV_MEMOS_DIR")
+_prev_dev = os.environ.get("VIRGIL_DEV")
+os.environ.pop("VIRGIL_DEV_MEMOS_DIR", None)
+os.environ["VIRGIL_DEV"] = "1"
+_inbox3 = Path(tempfile.mkdtemp(prefix="cowork-inbox3-"))
+_orig_sync3 = _common.synced_inbox_root
+_orig_tmp = _common.tempfile.gettempdir
+_common.synced_inbox_root = lambda: _inbox3
+_common.tempfile.gettempdir = lambda: "/nonexistent-tmp-root-1765"
+try:
+    _base = Path(_orig_tmp()) / f"sbx-{os.getpid()}"
+    marked = dev_loop.clone_sandbox(SAMPLE, _base / "marked")
+    plain = dev_loop.clone_sandbox(SAMPLE, _base / "plain")
+    (plain / _common.SANDBOX_MARKER).unlink()
+    check((marked / _common.SANDBOX_MARKER).is_file(),
+          "clone-sandbox writes the virgil/.sandbox marker")
+    check(not (SAMPLE / _common.SANDBOX_MARKER).exists(),
+          "the sample itself carries no marker (cloning never marks the source)")
+    check(_common._is_throwaway_paper(marked),
+          "a MARKED paper outside $TMPDIR is throwaway")
+    check(not _common._is_throwaway_paper(plain),
+          "an unmarked paper outside $TMPDIR and sandbox roots is NOT throwaway")
+    check(_common._is_throwaway_paper(ROOT / "editor/dev/sandboxes/2026-12-10-x-case-attempt1"),
+          "a paper under editor/dev/sandboxes/ is throwaway even unmarked (hand cp -R)")
+    check(not _common._is_throwaway_paper(ROOT / "samples/annotation-history"),
+          "the real sample is still never throwaway")
+
+    # Door 1 — spawn_reflection (the apply_response tail-trigger): refused
+    # before any subprocess. Recorded, never run, so the control can't write.
+    _calls = []
+    _orig_run = _common.subprocess.run
+    _common.subprocess.run = lambda *a, **k: _calls.append(a)
+    try:
+        _common.spawn_reflection(marked, "draft-footnote")
+        check(_calls == [], "spawn_reflection: a marked sandbox spawns NO reflect")
+        _common.spawn_reflection(plain, "draft-footnote")
+        check(len(_calls) == 1, "spawn_reflection: an ordinary paper still reflects (control)")
+    finally:
+        _common.subprocess.run = _orig_run
+
+    # Door 2 — reflect.py's own main (a skill's direct reflection).
+    _sink = _common.memos_root()
+    check(_inbox3 in _sink.parents, f"default sink is the synthetic inbox ({_sink})")
+    rc = reflect.main([str(marked), "draft-footnote", "-"])
+    check(rc == 0 and memo_files(_sink) == [],
+          "reflect.py direct: a marked sandbox writes NO memo (exit 0)")
+    rc = reflect.main([str(plain), "draft-footnote", "-"])
+    check(rc == 0 and len(memo_files(_sink)) == 1,
+          "reflect.py direct: an ordinary paper still writes its memo (control)")
+    # A pin AWAY from the default is caller intent and wins over the marker.
+    _away = Path(tempfile.mkdtemp(prefix="cowork-pin3-", dir=_orig_tmp()))
+    os.environ["VIRGIL_DEV_MEMOS_DIR"] = str(_away)
+    check(not _common._is_throwaway_paper(marked),
+          "a sink pinned AWAY still writes, marked or not")
+    shutil.rmtree(_base, ignore_errors=True)
+finally:
+    _common.synced_inbox_root = _orig_sync3
+    _common.tempfile.gettempdir = _orig_tmp
+    os.environ.pop("VIRGIL_DEV_MEMOS_DIR", None)
+    if _prev_pin is not None:
+        os.environ["VIRGIL_DEV_MEMOS_DIR"] = _prev_pin
+    if _prev_dev is None:
+        os.environ.pop("VIRGIL_DEV", None)
+    else:
+        os.environ["VIRGIL_DEV"] = _prev_dev
+
 # ── the ENVIRONMENT half of the same guard, reported as ITS OWN finding ──────
 # The three checks above interrogate the CODE, and now pass on every machine.
 # This one interrogates THIS MACHINE, because the guard's escape hatch ("an
