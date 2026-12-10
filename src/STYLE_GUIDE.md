@@ -981,7 +981,11 @@ font groups, the preferences dividers, the compile-log header):
 Named non-captions: `PanelHeader` (the 11px/600 header scale) and chips (11px,
 `rounded`, the membership-chip dialect). A caption in a tinted box takes
 `text-[var(--accent)]` over the class (Word Count's "Selection"). Never
-hand-type the caption's size and weight. Census:
+hand-type the caption's size and weight — in either case: the uppercase
+twin (`text-[11px] uppercase tracking-*`) and the sentence-case twin
+(`text-2xs|text-xs font-medium text-ink-muted|subtle|faint` on a panel
+`<div>`/`<span>` — the Citations draft "New citation" and "↳ in Footnote N"
+escaped this way, task 2026-12-09-1755) both fail. Census:
 `section-caption-census.test.ts`.
 
 Mono routes through the override-first stack
