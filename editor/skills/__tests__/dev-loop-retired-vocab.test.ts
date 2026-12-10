@@ -132,3 +132,55 @@ describe("dev-loop Python gate has ONE spelling (task 1509)", () => {
     expect(bareLoopHits(`run \`${PY_RUNNER}\``)).toEqual([]);
   });
 });
+
+// Task 1766: the paperless `<docPath>` (`-`) belongs to the REPO-SCOPED
+// writers, and the set is stated ONCE — `PAPERLESS_WRITERS` in reflect.py.
+// reflect.md forbade borrowing a paper "to satisfy the slot" while dream.md
+// defaulted its self-memo's slot to the sample paper, because reflect.py then
+// refused `-` for anything but `session`. Pin the prose to the executor's set.
+const REFLECT_PY = "editor/scripts/reflect.py";
+
+function paperlessWriters(): string[] {
+  const m = readRepo(REFLECT_PY).match(/^PAPERLESS_WRITERS\s*=\s*frozenset\(\{([^}]*)\}\)/m);
+  if (!m) throw new Error(`${REFLECT_PY}: no PAPERLESS_WRITERS frozenset literal`);
+  return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]).sort();
+}
+
+/** Every `<skill>` a surface invokes reflect with the paperless `-` docPath. */
+function paperlessInvocations(md: string): string[] {
+  const flat = md.replace(/\\\s*\n\s*/g, " ");
+  return [...flat.matchAll(/(?:reflect\.py|\/editor\/reflect)\s+-\s+([a-z][\w-]*)/g)].map((x) => x[1]);
+}
+
+describe("paperless reflect writers have ONE owner (task 1766)", () => {
+  it("reflect.py declares the set, and it holds session + dream", () => {
+    expect(paperlessWriters()).toEqual(["dream", "session"]);
+  });
+
+  for (const path of SURFACES) {
+    it(`${path} invokes reflect with \`-\` only for a PAPERLESS_WRITERS skill`, () => {
+      const bad = paperlessInvocations(stripRetiredComments(readRepo(path)))
+        .filter((s) => !paperlessWriters().includes(s));
+      expect(bad).toEqual([]);
+    });
+  }
+
+  it("dream.md's self-memo is paperless — no borrowed paper for step 8", () => {
+    const md = stripRetiredComments(readRepo("editor/skills/dream.md"));
+    expect(paperlessInvocations(md)).toContain("dream");
+    expect(md).not.toMatch(/reflect\.py\s+<docPath>\s+dream\b/);
+    expect(md).not.toMatch(/defaults? (it )?to\s+`?samples\/annotation-history/i);
+  });
+
+  it("reflect.md names every paperless writer", () => {
+    const md = stripRetiredComments(readRepo("editor/skills/reflect.md"));
+    expect(md).toContain("PAPERLESS_WRITERS");
+    for (const w of paperlessWriters()) expect(md).toContain(`\`${w}\``);
+  });
+
+  it("the census bites", () => {
+    expect(paperlessInvocations("python3 editor/scripts/reflect.py - draft-footnote -")).toEqual(["draft-footnote"]);
+    expect(paperlessInvocations("python3 editor/scripts/reflect.py - dream - \\\n  --memo-json x")).toEqual(["dream"]);
+    expect(paperlessInvocations("reflect.py <docPath> dream -")).toEqual([]);
+  });
+});

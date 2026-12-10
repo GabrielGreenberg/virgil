@@ -30,11 +30,12 @@ any paper file: the doc is read-only here (we only read its Task queue). chip 18
 Usage:
   reflect.py <docPath> <skill> <taskId> [options]
   reflect.py - session - [options]     # no paper open (task 1607)
+  reflect.py - dream - [options]       # the dream's self-memo (task 1766)
 
-  <docPath> the paper folder the skill ran against, or "-" for a general
-            observation made with no paper open — accepted only for the
-            `session` writer with taskId "-"; one such memo per day, later
-            same-day observations append to it.
+  <docPath> the paper folder the skill ran against, or "-" for a reflection
+            about no paper — accepted only for a REPO-SCOPED writer
+            (`PAPERLESS_WRITERS`: `session`, `dream`) with taskId "-"; one
+            such memo per writer per day, later same-day reflections append.
 
   <taskId>  an ai-requests.json id, a bib-review-requests.json bibKey, a
             "virtual:<panel>:<cardId>" card-flag id, or "-" for a Task-less
@@ -473,13 +474,22 @@ def _is_task_less(task_id: str) -> bool:
 
 
 #: The `<docPath>` spelling for a reflection made with NO paper open — a
-#: general observation from a repo session (task 1607). Accepted only for the
-#: `session` writer with a task-less id: every other skill reflects on a run
-#: against a paper, and a Task id needs a paper's queue to resolve against.
+#: general observation from a repo session (task 1607), or the dream's
+#: reflection on its own run (task 1766). Accepted only for a
+#: `PAPERLESS_WRITERS` skill with a task-less id: every other skill reflects on
+#: a run against a paper, and a Task id needs a paper's queue to resolve against.
 #: Persisted verbatim as the memo's `doc`, so the task-less key (skill, doc,
 #: day) buckets one paperless `session` memo per day and later same-day
 #: observations append to it (`_merge_task_less_bucket`).
 PAPERLESS_DOC = "-"
+
+#: The REPO-SCOPED writers — skills whose reflection is about no paper, so the
+#: paperless `-` is their honest `<docPath>` (task 1766). `session` is a general
+#: observation; `dream` reflects on a pass over the memo sink, and a paper named
+#: only "to satisfy the slot" would attribute its self-memo to a doc it is not
+#: about (the misattribution reflect.md forbids). Read by the skill-prose census
+#: so reflect.md and dream.md cannot disagree with this set again.
+PAPERLESS_WRITERS = frozenset({"session", "dream"})
 
 
 def doc_key(doc: Path | None) -> str:
@@ -722,12 +732,13 @@ def main(argv: list[str]) -> int:
 
     paperless = a.doc == PAPERLESS_DOC
     if paperless:
-        # A general observation from a session with no paper open (task 1607):
-        # only `session` owns one, and with no queue there is no Task to name.
-        if a.skill != "session":
+        # A reflection about no paper (tasks 1607, 1766): only a repo-scoped
+        # writer owns one, and with no queue there is no Task to name.
+        if a.skill not in PAPERLESS_WRITERS:
+            writers = ", ".join(f"`{w}`" for w in sorted(PAPERLESS_WRITERS))
             die(f"<docPath> {PAPERLESS_DOC!r} (no paper) is accepted only for "
-                f"the `session` writer; {a.skill!r} reflects on a run against "
-                "a paper — pass that paper's folder")
+                f"a repo-scoped writer ({writers}); {a.skill!r} reflects on a "
+                "run against a paper — pass that paper's folder")
         if not _is_task_less(a.taskId):
             die(f"<docPath> {PAPERLESS_DOC!r} has no Task queue to resolve "
                 f"{a.taskId!r} against — pass taskId '-'")
@@ -869,15 +880,13 @@ def main(argv: list[str]) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     atomic_write([(target, _render(fm, buckets))])
 
-    rel = target
-    try:
-        rel = target.relative_to(memos_root)
-    except ValueError:
-        pass
+    # The ABSOLUTE path (task 1766, as 1607 did for iterate's driver): the
+    # sink is normally the synced inbox OUTSIDE the repo, so a sink-relative
+    # path names a file the agent cannot open when it reads the memo back.
     action = "updated" if existing_path is not None else "wrote"
     tally = f", run {runs}" if runs is not None and runs > 1 else ""
     print(f"Done: reflected on {a.skill} for {a.taskId} "
-          f"(tier={tier}{', fix-now' if fix_now else ''}{tally}). {action} {rel}")
+          f"(tier={tier}{', fix-now' if fix_now else ''}{tally}). {action} {target.resolve()}")
     return 0
 
 
