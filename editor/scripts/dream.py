@@ -327,9 +327,11 @@ def _memo_sort_key(rec: dict) -> tuple[str, str]:
 class Ledger:
     """What every prior dream CONSUMED — the seen-set (task 1383).
 
-    `consumed` is the union of every digest's `consumed:` list: the relative
-    memo paths that digest dreamed over. A memo is in tonight's window iff no
-    digest consumed it. Identity, not time: that is what retires the two
+    `consumed` is the union of every digest's `consumed:` list: the memos that
+    digest dreamed over, as `consume_key`s (`path@<content-hash>`, task 1764;
+    a pre-1764 digest's bare path means "at any content"). A memo is in
+    tonight's window iff no digest consumed it AS IT NOW READS. Identity, not
+    time: that is what retires the two
     defects a timestamp high-water `marker` produced by standing in for "has a
     dream read this?" —
 
@@ -375,6 +377,29 @@ class Ledger:
     def bootstrap(self) -> bool:
         """No prior digest at all — the first dream."""
         return self.latest is None
+
+
+def consume_key(rec: dict) -> str:
+    """The seen-set entry a digest records for a memo: `path@<content-hash>`.
+
+    Consumption is CONTENT-addressed (task 1764), not path-addressed: a memo
+    that `reflect.py` appended to after the night that consumed it (a same-day
+    observation, a `--tag`/`--fix-now` promotion — the maintainer's explicit
+    flag) has a new hash, matches no consumed entry, and the next dream reads
+    it. A memo with no recorded hash degrades to its bare path."""
+    h = rec.get("hash")
+    return f"{rec['path']}@{h}" if h else rec["path"]
+
+
+def _is_consumed(rec: dict, consumed: set[str]) -> bool:
+    """Has some digest consumed this memo AS IT NOW READS?
+
+    A `path@hash` entry consumes exactly that content. A BARE path entry —
+    every digest written before task 1764 — keeps its old meaning, "consumed
+    at any content", so the first content-addressed night re-reads nothing
+    (the cost: an edit made to a memo before that night, after a pre-1764
+    digest read it, stays unread — the pre-1764 behaviour, not a new loss)."""
+    return rec["path"] in consumed or consume_key(rec) in consumed
 
 
 def _read_digest_fm(p: Path) -> dict:
@@ -500,7 +525,8 @@ def _nights_since_last_digest(
 
 
 def _load_memo(path: Path, memos_root: Path) -> dict:
-    fm, sections = _parse_memo(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    fm, sections = _parse_memo(text)
     try:
         rel = str(path.relative_to(memos_root))
     except ValueError:
@@ -510,6 +536,11 @@ def _load_memo(path: Path, memos_root: Path) -> dict:
                if (v := bucket_body(sections.get(k))) is not None}
     return {
         "path": rel,
+        # The memo's CONTENT identity (task 1764). `reflect.py` rewrites a memo
+        # IN PLACE — a later same-day observation, a `--tag` / `--fix-now`
+        # promotion, an enrichment — so the path alone cannot say whether a
+        # dream has read what the file holds NOW. See `consume_key`.
+        "hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
         "skill": fm.get("skill", "?"),
         "taskId": fm.get("taskId", "-"),
         "kind": fm.get("kind", "—"),
@@ -735,16 +766,19 @@ def _write_selection(digests_root: Path, recs: list[dict]) -> None:
         digests_root.mkdir(parents=True, exist_ok=True)
         atomic_write([(digests_root / SELECTION_FILE, json.dumps(
             {"selectedAt": _now_iso_date()[0],
-             "paths": [r["path"] for r in recs]}, indent=2) + "\n")])
+             "paths": [consume_key(r) for r in recs]}, indent=2) + "\n")])
     except OSError:
         pass
 
 
 def _read_selection(digests_root: Path) -> set[str] | None:
-    """The paths the last `select` showed, or None when no select has ever
-    recorded one (then `digest` consumes its whole window, the pre-record
+    """The `consume_key`s the last `select` showed, or None when no select has
+    ever recorded one (then `digest` consumes its whole window, the pre-record
     behaviour). A STALE record only shrinks what is consumed, so it fails
-    toward a re-read, never toward a loss."""
+    toward a re-read, never toward a loss — and since the keys carry the
+    content hash (task 1764), a memo appended to BETWEEN `select` and `digest`
+    is not consumed either: the night was shown the old text, not the new.
+    A pre-1764 record holds bare paths; `_shown` still matches those."""
     try:
         data = json.loads((digests_root / SELECTION_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -753,6 +787,11 @@ def _read_selection(digests_root: Path) -> set[str] | None:
     if not isinstance(paths, list):
         return None
     return {p for p in paths if isinstance(p, str)}
+
+
+def _shown(rec: dict, shown: set[str]) -> bool:
+    """Was this memo, as it now reads, in the window `select` showed?"""
+    return consume_key(rec) in shown or rec["path"] in shown
 
 
 def _legacy_covered(rec: dict, ledger: Ledger) -> bool:
@@ -776,7 +815,8 @@ def _legacy_covered(rec: dict, ledger: Ledger) -> bool:
 
 
 def _window(corpus: list[dict], ledger: Ledger) -> list[dict]:
-    """Tonight's window: every memo in the corpus that NO digest consumed,
+    """Tonight's window: every memo in the corpus that NO digest consumed AS
+    IT NOW READS (`_is_consumed`: content-addressed, task 1764),
     oldest→newest. `corpus − ∪(consumed)`, with the migration-night legacy
     marker (see `Ledger`) as the only time-based term, and only while no digest
     carries a seen-set.
@@ -785,7 +825,7 @@ def _window(corpus: list[dict], ledger: Ledger) -> list[dict]:
     digest's `consumed` list is exactly the window it re-derived — never a memo
     the run did not account for."""
     return [r for r in corpus
-            if r["path"] not in ledger.consumed
+            if not _is_consumed(r, ledger.consumed)
             and not _legacy_covered(r, ledger)]
 
 
@@ -793,8 +833,8 @@ def _seeded(corpus: list[dict], ledger: Ledger) -> list[str]:
     """On the migration night only: the memos the pre-seen-set dreams read,
     which tonight's digest credits to them (`seeded:`) so every later night
     selects by identity alone. Empty on every other night."""
-    return [r["path"] for r in corpus
-            if r["path"] not in ledger.consumed and _legacy_covered(r, ledger)]
+    return [consume_key(r) for r in corpus
+            if not _is_consumed(r, ledger.consumed) and _legacy_covered(r, ledger)]
 
 
 def _filter_since(corpus: list[dict], marker: tuple[str, str] | None) -> list[dict]:
@@ -1468,7 +1508,7 @@ def cmd_digest(argv: list[str]) -> int:
     if shown is not None:
         # Consume only what the night was SHOWN (see `_write_selection`); the
         # rest stays unconsumed and the next dream reads it.
-        recs = [r for r in recs if r["path"] in shown]
+        recs = [r for r in recs if _shown(r, shown)]
     summ = _summarize(recs)
     extra_only, extra_only_non_dream, _extra_labels, extra_in_window = \
         _extra_sink_split(corpus, recs)
@@ -1510,10 +1550,11 @@ def cmd_digest(argv: list[str]) -> int:
         "_memosRoot": str(memos_root),
         "_date": date_str,
         # THE SEEN-SET (task 1383): exactly the memos this run dreamed over,
-        # as a one-line JSON array. The next dream's window is every memo no
+        # as a one-line JSON array of `path@<content-hash>` keys (task 1764 —
+        # a memo reflect.py appends to later is a NEW key, read next night). The next dream's window is every memo no
         # digest's list names — so this run's step-8 self-memo, written after
         # this line, is read once, by the next run (same-day re-runs included).
-        "consumed": json.dumps([r["path"] for r in recs]),
+        "consumed": json.dumps([consume_key(r) for r in recs]),
         # Migration night only: what the legacy `marker` covered, credited to
         # the pre-seen-set dreams so no later night needs the marker. "" else.
         "seeded": (json.dumps(seeded) if (seeded := _seeded(corpus, ledger))

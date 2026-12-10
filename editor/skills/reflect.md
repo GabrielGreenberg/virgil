@@ -196,7 +196,9 @@ always mean the former; **never file a reflection under `.virgil/memos/`.**
 4. **User tag (the "put this in the reflection" path).** When the maintainer
    says "put this in the reflection: …", re-invoke with `--tag` (repeatable). It
    is additive — it appends to the existing reflection memo for that Task and
-   promotes the tier to `flagged`, preserving the analytic buckets:
+   promotes the tier to `flagged`, preserving the analytic buckets (an append
+   to a memo a dream already read is still read: the dream's seen-set is keyed
+   by content, so the next dream re-selects it — task 1764):
 
    ```bash
    python3 editor/scripts/reflect.py <docPath> <skill> <taskId> --tag "<their note>"

@@ -373,9 +373,11 @@ digest → the bootstrap dream reads every memo. Digests written before the
 seen-set carry only a `marker`; while no digest carries `consumed`, the newest
 such marker still bounds the window (the migration night), and that night's
 digest credits what the marker covered as `seeded:` so the marker is inert
-afterwards. (A re-`--tag`'d old memo keeps its path, so it stays consumed —
-matching "don't re-process"; re-selecting a re-tagged memo via a future
-`updatedAt` channel remains a forward item.)
+afterwards. Consumption is **content-addressed** (task 1764): each `consumed`
+entry is `path@<content-hash>`, so a memo `reflect.py` rewrites in place after a
+dream read it — a later same-day observation, a `--tag` / `--fix-now`
+promotion, an enrichment — no longer matches and the **next** dream reads it
+again (once). Pre-1764 bare-path entries still mean "consumed at any content".
 
 ### The two verdicts, and the one routing (task 522)
 

@@ -539,7 +539,7 @@ text = digest_path.read_text()
 fm, _ = __import__("reflect")._parse_memo(text)
 check(fm.get("acted") == "1" and fm.get("proposed") == "1" and fm.get("refused") == "1",
       "digest frontmatter carries the acted/proposed/refused counts")
-check(json.loads(fm.get("consumed", "null")) == [
+check([x.split("@", 1)[0] for x in json.loads(fm.get("consumed", "null"))] == [
           "2026-06-06/10-00-00-draft-footnote.md",
           "2026-06-06/10-01-00-draft-suggestion.md"] and fm.get("memoCount") == "2",
       "digest frontmatter carries the consumed seen-set + memoCount")

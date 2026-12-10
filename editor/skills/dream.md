@@ -196,7 +196,9 @@ python3 editor/scripts/dream.py select
 ```
 
 This gates on DEV, selects every memo **no prior digest consumed** (each
-digest's `consumed:` lists the memos it read — a seen-set, task 1383; no prior
+digest's `consumed:` lists the memos it read — a seen-set, task 1383, keyed
+`path@<content-hash>` so a memo edited after a dream read it is read again,
+task 1764; no prior
 digest → the bootstrap dream reads all of them), records the window it showed
 you (so `digest` consumes only that), and emits one JSON blob:
 
