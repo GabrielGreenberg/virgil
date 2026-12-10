@@ -119,10 +119,10 @@ describe("scrimless outside-mousedown consults the dialog stack (task 1064)", ()
 describe("pointerOwnedElsewhere (pure)", () => {
   it("a modal ABOVE owns the pointer; a modal BELOW does not", () => {
     const frame = () => null;
-    const below = pushDialog(true, frame);
-    const win = pushDialog(false, frame);
+    const below = pushDialog(true, frame, () => {});
+    const win = pushDialog(false, frame, () => {});
     expect(pointerOwnedElsewhere(win, null)).toBe(false);
-    const above = pushDialog(true, frame);
+    const above = pushDialog(true, frame, () => {});
     expect(pointerOwnedElsewhere(win, null)).toBe(true);
     popDialog(above);
     expect(pointerOwnedElsewhere(win, null)).toBe(false);
@@ -137,8 +137,8 @@ describe("pointerOwnedElsewhere (pure)", () => {
     const inner = document.createElement("span");
     other.appendChild(inner);
     const mine = document.createElement("div");
-    const win = pushDialog(false, () => mine);
-    pushDialog(false, () => other);
+    const win = pushDialog(false, () => mine, () => {});
+    pushDialog(false, () => other, () => {});
     expect(pointerOwnedElsewhere(win, inner)).toBe(true);
     expect(pointerOwnedElsewhere(win, document.body)).toBe(false);
   });

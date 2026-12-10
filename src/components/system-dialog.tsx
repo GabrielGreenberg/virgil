@@ -641,6 +641,10 @@ export default function SystemDialog({
   // and a window listener per open dialog means an un-owned key is answered by
   // every one of them — which pre-389 made a single Escape close BOTH.
   const tokenRef = useRef<DialogToken | null>(null);
+  const requestDismissRef = useRef(requestDismiss);
+  useEffect(() => {
+    requestDismissRef.current = requestDismiss;
+  });
   useEffect(() => {
     // Gated on `mounted` as well as `open`, matching the render gate below:
     // otherwise a dialog owns the keyboard for one commit before it has any DOM,
@@ -651,6 +655,10 @@ export default function SystemDialog({
     const token = pushDialog(
       variant === "modal",
       () => modalFrameRef.current ?? panelRef.current,
+      // The close ladder's rung 0 (task 1762): Cmd-W enters the SAME door as
+      // Escape, so a dialog holding typed work asks first, and a dialog with
+      // no `onClose` swallows the chord rather than letting it act beneath.
+      () => requestDismissRef.current(),
     );
     tokenRef.current = token;
     return () => {
