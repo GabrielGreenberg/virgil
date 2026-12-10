@@ -23,6 +23,9 @@ vi.mock("@/lib/storage", () => ({ isDevStorage: true }));
 import {
   FIGURE_PROBE_EXTS,
   figureCandidatePaths,
+  findGraphicsPathMisspelling,
+  graphicsPathMisspellingHint,
+  graphicsPathMisspellings,
   parseGraphicsPath,
 } from "@/lib/figures/graphics-path";
 import {
@@ -63,9 +66,17 @@ describe("parseGraphicsPath", () => {
 });
 
 describe("figureCandidatePaths", () => {
-  it("is pdfTeX's list — no webp", () => {
-    expect([...FIGURE_PROBE_EXTS]).toEqual(["pdf", "png", "jpg", "jpeg"]);
-    expect(paths("plot").some((p) => p.endsWith(".webp"))).toBe(false);
+  it("is pdfTeX's list — lower then upper case, no webp", () => {
+    expect([...FIGURE_PROBE_EXTS]).toEqual([
+      "pdf", "png", "jpg", "jpeg", "PDF", "PNG", "JPG", "JPEG",
+    ]);
+    expect(paths("plot").some((p) => p.toLowerCase().endsWith(".webp"))).toBe(false);
+  });
+  it("an upper-case spelling is a candidate, rasterized by its lower-cased ext", () => {
+    expect(figureCandidatePaths("plot", ["figures/"])).toContainEqual({
+      path: "figures/plot.PNG",
+      ext: "png",
+    });
   });
   it("extension-less: extension-major, bare path before each dir", () => {
     expect(paths("plot", ["figures/", "img/"]).slice(0, 6)).toEqual([
@@ -77,12 +88,15 @@ describe("figureCandidatePaths", () => {
       "img/plot.png",
     ]);
   });
-  it("supplies a missing trailing slash and drops ./", () => {
-    expect(paths("plot.png", ["figures", "./img/", "."])).toEqual([
+  it("takes entries VERBATIM, as pdfTeX does — no supplied slash, no trim; drops ./", () => {
+    // `{figures}` makes pdfTeX look for `figuresplot.png`; the preview agrees.
+    expect(paths("plot.png", ["figures", "./img/", " figs/"])).toEqual([
       "plot.png",
-      "figures/plot.png",
+      "figuresplot.png",
       "img/plot.png",
+      " figs/plot.png",
     ]);
+    expect(paths("plot", ["figures"]).some((p) => p.startsWith("figures/"))).toBe(false);
   });
   it("an extension given is tried as written, with its ext", () => {
     expect(figureCandidatePaths("sub/plot.webp", ["f/"])).toEqual([
@@ -98,8 +112,41 @@ describe("figureCandidatePaths", () => {
     ]);
   });
   it("no dirs → the root-only behaviour", () => {
-    expect(paths("plot")).toEqual(["plot.pdf", "plot.png", "plot.jpg", "plot.jpeg"]);
+    expect(paths("plot")).toEqual([
+      "plot.pdf", "plot.png", "plot.jpg", "plot.jpeg",
+      "plot.PDF", "plot.PNG", "plot.JPG", "plot.JPEG",
+    ]);
     expect(paths("  ")).toEqual([]);
+  });
+});
+
+describe("a misspelled \\graphicspath entry is NAMED, never silently fixed (task 1757)", () => {
+  it("parseGraphicsPath keeps entries verbatim", () => {
+    expect(parseGraphicsPath("\\graphicspath{{figures}{ img/}}")).toEqual(["figures", " img/"]);
+  });
+  it("graphicsPathMisspellings: missing slash and stray spaces; correct entries pass", () => {
+    expect(graphicsPathMisspellings(["figures", " img/", "ok/", "./", ".", "a /"])).toEqual([
+      { entry: "figures", intended: "figures/" },
+      { entry: " img/", intended: "img/" },
+    ]);
+  });
+  it("findGraphicsPathMisspelling probes each intended spelling and names the first hit", async () => {
+    const probe = vi.fn(async (d: readonly string[]) => d[0] === "img/");
+    const hit = await findGraphicsPathMisspelling(["figures", "ok/", "img"], probe);
+    expect(hit).toEqual({ entry: "img", intended: "img/" });
+    expect(probe.mock.calls.map((c) => c[0])).toEqual([["figures/"], ["img/"]]);
+    expect(await findGraphicsPathMisspelling(["ok/"], probe)).toBeNull();
+  });
+  it("the hint names the entry, the fault and the fix", () => {
+    expect(graphicsPathMisspellingHint({ entry: "figures", intended: "figures/" })).toBe(
+      "\\graphicspath entry {figures} needs a trailing / — the compile cannot find this file (write {figures/})",
+    );
+    expect(graphicsPathMisspellingHint({ entry: " img/", intended: "img/" })).toContain(
+      "has stray spaces",
+    );
+    expect(graphicsPathMisspellingHint({ entry: " img", intended: "img/" })).toContain(
+      "has stray spaces and needs a trailing /",
+    );
   });
 });
 
@@ -137,6 +184,18 @@ describe("storage-dev readFigureSource · \\graphicspath", () => {
   });
   it("without the search path it is (still) not found", async () => {
     expect(await readDev(DEV_DOC, "plot")).toBeNull();
+  });
+  it("{figures} (no slash) misses as pdfTeX does — and the misspelling is found", async () => {
+    expect(await readDev(DEV_DOC, "plot", ["figures"])).toBeNull();
+    const miss = await findGraphicsPathMisspelling(
+      ["figures"],
+      async (d) => (await readDev(DEV_DOC, "plot", d)) !== null,
+    );
+    expect(miss).toEqual({ entry: "figures", intended: "figures/" });
+  });
+  it("probes an upper-case spelling pdftex.def tries", async () => {
+    devFiles = new Map([[devUrl("figures/plot.PNG"), new Uint8Array([7])]]);
+    expect((await readDev(DEV_DOC, "plot", ["figures/"]))?.ext).toBe("png");
   });
   it("never probes webp", async () => {
     devFiles = new Map([[devUrl("plot.webp"), new Uint8Array([9])]]);

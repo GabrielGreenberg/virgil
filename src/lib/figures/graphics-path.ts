@@ -10,7 +10,17 @@
  * `\graphicspath{{figures/}}` no longer shows every image as "not found"
  * (task 1437).
  *
- * The extension list is pdfTeX's: `.pdf .png .jpg .jpeg`. `webp` is NOT in it
+ * The resolver must AGREE with the compiler (task 1757): a `\graphicspath`
+ * entry is a raw string prefix — graphicx's `\Ginput@path` is handed to the
+ * kernel's `\input@path` lookup, which joins entry and name with nothing in
+ * between and trims nothing. So `{figures}` (no trailing `/`) makes pdfTeX look
+ * for `figuresplot.png`, and the preview looks there too rather than quietly
+ * showing an image the compile cannot find. Where the lenient reading WOULD
+ * have found the file, the figure SAYS so (`findGraphicsPathMisspelling`) —
+ * the compile path's "warn, never rewrite" rule; the preamble is not touched.
+ *
+ * The extension list is pdfTeX's: `.pdf .png .jpg .jpeg`, then pdftex.def's
+ * upper-case spellings `.PDF .PNG .JPG .JPEG`. `webp` is NOT in it
  * — pdfTeX's graphicx cannot include one, so probing it would show an image
  * the compile then fails on. An explicitly spelled `plot.webp` is still read
  * (the user named it; the compile will say what it says).
@@ -55,11 +65,18 @@ export function figureFormatFor(ext: string): FigureFormat | null {
 }
 
 /** The extensions pdfTeX's graphicx tries for an extension-less name, in its
- *  order — the census's includable rows. The ONLY probe list in the app
+ *  order — the census's includable rows, then their UPPER-CASE spellings, which
+ *  the bundled `pdftex.def`'s `\Gin@extensions` also lists (after every
+ *  lower-case one). On a case-sensitive volume a lone `plot.PNG` compiles, so
+ *  the preview must find it too (task 1757). The ONLY probe list in the app
  *  (census: figure-probe-ext-census). */
-export const FIGURE_PROBE_EXTS: readonly string[] = FIGURE_FORMATS.filter(
-  (f) => f.includable,
-).map((f) => f.ext);
+const INCLUDABLE_EXTS: readonly string[] = FIGURE_FORMATS.filter((f) => f.includable).map(
+  (f) => f.ext,
+);
+export const FIGURE_PROBE_EXTS: readonly string[] = [
+  ...INCLUDABLE_EXTS,
+  ...INCLUDABLE_EXTS.map((e) => e.toUpperCase()),
+];
 
 export interface FigureCandidate {
   /** Path relative to the paper folder, as the backend should open it. */
@@ -71,7 +88,9 @@ export interface FigureCandidate {
 /**
  * The `\graphicspath` directories a preamble declares, in order. TeX lets a
  * later `\graphicspath` REPLACE an earlier one, so the last declaration wins.
- * Each `{dir}` group is one directory; empty groups are dropped.
+ * Each `{dir}` group is one directory, kept VERBATIM — no trim, no supplied
+ * slash, because TeX keeps them as written (task 1757); empty groups are
+ * dropped (an empty prefix is the bare path, which is always tried first).
  *
  * Only EXECUTED bytes declare (task 1715): the preamble is read through
  * `projectExecutedLatex`, so a commented, verbatim-shown or `\iffalse`'d
@@ -93,7 +112,7 @@ export function parseGraphicsPath(preamble: string | null | undefined): string[]
       if (body[i] === "{") {
         const g = extractBraced(body, i);
         if (!g) break;
-        const dir = g.content.trim();
+        const dir = g.content;
         if (dir) dirs.push(dir);
         i = g.end;
       } else {
@@ -111,13 +130,67 @@ function isAbsolute(path: string): boolean {
   return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
 }
 
-/** Normalize a `\graphicspath` entry into a `dir/` prefix (graphicx needs the
- *  trailing slash; users routinely omit it, so supply it). `./` is dropped. */
+/** A `\graphicspath` entry as the string prefix pdfTeX joins to the name —
+ *  verbatim (task 1757). Only a leading `./` is dropped, which names the same
+ *  file to the OS (the backends cannot open a `.` path segment). */
 function dirPrefix(dir: string): string {
-  let d = dir.trim().replace(/\\/g, "/");
+  let d = dir;
   while (d.startsWith("./")) d = d.slice(2);
-  if (d === "." || d === "") return "";
-  return d.endsWith("/") ? d : `${d}/`;
+  return d;
+}
+
+/** A `\graphicspath` entry pdfTeX reads differently from what its author
+ *  almost certainly meant: no trailing `/`, or stray spaces inside the braces.
+ *  `intended` is the spelling that would search the directory. */
+export interface GraphicsPathMisspelling {
+  /** The entry exactly as the preamble spells it. */
+  entry: string;
+  /** The entry the author meant: trimmed, with a trailing `/`. */
+  intended: string;
+}
+
+/** The entries of `dirs` that are misspelled in the sense above, in order. */
+export function graphicsPathMisspellings(
+  dirs: readonly string[],
+): GraphicsPathMisspelling[] {
+  const out: GraphicsPathMisspelling[] = [];
+  for (const entry of dirs) {
+    const t = entry.trim();
+    if (!t || t === "." || t === "./") continue;
+    const intended = t.endsWith("/") ? t : `${t}/`;
+    if (intended !== entry) out.push({ entry, intended });
+  }
+  return out;
+}
+
+/** What the figure says when its file sits where a misspelled entry's author
+ *  meant, not where pdfTeX looks. Names the fix; never applies it. */
+export function graphicsPathMisspellingHint(m: GraphicsPathMisspelling): string {
+  const t = m.entry.trim();
+  const why =
+    t === m.entry
+      ? "needs a trailing /"
+      : t.endsWith("/")
+        ? "has stray spaces"
+        : "has stray spaces and needs a trailing /";
+  return `\\graphicspath entry {${m.entry}} ${why} — the compile cannot find this file (write {${m.intended}})`;
+}
+
+/**
+ * After a miss: does some misspelled `\graphicspath` entry explain it? Probes
+ * each misspelled entry's INTENDED spelling (in declaration order) and returns
+ * the first whose directory holds the file, or null. `probe(dirs)` is the
+ * backend's resolver (`readFigureSource` → found or not). Edge-only: runs once
+ * per not-found resolve, and only when the preamble has a misspelled entry.
+ */
+export async function findGraphicsPathMisspelling(
+  dirs: readonly string[],
+  probe: (dirs: readonly string[]) => Promise<boolean>,
+): Promise<GraphicsPathMisspelling | null> {
+  for (const m of graphicsPathMisspellings(dirs)) {
+    if (await probe([m.intended])) return m;
+  }
+  return null;
 }
 
 /**
@@ -139,7 +212,8 @@ export function figureCandidatePaths(
   const dot = base.lastIndexOf(".");
   const named =
     dot > 0 ? [{ name: src, ext: base.slice(dot + 1).toLowerCase() }] : null;
-  const variants = named ?? FIGURE_PROBE_EXTS.map((ext) => ({ name: `${src}.${ext}`, ext }));
+  const variants =
+    named ?? FIGURE_PROBE_EXTS.map((ext) => ({ name: `${src}.${ext}`, ext: ext.toLowerCase() }));
   const out: FigureCandidate[] = [];
   const seen = new Set<string>();
   for (const v of variants) {
