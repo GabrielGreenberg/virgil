@@ -50,6 +50,7 @@
 // materialization). Inserting text deletes nothing and exits at the step scan.
 // No doc walk on any path.]
 
+import type { ConfirmTone } from "@/components/confirm-cue-policy";
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -131,9 +132,28 @@ export interface CardFateSettlement {
  * stands aside and deletes behave as they did before the policy (fail open,
  * never a silent veto of the keystroke).
  */
+/**
+ * How the asking DOOR frames the question (task 2026-12-10-1770). The card-fate
+ * ask replaces a door's own confirm ("one dialog, which is also the
+ * confirmation" — 1558), so it must inherit that confirm's TONE, or attaching a
+ * card silently flips the gesture's `Enter`:
+ *
+ *   - the KEYSTROKE door (Backspace/Delete over the text — this module's gate)
+ *     asks in the default tone: the user has just pressed a delete key, and the
+ *     cued answer is the non-destructive fate for the cards (Attach), as 1558
+ *     ruled;
+ *   - a MENU door (the grab-handle Delete) asks `"danger"`, exactly as its plain
+ *     confirm does on a card-free block — so `Enter` cues Cancel with or without
+ *     cards attached (`confirmDialogCuedDefault`).
+ */
+export interface CardFateAskOptions {
+  tone?: ConfirmTone;
+}
+
 export interface CardFateHandler {
-  /** Ask the user. Resolves the chosen fate, or null to CANCEL the delete. */
-  ask(req: CardFateRequest): Promise<CardFate | null>;
+  /** Ask the user. Resolves the chosen fate, or null to CANCEL the delete.
+   *  `opts.tone` is the asking door's confirm tone (absent = default). */
+  ask(req: CardFateRequest, opts?: CardFateAskOptions): Promise<CardFate | null>;
   /**
    * PLAN the card side for the chosen fate, synchronously, immediately
    * before the delete is dispatched (delete the cards / leave them for the

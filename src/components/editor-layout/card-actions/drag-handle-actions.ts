@@ -313,7 +313,10 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
       let fate: CardFate | null = null;
       const fateProbe = action === "delete" ? probeDeleteFate(ed, ref, cardFate) : null;
       if (fateProbe) {
-        fate = await fateProbe.handler.ask(fateProbe.req);
+        // The fate ask REPLACES this door's danger confirm, so it inherits its
+        // tone (task 2026-12-10-1770): Enter cues Cancel whether or not cards
+        // are attached — a menu Delete's Enter never deletes.
+        fate = await fateProbe.handler.ask(fateProbe.req, { tone: "danger" });
         if (!fate) return;
       } else if (action === "archive" || action === "delete") {
         const descriptor = resolveDestructiveConfirm(ed, ref, action);

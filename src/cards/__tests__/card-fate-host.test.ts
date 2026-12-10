@@ -15,7 +15,7 @@ import { Editor } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
 import { undo, redo } from "@tiptap/pm/history";
 import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-extensions";
-import { CARD_FATE_META, type CardFateHandler } from "@/lib/tiptap/card-fate";
+import { CARD_FATE_META, cardFateRequestForRange, type CardFateHandler } from "@/lib/tiptap/card-fate";
 import { Plugin } from "@tiptap/pm/state";
 import { DELETE_GESTURE_META } from "@/lib/tiptap/archive-holdings";
 import {
@@ -30,7 +30,8 @@ import { retargetDisplacedAnchors, returnDisplacedAnchors } from "@/cards/retarg
 import type { MarginItemHandlers, MarginItemKind } from "@/cards/delete-margin-item";
 import type { CardWithLinks } from "@/links/links";
 import type { Link } from "@/links/_shared/types";
-import type { ConfirmChoice } from "@/components/ConfirmDialog";
+import type { ChoiceOptions, ConfirmChoice } from "@/components/ConfirmDialog";
+import { confirmDialogCuedDefault } from "@/components/confirm-cue-policy";
 import type { CardLifecycleApi } from "@/panels/card-lifecycle-registry";
 
 const ANCHORED = new Set<string>();
@@ -125,6 +126,7 @@ function deps(
   lifecycle: CardLifecycleApi = { get: () => null },
 ) {
   const chosen: string[] = [];
+  const asked: ChoiceOptions[] = [];
   const h = buildCardFateHandler({
     handlers: () => handlers,
     lifecycle,
@@ -136,10 +138,11 @@ function deps(
     anchorPidsOf: () => (link) => pidsOfLink(link),
     choose: (opts) => {
       chosen.push(opts.title);
+      asked.push(opts);
       return Promise.resolve(choice);
     },
   });
-  return { h, chosen };
+  return { h, chosen, asked };
 }
 
 function card(id: string, pid: string): CardWithLinks {
@@ -268,6 +271,51 @@ describe("1558 unit 2 — the host settles each fate", () => {
     await tick();
     expect(texts(ed)).toEqual(["Alpha one.", "Beta two.", "Gamma three."]);
     expect(log).toEqual([]);
+  });
+
+  it("task 1770: the KEYSTROKE door asks in the default tone — Attach is the cued default", async () => {
+    ANCHORED.add("bbbb");
+    const { bundle } = notesBundle([card("n1", "bbbb")]);
+    let ed!: Editor;
+    const { h, asked } = deps(() => ed, { note: bundle } as never, "cancel");
+    fateRef.current = h;
+    ed = mount(DOC());
+    selectAcross(ed);
+    backspace(ed);
+    await tick();
+    expect(asked).toHaveLength(1);
+    expect(confirmDialogCuedDefault({ tone: asked[0].tone })).toBe("confirm");
+    expect(asked[0].confirmLabel).toBe("Attach to previous paragraph");
+  });
+
+  it("task 1770: a MENU door's danger ask cues Cancel — a plain Enter resolves no fate, nothing deleted", async () => {
+    ANCHORED.add("bbbb");
+    const { bundle, log } = notesBundle([card("n1", "bbbb")]);
+    let ed!: Editor;
+    // The cued default IS what Enter presses: answer with whatever the policy cues.
+    const asked: ChoiceOptions[] = [];
+    const h = buildCardFateHandler({
+      handlers: () => ({ note: bundle }) as never,
+      lifecycle: { get: () => null },
+      retarget: { retarget: () => [], returnDisplaced: () => 0 },
+      liveState: () => ed.state,
+      anchorPidsOf: () => (link) => pidsOfLink(link),
+      choose: (opts) => {
+        asked.push(opts);
+        const cue = confirmDialogCuedDefault({ tone: opts.tone });
+        return Promise.resolve(cue === "none" ? "cancel" : cue);
+      },
+    });
+    ed = mount(DOC());
+    const req = cardFateRequestForRange(ed.state, 0, ed.state.doc.content.size, new Set(["bbbb"]));
+    expect(req).not.toBeNull();
+    const fate = await h.ask(req!, { tone: "danger" });
+    expect(asked[0].tone).toBe("danger");
+    expect(fate).toBeNull();
+    expect(texts(ed)).toEqual(["Alpha one.", "Beta two.", "Gamma three."]);
+    expect(log).toEqual([]);
+    // …and the same handler, asked by the keystroke door, cues Attach.
+    expect(await h.ask(req!)).toBe("attach-previous");
   });
 
   it("a loss no margin bundle can name is not asked about (fails open)", async () => {
