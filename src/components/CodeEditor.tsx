@@ -33,6 +33,7 @@ import CodeEditorLogDrawer from "./CodeEditorLogDrawer";
 import {
   CM_CURSOR_BAND_BG,
   CM_PALETTE_CORE,
+  CM_PALETTE_OVERLAYS,
   CM_PALETTE_GUTTERS,
   CM_PARSE_BANNER_STYLE,
   withCmPalette,
@@ -59,6 +60,7 @@ const virgilTheme = EditorView.theme(
     },
     CM_PALETTE_CORE,
     CM_PALETTE_GUTTERS,
+    CM_PALETTE_OVERLAYS,
   ),
 );
 

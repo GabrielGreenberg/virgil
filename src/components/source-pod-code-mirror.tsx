@@ -58,6 +58,7 @@ import { EditorState } from "@codemirror/state";
 import { NEVER_SPELLCHECK_ATTRS } from "@/lib/spellcheck-policy";
 import {
   CM_PALETTE_CORE,
+  CM_PALETTE_OVERLAYS,
   withCmPalette,
 } from "@/lib/codemirror/virgil-cm-palette";
 
@@ -92,6 +93,7 @@ const sourcePodTheme = EditorView.theme(
       ".cm-line": { padding: "0" },
     },
     CM_PALETTE_CORE,
+    CM_PALETTE_OVERLAYS,
   ),
 );
 
