@@ -67,7 +67,10 @@ import { resolveDomForUuid } from "@/lib/marginalia-blocks";
 import { useDragHandleMenu } from "@/components/editor-layout/card-actions/drag-handle-menu-context";
 import { type EditorViewportFrame } from "@/lib/editor-geometry";
 import { useViewportFrame } from "@/lib/editor-geometry/use-viewport-frame";
-import { useIsVisibleRef } from "@/lib/keep-alive/visibility-context";
+import {
+  useIsVisibleRef,
+  usePaneHideReset,
+} from "@/lib/keep-alive/visibility-context";
 import { geomHoverEnabled, getGeometry } from "@/lib/editor-geometry";
 import { onFontReady, opticalCenterY } from "@/lib/text-metrics";
 import {
@@ -786,6 +789,18 @@ export function TextObjectGrabHandle({ editor }: Props) {
   // pointer continuity from prose → margin → handle is preserved by the
   // browser — no leave-grace timer needed.
   const mousePosRef = useRef<{ clientX: number; clientY: number } | null>(null);
+  // ONE rule for that memory (task 1773): it is valid only while the pointer
+  // is OBSERVABLY over this pane. A `mousemove` leaving the zone is one way
+  // out; the other two are edges no mousemove of ours ever sees — the pane
+  // going `display:none` under a resting pointer (our mousemove bails while
+  // hidden, task 598), and the pointer leaving the WINDOW (or the window
+  // losing focus) straight from the margin. Each edge calls this ONE release.
+  // The listener-install effect below points it at a version that also
+  // re-seats placement through the gesture park; outside that effect's life
+  // (pre-install, post-teardown) it only forgets. O(1) per edge.
+  const releasePointerRef = useRef<() => void>(() => {
+    mousePosRef.current = null;
+  });
 
   // RAF handle for coalescing high-frequency events (selection, doc,
   // mousemove) into one placement compute per frame.
@@ -797,6 +812,12 @@ export function TextObjectGrabHandle({ editor }: Props) {
   const scheduleRefRef = useRef<() => void>(() => {});
 
   const visibleRef = useIsVisibleRef();
+  // Edge 1 (task 1773): the visible→hidden edge (and unmount). Clearing on
+  // HIDE, not on show — the first placement after the pane returns (its RO
+  // bumps the frame version) then resolves with no pointer, so no handle
+  // appears at the row the pointer USED to rest on while it is now on the tab
+  // strip; the next real mousemove over the margin brings hover back.
+  usePaneHideReset(() => releasePointerRef.current());
   const { frameRef: cacheRef, version: cacheVersion } = useViewportFrame(
     editor,
   );
@@ -1207,6 +1228,25 @@ export function TextObjectGrabHandle({ editor }: Props) {
       scheduleRaf,
       LAYOUT_SITE_GRAB_HANDLE,
     );
+    // The pointer-memory release (task 1773), re-seating placement through the
+    // same park every other hover refresher uses. Idempotent: a release with
+    // nothing remembered schedules nothing.
+    const releasePointer = () => {
+      if (mousePosRef.current === null) return;
+      mousePosRef.current = null;
+      gesturePark.fire();
+    };
+    releasePointerRef.current = releasePointer;
+    // Edge 2 (task 1773): the pointer left the WINDOW, or the window lost
+    // focus. A fast exit from the margin delivers no in-page mousemove outside
+    // the zone, so without this the handle stays painted. `mouseleave` on the
+    // root element is the window-exit signal (LiftHost / drop-mode use the
+    // same one). PANE-SCOPED like its siblings: a hidden pane remembers no
+    // pointer (edge 1 cleared it), so it has nothing to release.
+    const onPointerExit = () => {
+      if (!visibleRef.current) return;
+      releasePointer();
+    };
     // Task 416 — the SCROLL path parks too, and the pre-416 reason it did not
     // is precisely the gesture family that argument could not see. A CONTENT
     // drag DOES deliver pointer events, so the resolver's hover branch is
@@ -1338,6 +1378,8 @@ export function TextObjectGrabHandle({ editor }: Props) {
 
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", onResize);
+    window.addEventListener("blur", onPointerExit);
+    document.documentElement.addEventListener("mouseleave", onPointerExit);
     // A surface whose `view.editable` is false is not contenteditable, so PM
     // does not sync its selection from the DOM — this listener does. (The
     // Library Reader is NOT such a surface: MAIN keeps `view.editable` true
@@ -1365,6 +1407,12 @@ export function TextObjectGrabHandle({ editor }: Props) {
       unsubModality();
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("blur", onPointerExit);
+      document.documentElement.removeEventListener("mouseleave", onPointerExit);
+      // Past this point the park is disposed: the release only forgets.
+      releasePointerRef.current = () => {
+        mousePosRef.current = null;
+      };
       gesturePark.dispose();
       if (installSelectionChange) {
         document.removeEventListener("selectionchange", onDocSelectionChange);
