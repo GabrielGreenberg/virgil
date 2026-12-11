@@ -60,11 +60,18 @@ def _init_library(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _hold(library: Path, citekey: str, ext: str) -> Path:
+def _hold(library: Path, citekey: str, ext: str, title: str = "On Things") -> Path:
+    """A paper HELD as a library holds one: its source in `papers/<ck>/` AND
+    its master.bib record (task 1785 asks the record who holds the key)."""
     d = library / "papers" / citekey
     d.mkdir(parents=True, exist_ok=True)
     p = d / f"{citekey}.{ext}"
     p.write_bytes(b"held source")
+    with (library / "master.bib").open("a") as fh:
+        fh.write(
+            f"@article{{{citekey},\n  title = {{{title}}},\n"
+            f"  author = {{Smith, Sam}},\n  year = {{2020}},\n}}\n\n"
+        )
     return p
 
 

@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -50,7 +51,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from work_identity import norm_year  # noqa: E402  (task 1485: one year parser)
+from work_identity import norm_year, key_holder_relation  # noqa: E402  (task 1485: one year parser; 1785)
+from _citekey_mint import settle_key  # noqa: E402  (task 1785: the one ladder)
 from triage_row import (  # noqa: E402  (task 1741: content-derived flags)
     reconcile_content_flags,
     row_needs_metadata,
@@ -158,6 +160,7 @@ NOTIFICATION_KINDS: tuple[str, ...] = (
     "triage-bib-folded-duplicate",
     "triage-bib-parse-failed",
     "triage-bib-cleanup-failed",
+    "triage-key-held-unconfirmed",
 )
 
 #: The one head whose tail is a `_tools.TERMINAL_BIB_STATES` member.
@@ -178,12 +181,19 @@ NOTIFICATION_KIND_FAMILY_HEAD = "triage-bib-ignored-"
 # the held one is `triaged` with a `reindex` queued; a LOWER one is `archived`
 # (kept beside the held source, nothing queued); the SAME format is a refused
 # `collision`. `archived` means only that — a `variant-copy` drop is `variant`.
+#
+# All of those presume the key's holder IS the dropped work. Task 1785 asks
+# that first (`_key_holders` + `_citekey_mint.settle_key`): a provably
+# DIFFERENT holder re-keys the drop down the ladder (it is then a new work),
+# and an undecidable one parks it as `key-held-unconfirmed` in `_pending/` —
+# never a supersede, archive or collision against a work it may not be.
 ROW_STATUSES: tuple[str, ...] = (
     "triaged",
     "triaged-unqueued",
     "archived",
     "variant",
     "collision",
+    "key-held-unconfirmed",
     "skipped",
     "unsafe-citekey",
     "needs-chapter-info",
@@ -725,6 +735,65 @@ def _park(src: Path, dst_dir: Path, library: Path) -> tuple[str, str]:
     return rel, note
 
 
+def _key_holders(library: Path):
+    """WHO HOLDS A CITEKEY in the library namespace (master.bib ∪ catalog ∪
+    `papers/<ck>/`), read once per row (task 1785). Returns
+    `holder(key) -> (type, fields) | "folder" | None` — `"folder"` is a
+    `papers/<ck>/` with no record to compare against."""
+    import unicodedata
+
+    def nfc(k: str) -> str:
+        return unicodedata.normalize("NFC", k or "")
+
+    master = {nfc(k): v for k, v in read_master_bib(library / "master.bib").items()}
+    catalog = {nfc(r.get("citekey", "")): r for r in read_catalog(library).get("entries", [])}
+    papers = library / "papers"
+    folders = {nfc(f) for f in os.listdir(papers)} if papers.is_dir() else set()
+
+    def holder(key: str):
+        k = nfc(key)
+        if k in master:
+            m = master[k]
+            return m.get("type", "misc"), m.get("fields", {}) or {}
+        if k in catalog:
+            row = catalog[k]
+            authors = row.get("authors")
+            author = " and ".join(a for a in authors if a) if isinstance(authors, list) else str(authors or "")
+            fields = {"title": row.get("title") or "", "author": author,
+                      "year": str(row.get("year") or ""), "doi": row.get("doi") or ""}
+            return "misc", {f: v for f, v in fields.items() if v}
+        if k in folders:
+            return "folder"
+        return None
+
+    return holder
+
+
+def _settle_intake_key(library: Path, citekey: str, entry_type: str, fields: dict):
+    """The intake door's one question (task 1785): under which key does THIS
+    work belong? Walks `_citekey_mint.settle_key` from the proposed key,
+    asking each rung's holder `work_identity.key_holder_relation`. Returns
+    `(key, relation, reasons)` — relation `free` / `same` / `uncertain`."""
+    holder = _key_holders(library)
+    reasons: dict[str, list[str]] = {}
+
+    def relation_of(key: str) -> str:
+        h = holder(key)
+        if h is None:
+            return "free"
+        if h == "folder":
+            reasons[key] = [f"papers/{key}/ exists with no master.bib or catalog record"]
+            return "uncertain"
+        held_type, held_fields = h
+        v = key_holder_relation(fields, entry_type, held_fields, held_type)
+        reasons[key] = list(v.reasons)
+        return v.relation
+
+    key, relation, passed = settle_key(citekey, fields, relation_of)
+    trail = [f"{k}: {'; '.join(reasons.get(k, []))}" for k, _ in passed]
+    return key, relation, trail + reasons.get(key, [])
+
+
 def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[str, str]:
     """Apply one triage row. Returns a result dict with `status` and `summary`.
 
@@ -790,7 +859,9 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
                 "at": _now(),
             })
             return {"status": "variant", "summary": f"{filename} → papers/{existing}/variants/{note}"}
-        # Fall through with a citekey suffix bump if no existingCitekey.
+        # No `existingCitekey` (the sibling is not catalogued yet): fall
+        # through. The row carries no key or title of its own, so the
+        # content checks below park it; nothing is filed under a guessed key.
 
     # ── Skip rows the batch script flagged as unprocessable ────────────
     if "unsupported-ext" in flags or "error" in flags:
@@ -860,6 +931,38 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
             "at": _now(),
         })
 
+    # ── Key-holder identity (task 1785). A natural key can be held by a
+    # DIFFERENT work, and every step below (stub skip, supersede, archive,
+    # collision) presumes the holder is this one — so ask first.
+    proposed_key = citekey
+    citekey, holder_relation, holder_reasons = _settle_intake_key(
+        library, proposed_key, entry_type, proposed_fields,
+    )
+    if holder_relation == "uncertain":
+        pending = library / "unsorted" / "_pending"
+        parked, note = _park(src, pending, library)
+        append_inbox_item(library, {
+            "kind": "triage-key-held-unconfirmed",
+            "filename": filename,
+            "parkedAs": parked,
+            "proposedCitekey": proposed_key,
+            "heldBy": citekey,
+            "reasons": holder_reasons,
+            "at": _now(),
+        })
+        return {
+            "status": "key-held-unconfirmed",
+            "summary": (
+                f"{filename}: parked in _pending/{note} — {citekey} is held by a work "
+                f"this drop cannot be confirmed to be; set proposedCitekey to the held "
+                f"key (same work) or a new one (different work) and re-apply"
+            ),
+        }
+    rekeyed_from = None if citekey_matches(citekey, proposed_key) else proposed_key
+    rekey_note = (
+        f" [re-keyed from {proposed_key}: held by a different work]" if rekeyed_from else ""
+    )
+
     # Append bib stub if not already in master.bib. Check-then-write
     # is fine here: `update_master_bib_entry` is locked, so the worst
     # case under a race is the stub being written twice with the same
@@ -923,7 +1026,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
         queue_note = f" — supersedes the held .{held_ext} (reindex queued; .{held_ext} kept as archive)" + queue_note
     elif held_ext:
         queue_note = f" — kept as archive; the held .{held_ext} source remains canonical (nothing queued)"
-    triaged_summary += queue_note + review_note
+    triaged_summary += queue_note + review_note + rekey_note
     if duplicate_of:
         triaged_summary += f" [duplicateOf {duplicate_of} — flagged for review]"
     append_inbox_item(library, {
@@ -931,6 +1034,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
         "summary": triaged_summary,
         "at": _now(),
         **({"duplicateOf": duplicate_of} if duplicate_of else {}),
+        **({"rekeyedFrom": rekeyed_from} if rekeyed_from else {}),
     })
     if held_ext and not queue_kind:
         status = "archived"
@@ -940,8 +1044,10 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
         status = "triaged"
     result = {
         "status": status,
-        "summary": f"{filename} → {citekey} ({entry_type}){queue_note}{review_note}",
+        "summary": f"{filename} → {citekey} ({entry_type}){queue_note}{review_note}{rekey_note}",
     }
+    if rekeyed_from:
+        result["rekeyedFrom"] = rekeyed_from
     if duplicate_of:
         result["duplicateOf"] = duplicate_of
         result["summary"] += f" [duplicateOf {duplicate_of}]"

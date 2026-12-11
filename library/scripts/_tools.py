@@ -1833,6 +1833,7 @@ NOTIFICATION_WRITER_SEVERITY: dict[str, str] = {
     "triage-bib-folded-duplicate": "info",
     "triage-bib-parse-failed": "attention",
     "triage-bib-cleanup-failed": "attention",
+    "triage-key-held-unconfirmed": "attention",
 }
 
 #: Kind FAMILIES: head → (severity, the set the tail must belong to).

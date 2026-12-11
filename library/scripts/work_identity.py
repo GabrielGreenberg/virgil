@@ -593,6 +593,75 @@ def classify(a_fields: dict, a_type: str, b_fields: dict, b_type: str) -> Verdic
 
 
 # ─────────────────────────────────────────────────────────────────────────
+# Key-holder identity — "is the work HOLDING this citekey the work arriving?"
+# ─────────────────────────────────────────────────────────────────────────
+
+
+def key_holder_relation(
+    incoming_fields: dict, incoming_type: str,
+    held_fields: dict, held_type: str,
+) -> Verdict:
+    """Is the work already HOLDING a citekey the work an intake row proposes
+    under that same key? (task 1785)
+
+    A natural key ``<surname><year><titleword>`` already agrees on lead
+    surname, year and one title word BY CONSTRUCTION, so two distinct works
+    can share it (the premise of ``_citekey_mint``) and the open question is
+    the TITLE. An intake row often lacks what a PDF's metadata does not show
+    (author, year); those are taken from the holder before :func:`classify`
+    runs, because the shared key already vouches for them — without that, an
+    author-less PDF of the very work a bib-only reference describes would
+    read as ``distinct`` (every same/uncertain rule needs a surname).
+
+    Returns a :class:`Verdict` whose relation is:
+
+    * ``"same"``      — :func:`classify` says same: supersede / fill the gap.
+    * ``"distinct"``  — POSITIVE evidence of a different work: both titles
+      real and non-generic and the VETO fires (jaccard < ``VETO_JACCARD``, no
+      subtitle-prefix relation). Only this re-keys.
+    * ``"uncertain"`` — everything else, including a missing or generic title
+      on either side and a ``distinct`` that the evidence cannot affirm. The
+      caller must not write into the holder's folder on this verdict.
+    """
+    inc = dict(incoming_fields or {})
+    held = dict(held_fields or {})
+    for f in ("author", "year"):
+        if not str(inc.get(f) or "").strip() and str(held.get(f) or "").strip():
+            inc[f] = held[f]
+    fa = fingerprint(inc, incoming_type)
+    fb = fingerprint(held, held_type)
+    if not fa.title_norm or not fb.title_norm:
+        return Verdict("uncertain", 0.0, [
+            "key holder: a side has no title — identity cannot be decided",
+        ])
+    v = classify(inc, incoming_type, held, held_type)
+    if v.relation != "distinct":
+        return v
+    # An IDENTICAL real title under the same natural key is the same work:
+    # the key vouches for surname + year even where neither side's fields
+    # carry an author (the rules above all need one) — unless both sides DO
+    # name authors and they share no surname.
+    authors_clash = bool(fa.surnames) and bool(fb.surnames) and not _surname_match(fa, fb)
+    if fa.title_norm == fb.title_norm and not fa.generic and not authors_clash:
+        return Verdict("same", 0.85, [
+            "key holder: identical title under the same natural key",
+        ])
+    jac = title_jaccard(fa.title_norm, fb.title_norm)
+    prefix_hit = bool(fa.title_core) and bool(fb.title_core) and (
+        fa.title_core.startswith(fb.title_core)
+        or fb.title_core.startswith(fa.title_core)
+    )
+    if not fa.generic and not fb.generic and jac < VETO_JACCARD and not prefix_hit:
+        return Verdict("distinct", 0.0, [
+            f"key holder: titles diverge (jaccard={jac:.2f} < {VETO_JACCARD})",
+        ])
+    return Verdict("uncertain", 0.0, [
+        f"key holder: not provably the same work and not provably different "
+        f"(jaccard={jac:.2f}; {'; '.join(v.reasons)})",
+    ])
+
+
+# ─────────────────────────────────────────────────────────────────────────
 # WorkIndex — inverted indices + candidate finder + intake guard
 # ─────────────────────────────────────────────────────────────────────────
 
@@ -1103,6 +1172,7 @@ __all__ = [
     "fingerprint",
     "Verdict",
     "classify",
+    "key_holder_relation",
     "WorkIndex",
     "cluster",
     "pick_survivor",

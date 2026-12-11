@@ -278,9 +278,20 @@ every other pending drop too):
      held — `docx` outranks `pdf`, by `_tools.SOURCE_FORMAT_PRIORITY`: a
      higher format is placed alongside and queued `reindex`, a lower one is
      kept as an archive with nothing queued), or REFUSES a same-format
-     collision rather than replace the held file. Leave the key as proposed
-     and apply's work-identity guard instead flags `triage-duplicate-work`
-     and indexes it anyway — it never silently drops the second copy.
+     collision rather than replace the held file — but only once it has
+     asked whether the key's HOLDER is this work at all
+     (`work_identity.key_holder_relation`, task 1785): a natural key can be
+     shared by two distinct works. A provably different holder re-keys the
+     drop down the one ladder (`_citekey_mint.settle_key`) and it lands as a
+     new paper; a holder it cannot confirm either way parks the drop in
+     `unsorted/_pending/` as `key-held-unconfirmed` with a
+     `triage-key-held-unconfirmed` notification — set `proposedCitekey` to
+     the held key (same work) or a new one (different work) and re-apply.
+     The engine flags such a row `citekey-exists`, with a note saying which
+     way apply will read it. When the drop's key is NEW but the same work is
+     held under a different key, apply's work-identity guard flags
+     `triage-duplicate-work` and indexes it anyway — it never silently drops
+     the second copy.
    - **A `needs-metadata` / `needs-title` row** (or no `proposedCitekey`).
      Fill a citekey / year / title only from what the file shows. If it does
      not show it, leave the row: apply quarantines it (`_needs-metadata/` or
@@ -324,7 +335,9 @@ every other pending drop too):
    held format), `archived` (a lower-priority format kept
    beside the held source; nothing queued), `variant`, `needs-chapter-info`,
    `needs-title`, `needs-metadata`, `collision` (refused — the file stays in
-   `unsorted/` and its request is released), `triaged-unqueued` (moved, but
+   `unsorted/` and its request is released), `key-held-unconfirmed` (parked
+   in `_pending/` — the key is held by a work the drop cannot be confirmed
+   to be), `triaged-unqueued` (moved, but
    the index slot refused the request — say so), and the `bib-*` family.
 
 ## Reply format
