@@ -31,6 +31,10 @@ class FakeDirHandle {
   failWrite = new Set<string>();
   constructor(public readonly name: string) {}
 
+  async isSameEntry(other: unknown): Promise<boolean> {
+    return other === this;
+  }
+
   async getDirectoryHandle(
     name: string,
     opts?: { create?: boolean },
@@ -91,7 +95,7 @@ class FakeDirHandle {
 }
 
 const handles = new Map<string, unknown>();
-const indexDocs: { id: string }[] = [];
+const indexDocs: Record<string, unknown>[] & { id: string }[] = [];
 const failIndex = { on: false };
 
 vi.mock("@/lib/doc-index", () => ({
@@ -105,7 +109,9 @@ vi.mock("@/lib/doc-index", () => ({
   deleteDocHandle: vi.fn(async (id: string) => {
     handles.delete(id);
   }),
-  purgeDoc: vi.fn(async () => {}),
+  purgeDoc: vi.fn(async (id: string) => {
+    handles.delete(id);
+  }),
   readIndex: vi.fn(async () => ({ docs: indexDocs })),
   mutateIndex: vi.fn(
     async (fn: (idx: { docs: { id: string }[] }) => unknown) => {
@@ -216,5 +222,82 @@ describe("create-doc rollback — the IN-FOLDER door", () => {
     expect(folder.files.size).toBe(0);
     expect(folder.dirs.size).toBe(0);
     expect(handles.size).toBe(0);
+  });
+});
+
+// Task 1776 — "Create new document here" goes through the identity door. A
+// paper that already owns the folder + main filename (its .tex moved out) is
+// REUSED, never shadowed by a second row addressing one file under two ids.
+describe("create-in-folder — the IDENTITY door (task 1776)", () => {
+  it("reuses the known paper's id: ONE row for folder/main.tex, state reset, handle re-stored", async () => {
+    const { purgeDoc } = await import("@/lib/doc-index");
+    const folder = new FakeDirHandle("Project");
+    const h = folder as unknown as FileSystemDirectoryHandle;
+    // Paper X was registered on this folder; its main .tex has since gone.
+    indexDocs.push({
+      id: "paperX01",
+      name: "Old paper",
+      texFilename: template.mainTexFilename,
+      folderName: "Project",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      lastModifiedAt: "2026-01-01T00:00:00.000Z",
+      lastAccessedAt: "2026-01-01T00:00:00.000Z",
+    });
+    handles.set("paperX01", folder);
+
+    const meta = await createDocInFolder(h, "New paper", template.id);
+
+    expect(meta.id).toBe("paperX01");
+    expect(meta.name).toBe("New paper");
+    expect(indexDocs).toHaveLength(1);
+    expect(indexDocs[0]).toMatchObject({
+      id: "paperX01",
+      name: "New paper",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(purgeDoc).toHaveBeenCalledWith("paperX01", "reset");
+    expect(handles.get("paperX01")).toBe(folder);
+    for (const f of templateFiles) expect(folder.files.has(f)).toBe(true);
+  });
+
+  it("a same-NAMED but different folder is a different paper — a new id is minted", async () => {
+    const other = new FakeDirHandle("Project");
+    indexDocs.push({
+      id: "paperX01",
+      name: "Old paper",
+      texFilename: template.mainTexFilename,
+      folderName: "Project",
+    });
+    handles.set("paperX01", other);
+    const folder = new FakeDirHandle("Project");
+    const meta = await createDocInFolder(
+      folder as unknown as FileSystemDirectoryHandle,
+      "New paper",
+      template.id,
+    );
+    expect(meta.id).not.toBe("paperX01");
+    expect(indexDocs).toHaveLength(2);
+    expect(handles.get("paperX01")).toBe(other);
+  });
+
+  it("a failed reuse never deletes the known paper's row", async () => {
+    const folder = new FakeDirHandle("Project");
+    indexDocs.push({
+      id: "paperX01",
+      name: "Old paper",
+      texFilename: template.mainTexFilename,
+      folderName: "Project",
+    });
+    handles.set("paperX01", folder);
+    failIndex.on = true;
+    await expect(
+      createDocInFolder(
+        folder as unknown as FileSystemDirectoryHandle,
+        "New paper",
+        template.id,
+      ),
+    ).rejects.toThrow("index transaction aborted");
+    expect(indexDocs.map((d) => d.id)).toEqual(["paperX01"]);
+    for (const f of templateFiles) expect(folder.files.has(f)).toBe(false);
   });
 });

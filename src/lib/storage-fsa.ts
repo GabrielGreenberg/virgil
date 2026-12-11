@@ -2363,15 +2363,25 @@ async function populateAndRegister(args: {
   name: string;
   folderName: string;
   removeContainer?: () => Promise<void>;
+  /**
+   * The paper that already OWNS this folder + main filename (task 1776): the
+   * new document takes ITS id instead of minting a second identity for one
+   * file. Its durable per-doc state belongs to the vanished `.tex`, so it is
+   * RESET (`purgeDoc(id, "reset")` — the example re-seed's contract, task
+   * 604) before the handle is stored again; the row keeps its place in
+   * Recents / My Papers and takes the new name.
+   */
+  reuse?: FsaDocMeta;
 }): Promise<FsaDocMeta> {
-  const { docHandle, template, name, folderName, removeContainer } = args;
+  const { docHandle, template, name, folderName, removeContainer, reuse } =
+    args;
   const ledger: CreateLedger = { files: [], virgilDir: false, handleId: null };
   try {
     await writeTemplateFiles(docHandle, template, ledger);
 
     const now = new Date().toISOString();
     const meta: FsaDocMeta = {
-      id: generateEntityId().slice(0, 8),
+      id: reuse?.id ?? generateEntityId().slice(0, 8),
       name,
       texFilename: template.mainTexFilename,
       folderName,
@@ -2379,6 +2389,24 @@ async function populateAndRegister(args: {
       lastModifiedAt: now,
       lastAccessedAt: now,
     };
+
+    if (reuse) {
+      // Past this point the old identity's state is gone, so a later throw
+      // must not ALSO delete the handle slot: the row survives a failed
+      // create and keeps its folder (ledger.handleId stays null).
+      await purgeDoc(reuse.id, "reset");
+      await setDocHandle(reuse.id, docHandle);
+      return await mutateIndex((idx) => {
+        const row = idx.docs.find((d) => d.id === reuse.id);
+        // A peer forgot the row meanwhile: the identity is free, re-add it.
+        if (!row) {
+          idx.docs.push(meta);
+          return meta;
+        }
+        Object.assign(row, meta, { createdAt: row.createdAt });
+        return { ...row };
+      });
+    }
 
     await setDocHandle(meta.id, docHandle);
     ledger.handleId = meta.id;
@@ -2471,11 +2499,30 @@ export async function createDocFromPicker(
 }
 
 /**
+ * The paper that already owns the document "Create new document here" would
+ * make in `handle` (task 1776) — the same identity question `registerDocInFolder`
+ * asks (`findKnownDoc`), for the template's main filename. A paper whose `.tex`
+ * was moved out still owns its folder; the UI asks this BEFORE creating, so it
+ * can run the retire gate (peer window, unlanded work) over that identity.
+ */
+export async function findFolderOwnerForCreate(
+  handle: FileSystemDirectoryHandle,
+  templateId?: string,
+): Promise<FsaDocMeta | undefined> {
+  return findKnownDoc(handle, resolveTemplate(templateId).mainTexFilename);
+}
+
+/**
  * Create a new doc inside an already-picked folder handle. Used by the
  * "Create new document here" path in the folder-picker modal — the user
  * has already chosen the project folder, so we just write the template
  * files into it (no subfolder). If the template's main .tex already
  * exists in the folder, we fail rather than overwrite.
+ *
+ * Identity goes through the same door as opening (task 1776): a paper that
+ * already owns this folder + main filename is REUSED — same id, its stale
+ * per-doc state reset — never shadowed by a second row addressing one file
+ * under two ids and two cross-window locks.
  */
 export async function createDocInFolder(
   handle: FileSystemDirectoryHandle,
@@ -2502,6 +2549,7 @@ export async function createDocInFolder(
     template,
     name,
     folderName: handle.name,
+    reuse: await findKnownDoc(handle, template.mainTexFilename),
   });
 }
 
