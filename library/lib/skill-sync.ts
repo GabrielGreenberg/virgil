@@ -45,10 +45,10 @@
 // `.claude/virgil/` rather than under a `<subsystem>/` segment.
 
 import { readJsonFile, writeBinaryFile, writeJsonFile, writeTextFile, VIRGIL_DIR } from "./library-storage";
-import { diskPathFor } from "./skill-bundle-layout.mjs";
+import { diskPathFor, legacyFlatScriptPathsFor } from "./skill-bundle-layout.mjs";
 import { publicAssetUrl } from "@/lib/public-asset-url";
 
-export { diskPathFor };
+export { diskPathFor, legacyFlatScriptPathsFor };
 
 interface SubManifest {
   version: string;
@@ -182,6 +182,19 @@ export async function syncSkillBundle(
     }
   }
 
+  // 4b. Layout-orphan sweep (task 1780). Step 4 can only reach files the
+  //     CURRENT layout would write, so a copy an OLDER layout wrote (the flat
+  //     `.virgil/scripts/X.py`, before the `<subsystem>/` segment) is
+  //     unreachable to it. Delete a flat copy only where its name is one the
+  //     current bundle ships — never a file the bundle did not write.
+  for (const flatPath of legacyFlatScriptPathsFor(newFiles)) {
+    try {
+      if (await deleteFileIfPresent(handle, flatPath)) removed.push(flatPath);
+    } catch {
+      /* best-effort, like step 4 */
+    }
+  }
+
   // 5. Write the new version stamp.
   const stamp: OnDiskVersion = {
     version: meta.version,
@@ -211,4 +224,31 @@ async function deletePath(
     }
   }
   await cur.removeEntry(parts[parts.length - 1]);
+}
+
+/** Remove `path` if it names a FILE; resolve false when it (or a parent) is
+ *  absent. A DIRECTORY at that name is left alone (`getFileHandle` rejects it
+ *  with a TypeMismatchError, which propagates to the best-effort caller). */
+async function deleteFileIfPresent(
+  root: FileSystemDirectoryHandle,
+  path: string,
+): Promise<boolean> {
+  const parts = path.split("/").filter(Boolean);
+  let cur: FileSystemDirectoryHandle = root;
+  for (let i = 0; i < parts.length - 1; i++) {
+    try {
+      cur = await cur.getDirectoryHandle(parts[i]);
+    } catch {
+      return false;
+    }
+  }
+  const name = parts[parts.length - 1];
+  try {
+    await cur.getFileHandle(name);
+  } catch (e) {
+    if ((e as { name?: string })?.name === "NotFoundError") return false;
+    throw e;
+  }
+  await cur.removeEntry(name);
+  return true;
 }

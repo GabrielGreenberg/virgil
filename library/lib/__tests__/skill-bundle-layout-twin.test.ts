@@ -20,12 +20,15 @@
  *      containment rejections) resolves identically on both sides.
  *   3. REAL SHAPES — every file the bundle actually ships
  *      (`shippedSources`) resolves identically on both sides.
+ *   4. LAYOUT ORPHANS (task 1780) — the flat-copy paths each side's sync
+ *      sweeps (`legacyFlatScriptPathsFor` / `legacy_flat_script_paths_for`)
+ *      agree, over the shared cases and the real bundle.
  */
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { diskPathFor } from "../skill-bundle-layout.mjs";
+import { diskPathFor, legacyFlatScriptPathsFor } from "../skill-bundle-layout.mjs";
 import { SUBSYSTEMS, shippedSources } from "../../build/bundle-sources.mjs";
 
 const ROOT = resolve(__dirname, "../../..");
@@ -129,6 +132,31 @@ describe("skill-bundle layout twin (mjs ↔ sync_skills.py)", () => {
       expect(out.split("/")).not.toContain("..");
       expect(out.startsWith(".claude/") || out.startsWith(".virgil/scripts/")).toBe(true);
     }
+  });
+
+  it("layout orphans: both sides sweep the same flat paths, and only top-level scripts", async () => {
+    const full = [...CASES.map(([s, b]) => `${s}/${b}`), "noslash", "library/scripts/x.py"];
+    for (const subsystem of SUBSYSTEMS) {
+      for (const { bundlePath } of await shippedSources(ROOT, subsystem)) {
+        full.push(`${subsystem}/${bundlePath}`);
+      }
+    }
+    const prog = [
+      "import json, sys",
+      `sys.path.insert(0, ${JSON.stringify(PY_DIR)})`,
+      "import sync_skills",
+      "print(json.dumps(sync_skills.legacy_flat_script_paths_for(json.load(sys.stdin))))",
+    ].join("\n");
+    const py = JSON.parse(
+      execFileSync("python3", ["-I", "-c", prog], { input: JSON.stringify(full), encoding: "utf8" }),
+    ) as string[];
+    const js = legacyFlatScriptPathsFor(full);
+    expect(py).toEqual(js);
+    expect(js).toContain(".virgil/scripts/apply_response.py");
+    expect(js).toContain(".virgil/scripts/bib_auth.py");
+    // a nested script is not a flat orphan; nothing escapes .virgil/scripts/
+    expect(js).not.toContain(".virgil/scripts/nested.py");
+    for (const p of js) expect(p).toMatch(/^\.virgil\/scripts\/[^/]+$/);
   });
 
   it("every file the bundle actually ships resolves identically on both sides", async () => {

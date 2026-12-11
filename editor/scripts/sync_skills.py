@@ -83,6 +83,25 @@ def disk_path_for(subsystem: str, bundle_path: str) -> str | None:
     return None
 
 
+def legacy_flat_script_paths_for(full_bundle_paths) -> list[str]:
+    """Mirror of skill-bundle-layout.mjs `legacyFlatScriptPathsFor` (task 1780)
+    — see the twin notice. The flat `.virgil/scripts/<basename>` path of every
+    top-level script the CURRENT bundle ships: where an OLDER layout wrote it,
+    unreachable to the stamp-driven prune. Sorted, de-duplicated."""
+    out: set[str] = set()
+    for full in full_bundle_paths:
+        if not isinstance(full, str) or "/" not in full:
+            continue
+        sub, _, bundle_path = full.partition("/")
+        routed = disk_path_for(sub, bundle_path)
+        if routed is None:
+            continue
+        parts = routed.split("/")
+        if len(parts) == 4 and parts[0] == ".virgil" and parts[1] == "scripts":
+            out.add(f".virgil/scripts/{parts[3]}")
+    return sorted(out)
+
+
 class BundleSource:
     """Reads manifest + files from the served bundle or a local build dir."""
 
@@ -154,7 +173,7 @@ def sync(folder: Path, source: BundleSource, *, check_only: bool = False) -> int
 
     # Clean up files that left the bundle (same rule as skill-sync.ts step 4):
     # anything the OLD stamp managed that the new manifest no longer lists.
-    removed: list[str] = []
+    doomed: list[tuple[str, str]] = []  # (folder-relative path, reported entry)
     new_set = set(listed)
     for old_entry in (stamp or {}).get("files", []):
         if not isinstance(old_entry, str) or old_entry in new_set:
@@ -163,6 +182,17 @@ def sync(folder: Path, source: BundleSource, *, check_only: bool = False) -> int
         rel = disk_path_for(sub, bundle_path)
         if rel is None:
             continue
+        doomed.append((rel, old_entry))
+    # Layout-orphan sweep (skill-sync.ts step 4b, task 1780): a flat copy an
+    # OLDER layout wrote, under a name the current bundle ships. Files only —
+    # a directory or symlink at that name is not ours.
+    for rel in legacy_flat_script_paths_for(listed):
+        target = folder / rel
+        if target.is_file() and not target.is_symlink():
+            doomed.append((rel, rel))
+
+    removed: list[str] = []
+    for rel, reported in doomed:
         try:
             # unlink-exempt: this is the bundle BOOTSTRAP and is deliberately
             # import-free — it must not depend on `_common.py`, which is one of
@@ -171,7 +201,7 @@ def sync(folder: Path, source: BundleSource, *, check_only: bool = False) -> int
             # and the sync carries on, per this script's own "a sync hiccup must
             # never block a cowork session" contract.
             (folder / rel).unlink()
-            removed.append(old_entry)
+            removed.append(reported)
         except OSError:
             pass
 
