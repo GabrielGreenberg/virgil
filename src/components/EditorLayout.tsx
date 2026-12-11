@@ -327,7 +327,7 @@ export default function EditorLayout() {
   // pane shows is ONE total function of this state — `docAccessView` below.
   const {
     docPermState,
-    setDocPermState,
+    markGranted: markActiveDocGranted,
     handle: activeDocHandle,
     recheck: retryDocAccess,
   } = useDocAccessCheck(currentDocId, currentDoc?.texFilename ?? null);
@@ -2342,7 +2342,7 @@ export default function EditorLayout() {
     handleNativeOpen,
   } = useFileActions({
     openExistingFile,
-    setDocPermState,
+    markGranted: markActiveDocGranted,
     noteDocAccessGranted,
   });
 
@@ -2888,9 +2888,11 @@ export default function EditorLayout() {
           needs a fresh readwrite grant, we replace everything below the
           tab strip with the gate so the user clicks once and the editor
           mounts. The tabs themselves stay visible so the user can still
-          switch papers. */}
+          switch papers. Both gates are keyed by the paper (task 1777): their
+          local error / busy state is one paper's, never carried to the next. */}
       {currentDoc && docAccessView.kind === "permission" && (
         <DocPermissionGate
+          key={currentDocId}
           docName={currentDoc.name}
           handle={docAccessView.handle}
           onGranted={handleDocPermissionGranted}
@@ -2903,6 +2905,7 @@ export default function EditorLayout() {
           blank pane a contentless editor used to leave. */}
       {currentDoc && docAccessView.kind === "unreachable" && (
         <DocUnreachableGate
+          key={currentDocId}
           docName={currentDoc.name}
           folderName={currentDoc.folderName}
           texFilename={currentDoc.texFilename}

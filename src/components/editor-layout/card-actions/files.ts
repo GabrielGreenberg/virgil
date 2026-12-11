@@ -1,7 +1,6 @@
-import { useCallback, type Dispatch, type SetStateAction } from "react";
+import { useCallback } from "react";
 
 import type { FsaDocMeta } from "@/lib/doc-index";
-import type { DocPermState } from "@/lib/doc-access-view";
 
 /**
  * Document-lifecycle action handlers: opening an existing file via the
@@ -13,10 +12,11 @@ import type { DocPermState } from "@/lib/doc-access-view";
  * changing — so its skill-bundle auto-sync, skipped while the folder
  * was ungranted, runs now (task 602).
  *
- * Promoting `docPermState` to "granted" causes the EditorPane branch
- * to render and the surrounding `<DocPipeline>` to mount, which in
- * turn fires `useDocument`'s load effect — no explicit refetch is
- * needed.
+ * Promoting the paper to "granted" (`markGranted`, the access check's
+ * per-paper grant door — task 1777: it also clears the paper's standing
+ * load failure) causes the EditorPane branch to render and the
+ * surrounding `<DocPipeline>` to mount, which in turn fires
+ * `useDocument`'s load effect — no explicit refetch is needed.
  *
  * `handleNativeOpen` returns the registered `FsaDocMeta` on success
  * (or `null` when the user cancelled / picked a multi-tex folder that
@@ -26,15 +26,15 @@ import type { DocPermState } from "@/lib/doc-access-view";
  */
 export function useFileActions(deps: {
   openExistingFile: () => Promise<FsaDocMeta | null | undefined>;
-  setDocPermState: Dispatch<SetStateAction<DocPermState>>;
+  markGranted: () => void;
   noteDocAccessGranted: () => void;
 }) {
-  const { openExistingFile, setDocPermState, noteDocAccessGranted } = deps;
+  const { openExistingFile, markGranted, noteDocAccessGranted } = deps;
 
   const handleDocPermissionGranted = useCallback(() => {
-    setDocPermState("granted");
+    markGranted();
     noteDocAccessGranted();
-  }, [setDocPermState, noteDocAccessGranted]);
+  }, [markGranted, noteDocAccessGranted]);
 
   const handleNativeOpen = useCallback(async (): Promise<FsaDocMeta | null> => {
     try {
