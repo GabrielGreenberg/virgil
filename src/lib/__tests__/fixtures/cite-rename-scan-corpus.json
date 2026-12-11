@@ -1,0 +1,61 @@
+{
+  "about": "Task 1781 — which `\\cite`s a citekey rename may touch. Each case names a .tex body, the key renamed (old → new), the body the Python rename (`rename_citekey.rewrite_tex`) must produce, and `count`: the number of cites the app's PARSER reads as citation atoms naming `old` — which is exactly the number the app's rename rewrites and the Python rename must report. Read by `src/lib/__tests__/cite-rename-scan-parity.test.ts` (parser leg) and `editor/scripts/tests/test_cite_rename_scan_regions.py` (rename leg).",
+  "cases": [
+    {
+      "name": "inline \\verb run",
+      "why": "A `\\verb|…|` payload is literal printed text; the parser reads it before the cite branch.",
+      "tex": "Write \\verb|\\cite{old}| to cite.\n",
+      "old": "old", "new": "new",
+      "expected": "Write \\verb|\\cite{old}| to cite.\n",
+      "count": 0
+    },
+    {
+      "name": "verbatim environment",
+      "why": "A verbatim-family body is literal; renaming it changes the printed paper.",
+      "tex": "\\begin{verbatim}\n\\cite{old}\n\\end{verbatim}\n",
+      "old": "old", "new": "new",
+      "expected": "\\begin{verbatim}\n\\cite{old}\n\\end{verbatim}\n",
+      "count": 0
+    },
+    {
+      "name": "comment-package environment",
+      "why": "`comment` is a FULL-family member: a parked draft, not live text.",
+      "tex": "\\begin{comment}\nOld draft \\citep{old}.\n\\end{comment}\n",
+      "old": "old", "new": "new",
+      "expected": "\\begin{comment}\nOld draft \\citep{old}.\n\\end{comment}\n",
+      "count": 0
+    },
+    {
+      "name": "% comment tail",
+      "why": "The parser carries a comment tail as a byte-literal carrier — no citation atom.",
+      "tex": "Live text. % \\cite{old}\nMore.\n",
+      "old": "old", "new": "new",
+      "expected": "Live text. % \\cite{old}\nMore.\n",
+      "count": 0
+    },
+    {
+      "name": "live cites around comments and verb runs",
+      "why": "A real cite after a comment line and after a `\\verb` run on the same line is still renamed.",
+      "tex": "% a comment\nSee \\cite{old} and \\verb|x| then \\citet{old}.\n",
+      "old": "old", "new": "new",
+      "expected": "% a comment\nSee \\cite{new} and \\verb|x| then \\citet{new}.\n",
+      "count": 2
+    },
+    {
+      "name": "escaped percent is not a comment",
+      "why": "`\\%` prints a percent sign; the cite after it is live.",
+      "tex": "Up 50\\% \\cite{old}.\n",
+      "old": "old", "new": "new",
+      "expected": "Up 50\\% \\cite{new}.\n",
+      "count": 1
+    },
+    {
+      "name": "cite after a closed verbatim environment",
+      "why": "The region ends at the first `\\end{verbatim}`; what follows is live.",
+      "tex": "\\begin{verbatim}\n\\cite{old}\n\\end{verbatim}\nThen \\cite{old}.\n",
+      "old": "old", "new": "new",
+      "expected": "\\begin{verbatim}\n\\cite{old}\n\\end{verbatim}\nThen \\cite{new}.\n",
+      "count": 1
+    }
+  ]
+}

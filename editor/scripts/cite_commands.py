@@ -20,13 +20,15 @@ PORTS, not restatements — `editor/skills/__tests__/bib-family-authority.test.t
 reads `src/lib/cite-commands.ts` and asserts every bucket here equals its TS
 twin, so a registry addition on either side fails CI rather than drifting.
 
-NO I/O, no argparse: this is a leaf both `bib_family.py` and `rename_citekey.py`
-import.
+NO I/O, no argparse: a leaf both `bib_family.py` and `rename_citekey.py`
+import. Its one sibling import is `_common.VERBATIM_ENVS_FULL` (task 1781).
 """
 
 from __future__ import annotations
 
 import re
+
+from _common import VERBATIM_ENVS_FULL
 
 # Canonical (lowercase) base names that accept the multi-cite
 # `\cmds[pre1][post1]{key1}[pre2][post2]{key2}…` syntax (biblatex plural forms).
@@ -438,17 +440,84 @@ def match_cite_command_at(text: str, start: int) -> CiteMatch | None:
     return CiteMatch(name, star, start, end, units)
 
 
+# ---------------------------------------------------------------------------
+# The OUTER region model (task 1781)
+#
+# The argument scanners above were comment- and verbatim-aware only INSIDE a
+# group. At the outer level the scanner tried a cite head at every unescaped
+# `\`, so `\verb|\cite{old}|`, a `verbatim`-family body and a `% \cite{old}`
+# comment tail were all "citations" here — and a citekey rename rewrote the
+# user's literal printed text — while the app's parser builds no citation atom
+# in any of them (`latex-parser.ts`: the comment-tail carrier, the inline-verb
+# branch BEFORE the cite branch, the verbatim-family env carrier) and the app's
+# rename rewrites only parsed atoms. `_next_live_backslash` is the one door the
+# outer scan walks through, so every caller of `iter_cite_commands` inherits it.
+# ---------------------------------------------------------------------------
+
+_OUTER_STOP_RE = re.compile(r"[%\\]")
+
+#: `\begin{<FULL verbatim family member>}` — the family is the one
+#: `_common.VERBATIM_ENVS_FULL` (itself pinned to `VERBATIM_ENVS_FULL` in
+#: latex-lexer.ts by the preservation parity suite), never a third copy.
+_VERBATIM_ENV_BEGIN_RE = re.compile(
+    r"\\begin\{("
+    + "|".join(re.escape(e) for e in sorted(VERBATIM_ENVS_FULL, key=len, reverse=True))
+    + r")\}"
+)
+
+
+def _verbatim_env_end(text: str, i: int) -> int:
+    r"""Past a FULL-verbatim-family environment opening at `i`, else -1.
+
+    First-close-wins (`findMatchingEnv`: the family is non-nestable and its
+    body literal). An UNTERMINATED opener is TRANSPARENT (-1), as the parser's
+    fail-closed arm carries it: the bytes after it are read as live text."""
+    m = _VERBATIM_ENV_BEGIN_RE.match(text, i)
+    if not m:
+        return -1
+    close = "\\end{" + m.group(1) + "}"
+    at = text.find(close, m.end())
+    return -1 if at == -1 else at + len(close)
+
+
+def _next_live_backslash(text: str, i: int) -> int:
+    r"""The next unescaped `\` at or after `i` that stands in LIVE text — not
+    inside a `%` comment tail, an inline verbatim run (`\verb|…|` and kin), a
+    verbatim-argument command's argument (`\url{…}`), or a verbatim-family
+    environment — else -1. A `\` that OPENS one of those is stepped over with
+    its whole region."""
+    while True:
+        m = _OUTER_STOP_RE.search(text, i)
+        if not m:
+            return -1
+        j = m.start()
+        if is_escaped(text, j):
+            i = j + 1
+            continue
+        if text[j] == "%":
+            i = comment_tail_end(text, j)
+            continue
+        past = _verbatim_run_end(text, j)
+        if past == -1:
+            past = _verbatim_env_end(text, j)
+        if past != -1:
+            i = past
+            continue
+        return j
+
+
 def iter_cite_commands(text: str):
-    """Every keyed cite command in `text`, left to right, non-overlapping —
-    the scanner `rename_citekey.py` rewrites through."""
-    i = text.find("\\")
+    """Every keyed cite command in `text`'s LIVE regions (see
+    `_next_live_backslash`), left to right, non-overlapping — the scanner
+    `rename_citekey.py` rewrites through."""
+    i = _next_live_backslash(text, 0)
     while i != -1:
-        m = match_cite_command_at(text, i) if not is_escaped(text, i) else None
+        m = match_cite_command_at(text, i)
         if m:
             yield m
-            i = text.find("\\", m.end)
+            i = _next_live_backslash(text, m.end)
         else:
-            i = text.find("\\", i + 1)
+            i = _next_live_backslash(text, i + 1)
 
 
 def sub_cite_commands(text: str, fn) -> str:
