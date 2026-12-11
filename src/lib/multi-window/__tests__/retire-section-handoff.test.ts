@@ -226,3 +226,41 @@ describe("doc-handoff-released follows the lock's real release (member 2)", () =
     expect(await claimAtEvent).toEqual({ owned: true });
   });
 });
+
+// Task 1776 — creating a new document over a paper whose .tex moved out
+// reuses (and resets) that paper's identity, so it rides the same retire door
+// with ITS OWN question: the forget's "Removing it from Recents" is not what
+// that gesture does.
+describe("a create that reuses a moved paper's identity (task 1776)", () => {
+  it("asks the guard's own confirm, and runs the create only on yes", async () => {
+    const A = await newWindow(1);
+    const dialog = { confirm: vi.fn(async () => true), alert: vi.fn(async () => {}) };
+    const create = vi.fn(async () => {});
+    const ran = await A.handoff.retireDocUnlessOpenElsewhere(
+      { id: "x", name: "Old paper" },
+      dialog,
+      create,
+      {
+        hasUnlandedWork: async () => true,
+        confirm: A.handoff.replaceUnlandedWorkConfirm,
+      },
+    );
+    expect(ran).toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(dialog.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: "Create and delete changes" }),
+    );
+  });
+
+  it("CENSUS: useFiles' in-folder create routes a known owner through the retire door", () => {
+    const src = readFileSync(
+      join(process.cwd(), "src/hooks/useFiles.ts"),
+      "utf8",
+    );
+    const start = src.indexOf("const createFileInPendingFolder");
+    const body = src.slice(start, src.indexOf("const deleteFile", start));
+    expect(body).toContain("findFolderOwnerForCreate");
+    expect(body).toContain("retireDocUnlessOpenElsewhere");
+    expect(body).toContain("replaceUnlandedWorkConfirm");
+  });
+});

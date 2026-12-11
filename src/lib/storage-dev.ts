@@ -1415,6 +1415,14 @@ export async function createDocInFolder(
   );
 }
 
+export async function findFolderOwnerForCreate(
+  _handle: FileSystemDirectoryHandle,
+  _templateId?: string,
+): Promise<FsaDocMeta | undefined> {
+  // Dev storage has no in-folder create (createDocInFolder throws above).
+  return undefined;
+}
+
 export async function pickProjectFolder(): Promise<FolderPickResult> {
   throw new Error("pickProjectFolder is not available in dev storage mode");
 }

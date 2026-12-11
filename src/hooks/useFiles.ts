@@ -5,6 +5,7 @@ import {
   listDocs,
   createDocFromPicker,
   createDocInFolder,
+  findFolderOwnerForCreate,
   drainDoc,
   pickProjectFolder,
   registerDocInFolder,
@@ -45,6 +46,7 @@ import {
 import {
   claimDocWithHandoff,
   retireDocUnlessOpenElsewhere,
+  replaceUnlandedWorkConfirm,
   type HandoffTarget,
 } from "@/lib/multi-window/handoff";
 import { subscribe, type BusEvent } from "@/lib/multi-window/bus";
@@ -997,16 +999,35 @@ export function useFiles() {
    * Create a new doc inside the already-picked folder (the one backing
    * the pending TexFilePicker modal). Uses the folder handle the user
    * already granted, so no second directory prompt is needed.
+   *
+   * When a known paper already owns the folder (its `.tex` was moved out),
+   * the create REUSES that identity (task 1776) — which resets its per-doc
+   * state, so it runs through the same retire door as a forget: never under
+   * a peer window's editor, never over its unlanded work without an answer,
+   * and with this window's tab of it closed first so the editor re-reads.
    */
   const createFileInPendingFolder = useCallback(
     async (name: string, templateId?: string) => {
       if (!pendingFolderPick) return null;
       try {
-        const meta = await createDocInFolder(
-          pendingFolderPick.handle,
-          name,
-          templateId,
-        );
+        const { handle } = pendingFolderPick;
+        const owner = await findFolderOwnerForCreate(handle, templateId);
+        let meta: FsaDocMeta | null = null;
+        if (owner) {
+          await drainDoc(owner.id);
+          const ran = await retireDocUnlessOpenElsewhere(
+            { id: owner.id, name: owner.name, folderName: owner.folderName },
+            dialog,
+            async () => {
+              closeTab(owner.id);
+              meta = await createDocInFolder(handle, name, templateId);
+            },
+            { hasUnlandedWork, confirm: replaceUnlandedWorkConfirm },
+          );
+          if (!ran || !meta) return null;
+        } else {
+          meta = await createDocInFolder(handle, name, templateId);
+        }
         await activateDoc(meta);
         setPendingFolderPick(null);
         return meta;
@@ -1015,7 +1036,7 @@ export function useFiles() {
         throw err;
       }
     },
-    [pendingFolderPick, activateDoc],
+    [pendingFolderPick, activateDoc, dialog, closeTab],
   );
 
   /**

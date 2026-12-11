@@ -66,6 +66,7 @@ export const readBib = backend.readBib;
 export const mutateBib = backend.mutateBib;
 export const createDocFromPicker = backend.createDocFromPicker;
 export const createDocInFolder = backend.createDocInFolder;
+export const findFolderOwnerForCreate = backend.findFolderOwnerForCreate;
 export const pickProjectFolder = backend.pickProjectFolder;
 export const registerDocInFolder = backend.registerDocInFolder;
 export const openExistingDocFromPicker = backend.openExistingDocFromPicker;

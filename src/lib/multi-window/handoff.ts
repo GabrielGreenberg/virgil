@@ -108,6 +108,9 @@ export async function claimDocWithHandoff(
  */
 export interface RetireUnlandedGuard {
   hasUnlandedWork: (docId: string) => Promise<boolean>;
+  /** The question to ask, when the gesture is not a forget (task 1776's
+   *  create-over-a-moved-paper). Defaults to `unlandedWorkConfirm`. */
+  confirm?: (target: HandoffTarget) => ReturnType<typeof unlandedWorkConfirm>;
 }
 
 /** The confirm a forget of a doc holding unlanded work must win. */
@@ -120,6 +123,22 @@ export function unlandedWorkConfirm(target: HandoffTarget) {
       "To keep them, Cancel and open the paper — use Locate folder… if Virgil " +
       "can't find its folder.",
     confirmLabel: "Remove and delete changes",
+    cancelLabel: "Cancel",
+    tone: "danger" as const,
+  };
+}
+
+/** The confirm a NEW document created in a paper's folder must win when the
+ *  paper it replaces still holds unlanded work (task 1776). */
+export function replaceUnlandedWorkConfirm(target: HandoffTarget) {
+  return {
+    title: "Delete unsaved changes?",
+    message:
+      `This folder belongs to ${labelFor(target)}, whose file was moved or ` +
+      "deleted. It has unsaved changes Virgil kept; creating a new document " +
+      "here deletes them. To keep them, Cancel and open the paper — use " +
+      "Locate folder… to point it at the file's new place.",
+    confirmLabel: "Create and delete changes",
     cancelLabel: "Cancel",
     tone: "danger" as const,
   };
@@ -153,7 +172,8 @@ export async function retireDocUnlessOpenElsewhere(
   // probe and the purge; a peer-held doc is refused before anything is asked.
   const result = await withDocIfUnclaimed(target.id, async () => {
     if (unlanded && (await unlanded.hasUnlandedWork(target.id))) {
-      if (!(await dialog.confirm(unlandedWorkConfirm(target)))) return false;
+      const ask = (unlanded.confirm ?? unlandedWorkConfirm)(target);
+      if (!(await dialog.confirm(ask))) return false;
     }
     await retire();
     return true;
