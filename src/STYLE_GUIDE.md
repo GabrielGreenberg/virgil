@@ -4049,7 +4049,9 @@ browser's checker and its menu carries no spelling entries to lose.
 
 ## Margin chrome
 
-The editor's left padding (`--editor-pl`, default 88px) houses two
+The editor's left padding (`--editor-pl`; its shipped default is
+`DEFAULT_EDITOR_MARGINS.left` in `src/lib/editor-margin-defaults.ts`, read from
+`useViewPrefs.defaults.json` — never restate the number here, task 1774) houses two
 shared chrome columns, expressed as CSS variables in `:root` so every
 consumer reads the same source. **They are ONE lane, resolved outboard →
 inboard** — the chevron column places first and the grab handle takes what

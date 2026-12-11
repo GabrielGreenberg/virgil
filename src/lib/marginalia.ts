@@ -731,7 +731,7 @@ export const MARGINALIA_MARGIN_WIDTH_LEFT =
 //     edge IS the prose content edge, so they slide with the text).
 //
 // Two stacks growing toward each other from opposite ends of the same strip
-// therefore only coincide at ONE margin — 88px, the shipped `--editor-pl`,
+// therefore only coincide at ONE margin — 88px, the then-shipped `--editor-pl` (pre-1691),
 // which is exactly why the collision was invisible. Narrow the margin and the
 // text-anchored stack walks onto the pod-anchored one: at the pre-670
 // markers-on floor (80) the chevron's 14px box overlapped col0's badge by 8px,
