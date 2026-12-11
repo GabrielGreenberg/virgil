@@ -377,7 +377,10 @@ afterwards. Consumption is **content-addressed** (task 1764): each `consumed`
 entry is `path@<content-hash>`, so a memo `reflect.py` rewrites in place after a
 dream read it — a later same-day observation, a `--tag` / `--fix-now`
 promotion, an enrichment — no longer matches and the **next** dream reads it
-again (once). Pre-1764 bare-path entries still mean "consumed at any content".
+again (once). A pre-1764 bare-path entry is **bounded** (task 1783): it counts
+only until a digest runs while it alone covers the memo — that digest seeds the
+memo's current `path@hash` as `seeded:`, after which only the keyed entry
+counts, so a later edit is read like any other.
 
 ### The two verdicts, and the one routing (task 522)
 
@@ -424,7 +427,7 @@ loop runs *inside*.
 `memos/` and `iterations/` (with a checked-in `.gitkeep`). Written **every**
 run, even a no-op night. Frontmatter carries `dreamedAt` / `since` /
 the acted/proposed/refused/gates counts / `reflectOwed` /
-`taskQueuePresent` / `dreamSha` / `consumed` (+ `seeded` on the migration night); the body lists the three verdict buckets and
+`taskQueuePresent` / `dreamSha` / `consumed` (+ `seeded` on a migration night); the body lists the three verdict buckets and
 the red-gates bucket — each entry naming **the
 task it was filed as** and that task's queue, or rendering **NOT FILED**, which
 is what a finding that reached no queue is — plus the counts by

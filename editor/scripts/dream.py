@@ -329,8 +329,8 @@ class Ledger:
 
     `consumed` is the union of every digest's `consumed:` list: the memos that
     digest dreamed over, as `consume_key`s (`path@<content-hash>`, task 1764;
-    a pre-1764 digest's bare path means "at any content"). A memo is in
-    tonight's window iff no digest consumed it AS IT NOW READS. Identity, not
+    a pre-1764 digest's bare path is BOUNDED — see `_is_consumed`, task 1783).
+    A memo is in tonight's window iff no digest consumed it AS IT NOW READS. Identity, not
     time: that is what retires the two
     defects a timestamp high-water `marker` produced by standing in for "has a
     dream read this?" —
@@ -364,11 +364,15 @@ class Ledger:
     what `bootstrap` and the blackout measure key off, never a field's value
     (the empty-`marker` conflation of 2026-08-23 is gone with the marker)."""
 
-    __slots__ = ("consumed", "legacy", "legacy_at", "latest")
+    __slots__ = ("consumed", "keyed_paths", "legacy", "legacy_at", "latest")
 
     def __init__(self, consumed: set[str], legacy: tuple[str, str] | None,
                  latest: Path | None, legacy_at: str = "") -> None:
         self.consumed = consumed
+        # The paths some digest names CONTENT-ADDRESSED (`path@<hash>`): for
+        # these a pre-1764 bare entry has been superseded (`_is_consumed`).
+        self.keyed_paths = {m.group(1) for e in consumed
+                            if (m := _KEYED_RE.match(e))}
         self.legacy = legacy
         self.legacy_at = legacy_at      # that legacy digest's `dreamedAt`
         self.latest = latest
@@ -377,6 +381,12 @@ class Ledger:
     def bootstrap(self) -> bool:
         """No prior digest at all — the first dream."""
         return self.latest is None
+
+
+# A content-addressed seen-set entry: `<path>@<16 hex>` (`_load_memo`'s hash).
+# Matched exactly, so a bare legacy path that happens to contain `@` is never
+# mistaken for a keyed one.
+_KEYED_RE = re.compile(r"^(.*)@([0-9a-f]{16})$")
 
 
 def consume_key(rec: dict) -> str:
@@ -391,15 +401,33 @@ def consume_key(rec: dict) -> str:
     return f"{rec['path']}@{h}" if h else rec["path"]
 
 
-def _is_consumed(rec: dict, consumed: set[str]) -> bool:
+def _is_consumed(rec: dict, ledger: "Ledger") -> bool:
     """Has some digest consumed this memo AS IT NOW READS?
 
     A `path@hash` entry consumes exactly that content. A BARE path entry —
-    every digest written before task 1764 — keeps its old meaning, "consumed
-    at any content", so the first content-addressed night re-reads nothing
-    (the cost: an edit made to a memo before that night, after a pre-1764
-    digest read it, stays unread — the pre-1764 behaviour, not a new loss)."""
-    return rec["path"] in consumed or consume_key(rec) in consumed
+    every digest written before task 1764 — has a BOUNDED meaning (task 1783):
+    "consumed at the content it had when the content-addressed era began".
+    It counts only while NO keyed entry for that path exists. The first digest
+    that runs while a memo is covered by a bare entry alone records the memo's
+    current `path@hash` as `seeded:` (`_seeded`), and from then on only that
+    keyed entry counts — so an edit made AFTER that night (a `--tag` /
+    `--fix-now` promotion of an old Task-keyed memo, which `reflect.py`
+    rewrites in place) has a new hash and is read by the next dream.
+
+    Old digests are never rewritten and every night folds them all in, so an
+    UNBOUNDED bare entry would mask every future edit to that memo forever.
+    The one residual cost: an edit made BEFORE that seeding night, after a
+    pre-1764 digest read the memo, stays unread — the pre-1764 behaviour,
+    not a new loss."""
+    if consume_key(rec) in ledger.consumed:
+        return True
+    return rec["path"] in ledger.consumed and rec["path"] not in ledger.keyed_paths
+
+
+def _bare_only(rec: dict, ledger: "Ledger") -> bool:
+    """Covered by a pre-1764 bare entry and by no keyed one yet — the memos
+    tonight's digest seeds at their current content (task 1783)."""
+    return rec["path"] in ledger.consumed and rec["path"] not in ledger.keyed_paths
 
 
 def _read_digest_fm(p: Path) -> dict:
@@ -825,16 +853,24 @@ def _window(corpus: list[dict], ledger: Ledger) -> list[dict]:
     digest's `consumed` list is exactly the window it re-derived — never a memo
     the run did not account for."""
     return [r for r in corpus
-            if not _is_consumed(r, ledger.consumed)
+            if not _is_consumed(r, ledger)
             and not _legacy_covered(r, ledger)]
 
 
 def _seeded(corpus: list[dict], ledger: Ledger) -> list[str]:
-    """On the migration night only: the memos the pre-seen-set dreams read,
-    which tonight's digest credits to them (`seeded:`) so every later night
-    selects by identity alone. Empty on every other night."""
+    """What tonight's digest credits to EARLIER dreams (`seeded:`), as
+    `path@<content-hash>` keys, so every later night selects by content
+    identity alone. Two migrations feed it, each empty once complete:
+
+      * the seen-set migration (task 1383): the memos the pre-seen-set
+        dreams' legacy `marker` covered;
+      * the content-address migration (task 1783): the memos a pre-1764
+        bare-path entry covers and no keyed entry does yet — pinned at their
+        current content, so the bare entry stops counting (`_is_consumed`)
+        and a later edit re-selects the memo."""
     return [consume_key(r) for r in corpus
-            if not _is_consumed(r, ledger.consumed) and _legacy_covered(r, ledger)]
+            if (not _is_consumed(r, ledger) and _legacy_covered(r, ledger))
+            or _bare_only(r, ledger)]
 
 
 def _filter_since(corpus: list[dict], marker: tuple[str, str] | None) -> list[dict]:
@@ -1555,8 +1591,9 @@ def cmd_digest(argv: list[str]) -> int:
         # digest's list names — so this run's step-8 self-memo, written after
         # this line, is read once, by the next run (same-day re-runs included).
         "consumed": json.dumps([consume_key(r) for r in recs]),
-        # Migration night only: what the legacy `marker` covered, credited to
-        # the pre-seen-set dreams so no later night needs the marker. "" else.
+        # Migration nights only (`_seeded`): what the legacy `marker` covered,
+        # and memos a pre-1764 bare-path entry alone covers (pinned at their
+        # current hash, task 1783), credited to earlier dreams. "" else.
         "seeded": (json.dumps(seeded) if (seeded := _seeded(corpus, ledger))
                    else ""),
     }
