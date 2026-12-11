@@ -514,7 +514,10 @@ export function useFiles() {
    *      (see `flushOutgoing` for why this is load-bearing under keep-alive),
    *      then re-validate the door's ticket — a paper retired since the
    *      claim (handed off, closed, deleted) is not admitted (task 1463);
-   *   2. register the meta in `docs` if it is new to this window;
+   *      then re-read the index — a paper whose row vanished meanwhile (a
+   *      peer forgot it during the "Move it here?" prompt) is refused, its
+   *      claim released and the user told (task 1775);
+   *   2. register the row in `docs` if it is new to this window;
    *   3. add the tab (open set + outer order), make it current, show the doc;
    *   4. bump its recents timestamp.
    *
@@ -532,8 +535,30 @@ export function useFiles() {
       // Retired since the door took its ticket (task 1463) — the lock is
       // already released, so the departure wins.
       if (!ticket.stillWanted()) return;
-      if (meta) {
-        setDocs((ds) => (ds.some((d) => d.id === id) ? ds : [...ds, meta]));
+      // Re-validate IDENTITY, not only the epoch (task 1775). The claim can
+      // sit on a human prompt ("Move it here?"), and a paper that is not open
+      // HERE yet has no epoch a peer's forget could bump: the peer that held
+      // it may have removed its index row (row, handle, mirror) meanwhile.
+      // Admitting then would mount a tab on a dead identity whose every save
+      // fails "not in index". So every door re-reads the index through the
+      // ONE re-read after its claim, and a vanished row refuses admission —
+      // the claim is released and the user is told. An unreadable index
+      // falls back to the door's meta, as `openFile` does.
+      const fresh = await refreshDocs();
+      if (!ticket.stillWanted()) return;
+      if (fresh && !fresh.some((d) => d.id === id)) {
+        releaseDoc(id).catch(() => {});
+        await dialog.alert({
+          title: "This paper was removed",
+          message: `${meta?.name || meta?.folderName || "This paper"} was removed from Recents in another Virgil window while it was opening, so it wasn't opened here. Open its folder again to add it back.`,
+        });
+        return;
+      }
+      // Register the row storage just confirmed, not the door's cached copy;
+      // the re-read has normally registered it already (a no-op then).
+      const row = fresh?.find((d) => d.id === id) ?? meta;
+      if (row) {
+        setDocs((ds) => (ds.some((d) => d.id === id) ? ds : [...ds, row]));
       }
       setOpenTabIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
       appendToOuterOrder(id);
@@ -542,7 +567,7 @@ export function useFiles() {
       setActivePaneState("doc");
       bumpAccessed(id);
     },
-    [appendToOuterOrder, bumpAccessed],
+    [appendToOuterOrder, bumpAccessed, dialog, refreshDocs],
   );
 
   const openFile = useCallback(

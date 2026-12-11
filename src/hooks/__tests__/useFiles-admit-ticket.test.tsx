@@ -14,6 +14,17 @@
 //   3. CONTROL — no retirement: the paper is admitted as before.
 //   4. REOPEN  — a ticket taken AFTER a retirement is valid (a reopen after a
 //                close still opens).
+//
+// Task 1775 — a paper that is not open HERE has no epoch a peer could bump,
+// so a peer that FORGETS it while the claim sits on the "Move it here?"
+// prompt used to leave the ticket valid; admission then re-added the cached
+// meta and mounted a tab on a dead identity. Admission now re-reads the
+// index after the claim:
+//   5. FORGOTTEN — row deleted while the claim is pending: no tab, no `docs`
+//                  entry, claim released, the user told.
+//   6. CONTROL   — row still present after the claim: admitted, nobody told.
+// (The folder-picker door `activateDoc` and `createFile` run the same
+// `admitDoc` step, so the re-read covers them without a door of their own.)
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { FsaDocMeta } from "@/lib/doc-index";
@@ -30,6 +41,8 @@ const h = vi.hoisted(() => ({
   handlers: new Set<(e: unknown) => void>(),
   published: [] as unknown[],
   returnFns: new Set<() => void>(),
+  claimGate: null as Promise<void> | null,
+  alerts: [] as unknown[],
 }));
 
 vi.mock("idb-keyval", () => ({
@@ -102,6 +115,7 @@ vi.mock("@/lib/multi-window/doc-ownership", () => ({
 }));
 vi.mock("@/lib/multi-window/handoff", () => ({
   claimDocWithHandoff: vi.fn(async (t: { id: string }) => {
+    if (h.claimGate) await h.claimGate;
     h.claims.push(t.id);
     h.owned.add(t.id);
     return true;
@@ -122,8 +136,14 @@ vi.mock("@/lib/tab-hidden", () => ({
     return () => h.returnFns.delete(fn);
   },
 }));
+const DIALOG = {
+  confirm: vi.fn(async () => true),
+  alert: vi.fn(async (o: unknown) => {
+    h.alerts.push(o);
+  }),
+};
 vi.mock("@/components/system-dialog-host", () => ({
-  useSystemDialog: () => ({ confirm: vi.fn(), alert: vi.fn() }),
+  useSystemDialog: () => DIALOG,
 }));
 
 import { useFiles } from "@/hooks/useFiles";
@@ -170,6 +190,8 @@ beforeEach(() => {
   h.handlers = new Set();
   h.published = [];
   h.returnFns = new Set();
+  h.claimGate = null;
+  h.alerts = [];
   vi.mocked(storage.drainDoc).mockReset();
   vi.mocked(storage.drainDoc).mockImplementation(async () => {});
 });
@@ -247,6 +269,53 @@ describe("a paper retired between claim and admit is not admitted (task 1463)", 
     await settle();
     expect(tabIds(r)).toContain("a");
     expect(r.result.current.currentDocId).toBe("a");
+    r.unmount();
+  });
+});
+
+describe("a paper forgotten by a peer during the claim is not admitted (task 1775)", () => {
+  it("FORGOTTEN — row deleted while the claim waits: no tab, no row, claim released, user told", async () => {
+    const r = await mount();
+    let openClaim: () => void = () => {};
+    h.claimGate = new Promise<void>((res) => (openClaim = res));
+    let opening!: Promise<void>;
+    act(() => {
+      opening = r.result.current.openFile("c");
+    });
+    await settle();
+    // The peer that held "c" forgets it while our prompt is up.
+    h.docs = (h.docs as FsaDocMeta[]).filter((d) => d.id !== "c");
+    await act(async () => {
+      openClaim();
+      await opening;
+    });
+    await settle();
+    expect(tabIds(r)).not.toContain("c");
+    expect(r.result.current.currentDocId).toBe("b");
+    expect(r.result.current.docs.map((d) => d.id)).not.toContain("c");
+    expect(h.owned.has("c")).toBe(false);
+    expect(h.alerts).toHaveLength(1);
+    r.unmount();
+  });
+
+  it("CONTROL — row still present after the claim: admitted, nobody told", async () => {
+    const r = await mount();
+    let openClaim: () => void = () => {};
+    h.claimGate = new Promise<void>((res) => (openClaim = res));
+    let opening!: Promise<void>;
+    act(() => {
+      opening = r.result.current.openFile("c");
+    });
+    await settle();
+    await act(async () => {
+      openClaim();
+      await opening;
+    });
+    await settle();
+    expect(tabIds(r)).toContain("c");
+    expect(r.result.current.currentDocId).toBe("c");
+    expect(h.owned.has("c")).toBe(true);
+    expect(h.alerts).toHaveLength(0);
     r.unmount();
   });
 });
