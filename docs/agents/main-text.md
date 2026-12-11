@@ -1,4 +1,4 @@
-<!-- last-verified: 55e9fba1 2026-12-10 -->
+<!-- last-verified: 76386a3d 2026-12-11 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#ontology, docs/architecture/VIRGIL.md#latex-round-trip-vocabulary, docs/architecture/VIRGIL.md#uuid-marker-emission -->
 <!-- covers-code: src/lib/tiptap, src/links, src/lib/marginalia.ts, src/lib/latex-parser.ts, src/lib/latex-serializer.ts, src/text-objects, src/hooks/useReconcileModeAAnchors.ts, src/lib/anchor-mint-signal.ts -->
 
@@ -33,6 +33,7 @@ away, and `latexComment` had no row at all — so a CORRECTED math flag went red
 the guard enforcing the falsehood rather than catching it. A source census now
 reconciles the key set against the gated `handleTextInput` plugins, so a sixth
 rule cannot ship uncensused.
+An editor that swallows typed text itself (a card body's `RichTextField` capture-phase `insertText` interceptor) must route it through [text-input-door.ts](../../src/lib/tiptap/text-input-door.ts) — offering it to the `handleTextInput` chain before the plain insert — or every typed rule and InputRule silently goes dead in that editor (task 1768).
 
 **Two laws bind every vanilla NodeView** (the 548/551 cluster; the React NodeViews get their own weaker forms). (The four inline-atom NodeViews — math / `\ref` / footnote / citation — share ONE factory, [`createLeafNodeView`](../../src/lib/tiptap/leaf-node-view.ts) (task 840), which holds the LIVE node and replaces it in `update()`; a view never mutates its PM node.) **Timers**: everything a view arms — a refocus keeper, a blur guard, an `autoSizeInput` measure frame — is scheduled through its ONE [`createViewLifetime`](../../src/lib/tiptap/view-lifetime.ts) scope and disposed from `destroy()`, so a tick can never outlive the view (a wall-clock bound is still allowed, but teardown is the OUTER bound; a leaked keeper firing after jsdom tore down is what failed the v0.1.104 release gate with every assertion green). **DOM writes**: `update()` runs on every transaction touching the node, and ProseMirror re-creates every ANCESTOR of an edited node — so a container's body runs per keystroke. Every derived write goes through [`idempotent-dom.ts`](../../src/lib/tiptap/idempotent-dom.ts) (read first, write only on a changed answer), because a same-value `setAttribute`/`dataset` write still invalidates style and queues a mutation record, `textContent = same` replaces the text node, and `className = same` is a full class-string write.
 

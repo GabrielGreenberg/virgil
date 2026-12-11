@@ -1,4 +1,4 @@
-<!-- last-verified: 55e9fba1 2026-12-10 -->
+<!-- last-verified: 76386a3d 2026-12-11 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#code-organization, docs/architecture/VIRGIL.md#sidecar-and-panel-inventory, docs/architecture/VIRGIL.md#cowork-pattern -->
 <!-- covers-code: src/lib/storage-fsa.ts, src/panels/panel-registry.ts, editor/scripts, library/lib/skill-sync.ts -->
 
