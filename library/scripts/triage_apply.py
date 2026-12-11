@@ -958,7 +958,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
                 f"key (same work) or a new one (different work) and re-apply"
             ),
         }
-    rekeyed_from = proposed_key if citekey != proposed_key else None
+    rekeyed_from = None if citekey_matches(citekey, proposed_key) else proposed_key
     rekey_note = (
         f" [re-keyed from {proposed_key}: held by a different work]" if rekeyed_from else ""
     )

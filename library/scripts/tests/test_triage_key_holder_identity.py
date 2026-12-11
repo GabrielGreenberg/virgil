@@ -135,6 +135,15 @@ def test_relation_titleless_side_is_uncertain_never_distinct():
     _check(v.relation == "uncertain", v.reasons)
 
 
+def test_relation_identical_title_without_authors_is_same_unless_authors_clash():
+    held = {"title": TITLE_A, "year": "2001"}
+    _check(key_holder_relation({"title": TITLE_A}, "article", held, "article").relation == "same",
+           "an identical real title under the same key is the same work")
+    clash = key_holder_relation({"title": TITLE_A, "author": "Jones, Jo"}, "article",
+                                {**held, "author": "Brown, Bo"}, "article")
+    _check(clash.relation != "same", "disjoint named authors must not be read as same")
+
+
 # ── apply: a different work is re-keyed, never filed into the holder ──
 
 

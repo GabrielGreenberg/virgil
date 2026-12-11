@@ -637,6 +637,15 @@ def key_holder_relation(
     v = classify(inc, incoming_type, held, held_type)
     if v.relation != "distinct":
         return v
+    # An IDENTICAL real title under the same natural key is the same work:
+    # the key vouches for surname + year even where neither side's fields
+    # carry an author (the rules above all need one) — unless both sides DO
+    # name authors and they share no surname.
+    authors_clash = bool(fa.surnames) and bool(fb.surnames) and not _surname_match(fa, fb)
+    if fa.title_norm == fb.title_norm and not fa.generic and not authors_clash:
+        return Verdict("same", 0.85, [
+            "key holder: identical title under the same natural key",
+        ])
     jac = title_jaccard(fa.title_norm, fb.title_norm)
     prefix_hit = bool(fa.title_core) and bool(fb.title_core) and (
         fa.title_core.startswith(fb.title_core)
