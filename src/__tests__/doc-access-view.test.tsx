@@ -14,7 +14,7 @@
 //      clears the gate only on a removal that happened.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -42,6 +42,7 @@ import {
   classifyDocLoadFailure,
   probeDocFolder,
   getDocLoadFailure,
+  publishDocLoadFailure,
   __resetDocLoadFailuresForTests,
   type DocLoadFailure,
 } from "@/lib/doc-load-failure";
@@ -199,6 +200,74 @@ describe("CHECK: useDocAccessCheck", () => {
   });
 });
 
+describe("KEYED: the access state is per paper (task 1777)", () => {
+  it("on the switch render A(granted) → B, B reads loading — never A's granted", async () => {
+    h.lookup.set("a", async () => dir("A"));
+    let releaseB: (v: unknown) => void = () => {};
+    h.lookup.set("b", () => new Promise((r) => (releaseB = r)));
+    const seen: Array<{ id: string; state: DocPermState }> = [];
+    const { result, rerender } = renderHook(
+      ({ id }) => {
+        const r = useDocAccessCheck(id, "main.tex");
+        seen.push({ id, state: r.docPermState });
+        return r;
+      },
+      { initialProps: { id: "a" } },
+    );
+    await waitFor(() => expect(result.current.docPermState).toBe("granted"));
+    seen.length = 0;
+    rerender({ id: "b" });
+    // The VERY FIRST render for B — before any effect — is not granted.
+    expect(seen[0]).toEqual({ id: "b", state: "loading" });
+    expect(seen.every((s) => s.state !== "granted")).toBe(true);
+    expect(
+      resolveDocAccessView({
+        hasDoc: true,
+        docPermState: seen[0].state,
+        handle: result.current.handle,
+        loadFailure: null,
+      }).kind,
+    ).toBe("loading");
+    releaseB(dir("B"));
+    await waitFor(() => expect(result.current.docPermState).toBe("granted"));
+  });
+
+  it("granting after a published permission failure → editor (Allow re-measures)", async () => {
+    h.perm = "prompt";
+    h.lookup.set("d", async () => dir("D"));
+    const { result } = renderHook(() => useDocAccessCheck("d", "main.tex"));
+    await waitFor(() => expect(result.current.docPermState).toBe("needs-grant"));
+    // A load that raced the check published a permission refusal.
+    publishDocLoadFailure("d", { kind: "permission", detail: "" });
+    act(() => result.current.markGranted());
+    expect(result.current.docPermState).toBe("granted");
+    expect(getDocLoadFailure("d")).toBeNull();
+    expect(
+      resolveDocAccessView({
+        hasDoc: true,
+        docPermState: result.current.docPermState,
+        handle: result.current.handle,
+        loadFailure: getDocLoadFailure("d"),
+      }).kind,
+    ).toBe("editor");
+  });
+
+  it("a grant is the paper's own: A's grant does not carry to B", async () => {
+    h.perm = "prompt";
+    h.lookup.set("a", async () => dir("A"));
+    h.lookup.set("b", () => new Promise(() => {}));
+    const { result, rerender } = renderHook(
+      ({ id }) => useDocAccessCheck(id, "main.tex"),
+      { initialProps: { id: "a" } },
+    );
+    await waitFor(() => expect(result.current.docPermState).toBe("needs-grant"));
+    act(() => result.current.markGranted());
+    expect(result.current.docPermState).toBe("granted");
+    rerender({ id: "b" });
+    expect(result.current.docPermState).toBe("loading");
+  });
+});
+
 describe("PHASE: classify a NotFound by where it was raised", () => {
   it("file phase → tex-missing; folder phase → folder-missing", () => {
     expect(classifyDocLoadFailure(domErr("NotFoundError"), "file").kind).toBe("tex-missing");
@@ -234,6 +303,14 @@ describe("WIRING: EditorLayout reads the one resolver", () => {
     // The old per-site conjunctions are gone.
     expect(src).not.toMatch(/docPermState === "needs-grant" && activeDocHandle/);
     expect(src).not.toMatch(/docPermState === "granted" && activeLoadFailure/);
+  });
+
+  it("both gates are keyed by the paper, so one paper's error/busy never shows on the next (task 1777)", () => {
+    expect(src).toMatch(/<DocPermissionGate\s+key=\{currentDocId\}/);
+    expect(src).toMatch(/<DocUnreachableGate\s+key=\{currentDocId\}/);
+    // The raw state setter is not handed out: the grant goes through the
+    // per-paper door that also clears the standing failure.
+    expect(src).not.toMatch(/setDocPermState/);
   });
 
   it("Remove clears the gate only when deleteFile says the paper was forgotten", () => {

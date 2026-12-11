@@ -18,10 +18,20 @@
  *     throwing lookup publishes its classified failure, and a successful one
  *     clears whatever stood before.
  *
- * In dev-storage mode there is no folder: the check is always `granted`.
+ * Task 1777 — the STATE is held with its doc id too, exactly like the handle.
+ * A state answered for another paper reads as `loading`, so on the render
+ * where the active paper changes A(granted) → B, B is not `granted` on A's
+ * word: nothing of B's (pipeline, `useDocument` load) mounts before B's own
+ * check has answered. The grant door (`markGranted`) is per-paper too, and it
+ * clears the paper's standing load failure — granting re-mounts and re-loads
+ * the paper, which re-measures it, so a failure published before the grant
+ * (e.g. a `permission` refusal) cannot turn "Allow" into an unreachable gate.
+ *
+ * In dev-storage mode there is no folder: the check is always `granted`, and a
+ * switch reads `granted` from its first render (nothing to wait for).
  */
 
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { queryRW, type PermState } from "@/lib/fsa-permissions";
 import { getDocHandle } from "@/lib/doc-index";
 import {
@@ -33,8 +43,13 @@ import { NO_HANDLE_FAILURE, type DocPermState } from "@/lib/doc-access-view";
 import { isDevStorage } from "@/lib/storage-mode";
 
 export interface DocAccessCheck {
+  /** The access state answered FOR `docId` — `loading` until this paper's
+   *  own check answers (never a previous paper's state). */
   docPermState: DocPermState;
-  setDocPermState: Dispatch<SetStateAction<DocPermState>>;
+  /** The user granted this paper's folder (the permission gate's click):
+   *  call it `granted` and clear its standing load failure, so the re-mounted
+   *  pane's load is what re-measures it. */
+  markGranted: () => void;
   /** The handle resolved for `docId` — null until resolved, and null for any
    *  other doc. */
   handle: FileSystemDirectoryHandle | null;
@@ -46,7 +61,11 @@ export function useDocAccessCheck(
   docId: string | null,
   texFilename: string | null,
 ): DocAccessCheck {
-  const [docPermState, setDocPermState] = useState<DocPermState>("loading");
+  // Task 1777: the state carries the doc it was answered for (see header).
+  const [checked, setChecked] = useState<{
+    docId: string | null;
+    state: DocPermState;
+  } | null>(null);
   const [resolved, setResolved] = useState<{
     docId: string;
     handle: FileSystemDirectoryHandle;
@@ -55,7 +74,7 @@ export function useDocAccessCheck(
 
   useEffect(() => {
     if (!docId) {
-      setDocPermState("no-handle");
+      setChecked({ docId, state: "no-handle" });
       setResolved(null);
       return;
     }
@@ -63,11 +82,11 @@ export function useDocAccessCheck(
       // No folder to probe: a check (incl. "Try again") clears any standing
       // load failure and lets the pane remount and load afresh.
       publishDocLoadFailure(docId, null);
-      setDocPermState("granted");
+      setChecked({ docId, state: "granted" });
       return;
     }
     let cancelled = false;
-    setDocPermState("loading");
+    setChecked({ docId, state: "loading" });
     (async () => {
       let handle: FileSystemDirectoryHandle | undefined;
       try {
@@ -79,14 +98,14 @@ export function useDocAccessCheck(
         if (cancelled) return;
         setResolved(null);
         publishDocLoadFailure(docId, classifyDocLoadFailure(err));
-        setDocPermState("no-handle");
+        setChecked({ docId, state: "no-handle" });
         return;
       }
       if (cancelled) return;
       if (!handle) {
         setResolved(null);
         publishDocLoadFailure(docId, NO_HANDLE_FAILURE);
-        setDocPermState("no-handle");
+        setChecked({ docId, state: "no-handle" });
         return;
       }
       setResolved({ docId, handle });
@@ -99,7 +118,7 @@ export function useDocAccessCheck(
         console.error("Failed to query doc permission:", err);
         if (cancelled) return;
         publishDocLoadFailure(docId, null);
-        setDocPermState("needs-grant");
+        setChecked({ docId, state: "needs-grant" });
         return;
       }
       if (cancelled) return;
@@ -118,7 +137,7 @@ export function useDocAccessCheck(
         // Granting re-mounts and re-loads the paper, which re-measures it.
         publishDocLoadFailure(docId, null);
       }
-      setDocPermState(state === "granted" ? "granted" : "needs-grant");
+      setChecked({ docId, state: state === "granted" ? "granted" : "needs-grant" });
     })();
     return () => {
       cancelled = true;
@@ -126,6 +145,19 @@ export function useDocAccessCheck(
   }, [docId, texFilename, attempt]);
 
   const recheck = useCallback(() => setAttempt((n) => n + 1), []);
+  const markGranted = useCallback(() => {
+    if (!docId) return;
+    publishDocLoadFailure(docId, null);
+    setChecked({ docId, state: "granted" });
+  }, [docId]);
   const handle = resolved && resolved.docId === docId ? resolved.handle : null;
-  return { docPermState, setDocPermState, handle, recheck };
+  const docPermState: DocPermState =
+    checked && checked.docId === docId
+      ? checked.state
+      : !docId
+        ? "no-handle"
+        : isDevStorage
+          ? "granted"
+          : "loading";
+  return { docPermState, markGranted, handle, recheck };
 }
