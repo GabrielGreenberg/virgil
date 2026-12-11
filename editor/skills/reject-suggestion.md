@@ -87,8 +87,12 @@ it done (`close_source_todo`, task 1043). Don't "symmetrise" the two.
 - **Rejectable** — `revision-suggestion` (in `revisions.json`) and
   `cutter-suggestion` (in `cutter.json`), in a status whose verdict is
   **proceed**.
-- **Refused** — any non-suggestion kind, and a status whose verdict is
-  `refuse-terminal` (`accepted`) or `refuse-applied` (`applied`).
+- **Refused** — any non-suggestion kind, a status whose verdict is
+  `refuse-terminal` (`accepted`) or `refuse-applied` (`applied`), and a
+  proposal **archived in place** (`archived: true` — the app's Archive button):
+  "restore it before rejecting it", the rule every card op but restore keeps
+  (`apply_response.IN_PLACE_ARCHIVED_POLICY`, task 1782). Use
+  [`restore-card`](restore-card.md) first if the user means it.
 
 > **This skill OWNS the `status` transition** (with
 > [`accept-suggestion`](accept-suggestion.md)). `edit-card` refuses
