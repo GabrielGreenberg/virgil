@@ -244,7 +244,30 @@ Path(dig, "2026-08-17.md").write_text(
 reflect(mem, sb, "draft-footnote", "-", "--tag", "late tag",
         now="2026-08-17T07:00:00")
 check(select(mem, dig, now="2026-08-18T05:59:00")["memoCount"] == 0,
-      "a legacy bare-path `consumed` entry still excludes the memo at any content")
+      "a legacy bare-path `consumed` entry excludes an edit made BEFORE the first "
+      "content-addressed night (the pre-1764 residual)")
+
+# Task 1783: the bare entry is BOUNDED. The first content-addressed night pins
+# the memo at its current content (`seeded`), and from then on a later edit —
+# a `--fix-now` promotion rewriting the same file in place — is read.
+dream(mem, dig, "digest", now="2026-08-18T06:00:00")
+seed = digest_fm(dig, "2026-08-18.md")
+check(paths(seed["seeded"]) == [M] and hashed(seed["seeded"]),
+      "the first content-addressed night seeds the bare-covered memo as path@hash")
+check(paths(seed["consumed"]) == [], "…without reading it")
+check(select(mem, dig, now="2026-08-19T05:59:00")["memoCount"] == 0,
+      "after the seed, the unchanged memo stays excluded")
+reflect(mem, sb, "draft-footnote", "-", "--tag", "promote it",
+        "--fix-now", now="2026-08-17T08:00:00")
+promoted = select(mem, dig, now="2026-08-19T06:30:00")
+check([m["path"] for m in promoted["memos"]] == [M],
+      "an edit AFTER the seed night re-selects the bare-consumed memo "
+      f"(got {[m['path'] for m in promoted['memos']]})")
+check(any(m["path"] == M for m in promoted["flagged"]),
+      "…read as FLAGGED (the --fix-now promotion)")
+dream(mem, dig, "digest", now="2026-08-19T07:00:00")
+check(select(mem, dig, now="2026-08-20T05:59:00")["memoCount"] == 0,
+      "…and once consumed at its new content it is not read again")
 
 
 print(f"\n{PASS} passed, {FAIL} failed")
