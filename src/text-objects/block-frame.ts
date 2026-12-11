@@ -206,7 +206,10 @@ export interface BlockFrame {
    *     do both fall back to the band MIDDLE.
    *   • a markerless container (`<ul>`/`<ol>`) → its first row's ink is its
    *     ITEM's bullet: same row, same boundary, one step outboard anchor.
-   *   • everything else → `contentLeft` (the prose itself is the ink).
+   *   • everything else → the ink of the FIRST LINE's row (task 1771): the
+   *     prose itself (`contentLeft`) unless the first-line descent passed
+   *     through a marker-bearing row of this block — a quote opening with a
+   *     list or an example — in which case that row's marker is the ink.
    */
   inkLeft: number;
   /**
@@ -759,6 +762,7 @@ export function resolveMarkerGeometry(
   kind: string | null,
   contentLeft: number,
   trackWidthPx: number,
+  target: HTMLElement = el,
 ): MarkerGeometry {
   switch (kind) {
     case "exampleBlock":
@@ -827,9 +831,67 @@ export function resolveMarkerGeometry(
         columnRight: parentMarkerColumnHost(el) ? blockLeft : null,
       };
     }
-    default:
-      return { markerLeft: contentLeft, inkLeft: contentLeft, columnRight: null };
+    default: {
+      // "Ink is whatever sits on the first line's row" (task 1771). The
+      // content edge already FOLLOWS the first-line descent
+      // (`resolveFirstLineTarget`) — since task 1138 a quote opening with a
+      // list descends `ul → li → p`, so `contentLeft` is the inner `<p>`'s
+      // left, INSIDE that item's marker band. The ink boundary must follow the
+      // SAME descent, or the `1.`/`10.`/`(n)` glyph on that row is never
+      // counted as ink and the handle (task 382's invariant) paints on it.
+      // The anchor stays the block's own: only the boundary moves.
+      const row = outermostMarkerRow(el, target);
+      if (!row) {
+        return { markerLeft: contentLeft, inkLeft: contentLeft, columnRight: null };
+      }
+      const rowInk = resolveMarkerGeometry(
+        row.el,
+        row.kind,
+        contentLeft,
+        trackWidthPx,
+      ).inkLeft;
+      return {
+        markerLeft: contentLeft,
+        inkLeft: Math.min(contentLeft, rowInk),
+        columnRight: null,
+      };
+    }
   }
+}
+
+/**
+ * Kinds that paint their OWN marker glyph on their first row — the kinds whose
+ * arm in {@link resolveMarkerGeometry} measures a marker rather than answering
+ * `contentLeft`. A block whose first-line descent passes through one of these
+ * shares that row, and so shares its ink.
+ */
+const ROW_MARKER_KINDS = new Set<string>([
+  "listItem",
+  "exampleBlock",
+  "exampleItem",
+]);
+
+/**
+ * The OUTERMOST marker-bearing row strictly between `el` and its first-line
+ * `target` — outermost because the row's markers stack left-to-right from the
+ * outside in (an example's `(n)` sits left of its item's `a.`), so the
+ * outermost one is the row's leftmost ink. `null` when the descent passed
+ * through none (a paragraph, a plain-prose quote, or `target === el`).
+ *
+ * O(descent depth): one parent walk from `target` up to `el`, no layout read.
+ * The descent depth is bounded by `MAX_CONTAINER_DESCENT` upstream.
+ */
+function outermostMarkerRow(
+  el: HTMLElement,
+  target: HTMLElement,
+): { el: HTMLElement; kind: string } | null {
+  if (target === el || !el.contains(target)) return null;
+  let found: { el: HTMLElement; kind: string } | null = null;
+  for (let n = target.parentElement; n && n !== el; n = n.parentElement) {
+    const k = n.getAttribute("data-text-object-kind");
+    if (k && ROW_MARKER_KINDS.has(k)) found = { el: n, kind: k };
+  }
+  return found;
 }
 
 /**
@@ -953,6 +1015,7 @@ export function resolveBlockFrame(el: HTMLElement): BlockFrame {
     kind,
     contentLeft,
     trackWidthPx,
+    target,
   );
   // Task 526 — the margin's outboard occupant. `el` is the `[data-uuid]` block
   // element, which for both renderers is the chevron's positioning origin, so
