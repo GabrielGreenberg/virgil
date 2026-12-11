@@ -54,6 +54,7 @@ import {
 import type { CompileResult } from "@/lib/compile/compile-types";
 import {
   compilePackageName,
+  describeCompileError,
   describeCompileOutcome,
 } from "@/lib/compile/compile-outcome";
 import { decodeTexBytes } from "@/lib/compile/decode-source";
@@ -144,20 +145,30 @@ export async function runCompileForDoc(docId: string, deps: RunCompileDeps): Pro
                 );
               } catch (err) {
                 if (isStalePipelineError(err)) {
-                  finishCompile(docId, "error", "The document was closed — compile stopped.");
+                  finishCompile(
+                    docId,
+                    "error",
+                    describeCompileError("The document was closed — compile stopped."),
+                  );
                   return;
                 }
                 throw err;
               }
               if (outcome === "no-handle") {
-                finishCompile(docId, "error", "No document handle — compile stopped.");
+                finishCompile(
+                  docId,
+                  "error",
+                  describeCompileError("No document handle — compile stopped."),
+                );
                 return;
               }
               if (outcome === "undecodable") {
                 finishCompile(
                   docId,
                   "error",
-                  "The document's .tex is no longer valid UTF-8, so its \\documentclass couldn't be changed — compile stopped.",
+                  describeCompileError(
+                    "The document's .tex is no longer valid UTF-8, so its \\documentclass couldn't be changed — compile stopped.",
+                  ),
                 );
                 return;
               }
@@ -266,12 +277,11 @@ export async function runCompileForDoc(docId: string, deps: RunCompileDeps): Pro
     // for a compile that has already ended. The service publishes its own
     // outcome for every result it returns; this is the throw path it cannot
     // see (a storage read that failed, a stale-pipeline abort).
-    finishCompile(docId, "error", err instanceof Error ? err.message : String(err));
-    void alert({
-      title: "Compile failed",
-      message: err instanceof Error ? err.message : String(err),
-      tone: "danger",
-    });
+    // The `error` outcome is worded by the ONE vocabulary too (task 1784):
+    // the pane and the dialog render the same view.
+    const view = describeCompileError(err instanceof Error ? err.message : String(err));
+    finishCompile(docId, "error", view);
+    void alert({ title: view.title, message: view.message, tone: view.tone });
   } finally {
     // A run the doc's identity did not outlive: its terminal progress record
     // describes the discarded paper, so the fresh one goes back to idle.

@@ -36,6 +36,7 @@
  */
 
 import { registerDocForget } from "@/lib/doc-forget";
+import type { CompileOutcomeView } from "./compile-outcome";
 
 /** What the compile is currently doing, in the user's terms. */
 export type CompilePhase =
@@ -101,8 +102,13 @@ export interface CompileProgress {
   attempt: number;
   /** Set only when `phase === "done"`. */
   outcome: CompileOutcome | null;
-  /** A one-line, user-facing account of a non-ok outcome. */
-  message: string | null;
+  /**
+   * The user-facing account of a non-ok outcome — the WHOLE view the ONE
+   * outcome vocabulary (`compile-outcome.ts`) produced, title and tone
+   * included, so the PDF pane renders it rather than re-framing a bare
+   * message with words of its own (task 1784). `null` for ok / cancelled.
+   */
+  view: CompileOutcomeView | null;
 }
 
 export const IDLE_PROGRESS: CompileProgress = {
@@ -115,7 +121,7 @@ export const IDLE_PROGRESS: CompileProgress = {
   totalPasses: 0,
   attempt: 1,
   outcome: null,
-  message: null,
+  view: null,
 };
 
 const byDoc = new Map<string, CompileProgress>();
@@ -211,12 +217,12 @@ export const FETCH_QUIET_MS = 1000;
 export function finishCompile(
   docId: string,
   outcome: CompileOutcome,
-  message?: string | null,
+  view?: CompileOutcomeView | null,
 ): void {
   update(docId, {
     phase: "done",
     outcome,
-    message: message ?? null,
+    view: view ?? null,
     currentAsset: null,
   });
 }

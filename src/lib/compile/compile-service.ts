@@ -350,7 +350,7 @@ class CompileService {
       finishCompile(
         input.docId,
         finished.status === "ok" ? "ok" : finished.status,
-        describeCompileOutcome(finished)?.message ?? null,
+        describeCompileOutcome(finished),
       );
       return finished;
     }
