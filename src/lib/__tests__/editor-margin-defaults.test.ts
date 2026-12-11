@@ -63,4 +63,13 @@ describe("DEFAULT_EDITOR_MARGINS (task 1691)", () => {
       .map((f) => path.relative(SRC, f));
     expect(offenders).toEqual([]);
   });
+
+  it("CENSUS: STYLE_GUIDE prose restates no `--editor-p*` default length (task 1774)", () => {
+    // The guide said "--editor-pl, default 88px" long after 155 shipped. Prose
+    // names the door (`DEFAULT_EDITOR_MARGINS`), never a number.
+    const guide = readFileSync(path.join(SRC, "STYLE_GUIDE.md"), "utf-8");
+    expect(guide, "non-vacuous: the guide still names the var").toMatch(/--editor-pl\b/);
+    const re = /--editor-p[lrtb]\b[^\n]{0,40}?\bdefault(?:s|ed)?\b[^\n]{0,12}?\d+\s*px/g;
+    expect(guide.match(re) ?? []).toEqual([]);
+  });
 });
