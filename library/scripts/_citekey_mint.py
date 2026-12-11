@@ -98,7 +98,38 @@ def mint_distinct_key(base: str, fields: dict[str, str], taken: set[str]) -> str
             taken.add(normalize_key(cand))
             return cand
     n = 2
-    while f"{base}z{n}" in taken:
+    while normalize_key(f"{base}z{n}") in taken:
         n += 1
-    taken.add(f"{base}z{n}")
+    taken.add(normalize_key(f"{base}z{n}"))
     return f"{base}z{n}"
+
+
+def _ladder(base: str, fields: dict[str, str]):
+    """`base`, then `candidate_keys`, then the unbounded `<base>z{n}` tail."""
+    yield base
+    yield from candidate_keys(base, fields)
+    n = 2
+    while True:
+        yield f"{base}z{n}"
+        n += 1
+
+
+def settle_key(base: str, fields: dict[str, str], relation_of) -> tuple[str, str, list[tuple[str, str]]]:
+    """Walk the ladder for a work whose natural key is `base`, asking each
+    rung's HOLDER whether it is this work (task 1785 — the library-level
+    intake door; `mint_distinct_key` is the paper-local one).
+
+    `relation_of(key)` answers `"free"` (nothing holds it), `"same"` (it holds
+    THIS work), `"distinct"` (it holds a provably different work) or
+    `"uncertain"`. The walk stops at the first `free` / `same` / `uncertain`
+    rung and passes every `distinct` one. Returns
+    `(key, relation, passed)` where `passed` lists the `(key, "distinct")`
+    rungs stepped over. Idempotent: re-dropping a work that was re-keyed
+    lands on the rung it was given, because that rung now answers `same`."""
+    passed: list[tuple[str, str]] = []
+    for key in _ladder(base, fields):
+        rel = relation_of(key)
+        if rel != "distinct":
+            return key, rel, passed
+        passed.append((key, rel))
+    raise AssertionError("unreachable: the z-tail is unbounded")

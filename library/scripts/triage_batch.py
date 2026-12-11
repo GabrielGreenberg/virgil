@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -35,7 +36,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from work_identity import norm_year  # noqa: E402  (task 1485: one year parser)
+from work_identity import key_holder_relation, norm_year  # noqa: E402  (task 1485; task 1785)
 from triage_row import (  # noqa: E402  (task 1741: content-derived flags)
     DEGENERATE_CITEKEY_RE,
     METADATA_FLAG,
@@ -651,6 +652,68 @@ def _propose_citekey(lastname: str, year: str, title: str, fallback: str) -> str
     return fallback
 
 
+def flag_held_keys(rows: list[dict[str, Any]], library: Path, catalog: dict) -> None:
+    """Raise `citekey-exists` on a source-file row whose proposed key is
+    already HELD — in master.bib, the catalog, `papers/`, or by an EARLIER row
+    of this same batch (task 1785; the `.bib` fan-out raises it in
+    `triage_bib`). The note says what apply will do with it, from the same
+    identity question apply asks (`work_identity.key_holder_relation`): a
+    reviewer sees the collision instead of a same-work presumption."""
+    import unicodedata
+    from _tools import read_master_bib
+
+    def nfc(k: str) -> str:
+        return unicodedata.normalize("NFC", k or "")
+
+    master = {nfc(k): v for k, v in read_master_bib(library / "master.bib").items()}
+    cat = {nfc(e.get("citekey", "")): e for e in catalog.get("entries", [])}
+    papers = library / "papers"
+    folders = {nfc(f) for f in os.listdir(papers)} if papers.is_dir() else set()
+    earlier: dict[str, dict[str, Any]] = {}
+    verdict_note = {
+        "same": "the same work — apply fills the gap or supersedes by format",
+        "distinct": "a DIFFERENT work — apply re-keys this row down the ladder",
+        "uncertain": "not confirmably this work — apply parks it in _pending/",
+    }
+    for row in rows:
+        flags = row.setdefault("flags", [])
+        if "bib-only" in flags or "variant-copy" in flags:
+            continue
+        ck = nfc(row.get("proposedCitekey") or "")
+        if not ck:
+            continue
+        fields = row.get("proposedFields") or {}
+        rtype = row.get("proposedType") or "article"
+        if ck in earlier:
+            prior = earlier[ck]
+            where = f"row {prior.get('filename')!r} of this batch"
+            h_type, h_fields = prior.get("proposedType") or "article", prior.get("proposedFields") or {}
+        elif ck in master:
+            where, h_type, h_fields = "master.bib", master[ck].get("type", "misc"), master[ck].get("fields", {}) or {}
+        elif ck in cat:
+            c = cat[ck]
+            authors = c.get("authors")
+            where, h_type = "the catalog", "misc"
+            h_fields = {
+                "title": c.get("title") or "",
+                "author": " and ".join(a for a in authors if a) if isinstance(authors, list) else str(authors or ""),
+                "year": str(c.get("year") or ""),
+            }
+        elif ck in folders:
+            where, h_type, h_fields = "papers/", None, None
+        else:
+            earlier[ck] = row
+            continue
+        flags.append("citekey-exists")
+        if h_type is None:
+            relation = "uncertain"
+        else:
+            relation = key_holder_relation(fields, rtype, h_fields, h_type).relation
+        row.setdefault("notes", []).append(
+            f"citekey {ck!r} is already held ({where}); its holder reads as {verdict_note[relation]}"
+        )
+
+
 def triage_one(path: Path, library: Path, catalog: dict) -> dict[str, Any]:
     filename = path.name
     ext = path.suffix.lower().lstrip(".")
@@ -1208,6 +1271,8 @@ def main() -> int:
             _marker_rescue_row(row, path, library, catalog)
             rescued += 1
         print(f"marker-rescue: ran on {rescued} rows", file=sys.stderr)
+
+    flag_held_keys(rows, library, catalog)
 
     output = "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n"
     if args.output == "-":

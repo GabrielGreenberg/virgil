@@ -113,7 +113,10 @@ directory).
      `needs-metadata`, `variant-copy`, `whole-handbook`, `sep`,
      `preprint`, `unsupported-ext`, `error`, and the `.bib` family
      (`bib-only`, `citekey-exists`, `bib-manuscript`, `bib-no-citekey`,
-     `bib-unsafe-citekey`, `bib-parse-failed`). **A flag you have not seen before is a known
+     `bib-unsafe-citekey`, `bib-parse-failed`). `citekey-exists` also fires
+     on a PDF/DOCX/TeX row whose key is already held (or proposed by an
+     earlier row of this batch); its note says whether apply will read the
+     holder as the same work, re-key the row, or park it. **A flag you have not seen before is a known
      state, not an anomaly** — group it with the rest and say what it is.
    - `proposedFields`: bib-stub fields (title, doi, isbn, url, etc.)
    - `proposedBibState` (bib-only rows only): `"unverified"` or `"manuscript"`
