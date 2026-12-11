@@ -347,9 +347,10 @@ const LEDGER: Record<string, Row> = {
       "document.mousemove",
       "window.scroll",
       "window.resize",
+      "window.blur",
       "document.selectionchange",
     ],
-    why: "hover/scroll/resize gated on visibility; the pair is the grab drag, and the capture keydown is that press's Escape cancel (task 1444) — all three armed only by a press on THIS pane's handle; selectionchange bails unless the range is inside this editor",
+    why: "hover/scroll/resize gated on visibility; blur (with the root element's mouseleave, unseen by this needle) is the pointer-exit release of the hover memory, also visibility-gated (task 1773); the pair is the grab drag, and the capture keydown is that press's Escape cancel (task 1444) — all three armed only by a press on THIS pane's handle; selectionchange bails unless the range is inside this editor",
   },
 };
 
