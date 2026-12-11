@@ -220,7 +220,7 @@ describe("task 575 — the loop records WHY it stopped", () => {
     expect(result.assetsFetched).toBe(40);
     expect(result.stop).toBe("hang");
     const p = getCompileProgress(DOC);
-    expect(p.message).not.toMatch(/still downloading|press compile again to continue|carry on/i);
+    expect(p.view?.message).not.toMatch(/still downloading|press compile again to continue|carry on/i);
   });
 
   it("a timeout still downloading when the attempts ran out is recorded as productive", async () => {
@@ -230,7 +230,8 @@ describe("task 575 — the loop records WHY it stopped", () => {
       svc.compile({ files: texFile(), mainTexFilename: "main.tex", docId: DOC }),
     );
     expect(result.stop).toBe("productive-timeout");
-    expect(getCompileProgress(DOC).message).toMatch(/carry on/i);
+    expect(getCompileProgress(DOC).view?.message).toMatch(/carry on/i);
+    expect(getCompileProgress(DOC).view?.title).toBe("Still downloading LaTeX packages");
   });
 
   it("a compile that did not time out is recorded as settled", async () => {
@@ -282,7 +283,7 @@ describe("task 454 — the compile has a voice", () => {
     const p = getCompileProgress(DOC);
     expect(p.phase).toBe("done");
     expect(p.outcome).toBe("timeout");
-    expect(p.message).toBeTruthy();
+    expect(p.view?.message).toBeTruthy();
   });
 
   it("keeps each document's progress separate", async () => {

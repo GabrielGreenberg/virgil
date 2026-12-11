@@ -7,6 +7,7 @@ import {
   subscribeCompileProgress,
   type CompileProgress,
 } from "@/lib/compile/compile-progress";
+import { describeCompileError } from "@/lib/compile/compile-outcome";
 import { useViewLifetime } from "@/hooks/useViewLifetime";
 import { countNoun } from "@/lib/count-noun";
 
@@ -204,16 +205,17 @@ export function CompilePaneStatus({ docId }: { docId: string | null }) {
   }
 
   if (failed) {
+    // The words are the ONE outcome vocabulary's, title AND message (task
+    // 1784): this pane adds no heading and no call to action of its own —
+    // every message already says what to do, so a footer only repeated it, and
+    // a fixed "didn't produce a PDF" heading contradicted "Still downloading".
+    // A record finished without a view gets the vocabulary's generic failure.
+    const outcomeView = progress.view ?? describeCompileError();
     return (
       <div className="flex flex-1 items-center justify-center">
         <div className="text-center text-ink-body p-8 max-w-md" role="alert">
-          <p className="text-lg mb-2">Compile didn&rsquo;t produce a PDF</p>
-          {progress.message && (
-            <p className="text-sm text-ink-muted break-words">{progress.message}</p>
-          )}
-          <p className="text-sm text-ink-muted mt-3">
-            Press Compile to try again.
-          </p>
+          <p className="text-lg mb-2">{outcomeView.title}</p>
+          <p className="text-sm text-ink-muted break-words">{outcomeView.message}</p>
         </div>
       </div>
     );

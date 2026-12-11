@@ -184,8 +184,34 @@ describe("task 575 — CENSUS: one speller for the outcome words", () => {
     expect(SERVICE).not.toMatch(/result\.assetsFetched\s*\?\?\s*0\)\s*>\s*0/);
   });
 
+  // Task 1784: a reader that writes DIFFERENT words is invisible to needles
+  // drawn from the vocabulary's own sentences — so the pane, and the hook's
+  // throw path, are held by needles of their own.
+  const PANE = read("src/components/CompilePaneStatus.tsx");
+
+  it("the PDF pane frames no outcome with a heading or call to action of its own", () => {
+    expect(PANE).not.toMatch(/didn(.|&rsquo;)t produce a PDF/);
+    expect(PANE).not.toMatch(/try again/i);
+    expect(PANE).not.toMatch(/progress\.message/);
+    // It renders the vocabulary's view: title and message.
+    expect(PANE).toMatch(/\.title\}/);
+    expect(PANE).toMatch(/from "@\/lib\/compile\/compile-outcome"/);
+  });
+
+  it("the compile run words its throw path through the vocabulary", () => {
+    expect(HOOK).not.toMatch(/title:\s*"Compile failed"/);
+    expect(HOOK).not.toMatch(/finishCompile\(\s*docId,\s*"error",\s*["'`]/);
+    expect(HOOK).not.toMatch(/finishCompile\(\s*docId,\s*"error",\s*err\b/);
+    expect(HOOK.match(/describeCompileError\(/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+  });
+
+  it("the service hands the record the WHOLE view, not one field of it", () => {
+    expect(SERVICE).not.toMatch(/describeCompileOutcome\(finished\)\?\.message/);
+  });
+
   it("can see: the needles match the vocabulary module itself", () => {
     const VOCAB = read("src/lib/compile/compile-outcome.ts");
     for (const re of SENTENCES) expect(VOCAB, String(re)).toMatch(re);
+    expect(VOCAB).toMatch(/title: "Compile failed"/);
   });
 });

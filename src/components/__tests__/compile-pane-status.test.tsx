@@ -22,8 +22,11 @@ import {
   notePass,
   noteQueued,
 } from "@/lib/compile/compile-progress";
+import { describeCompileError, describeCompileOutcome } from "@/lib/compile/compile-outcome";
+import type { CompileResult } from "@/lib/compile/compile-types";
 
 const DOC = "doc-pane";
+const BASE: CompileResult = { status: "ok", log: "", ranPasses: 1, bibtexStatus: "absent" };
 
 afterEach(() => {
   cleanup();
@@ -65,10 +68,11 @@ describe("the PDF pane always says which of the three states it is in", () => {
 
   it("a FAILED compile shows what happened, not the generic prompt", () => {
     beginCompile(DOC);
-    finishCompile(DOC, "timeout", "Still downloading LaTeX packages (48 so far).");
+    finishCompile(DOC, "failed", describeCompileOutcome({ ...BASE, status: "failed" }));
     render(<CompilePaneStatus docId={DOC} />);
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.getByText(/Still downloading LaTeX packages \(48 so far\)/)).toBeTruthy();
+    expect(screen.getByText("Compile failed")).toBeTruthy();
+    expect(screen.getByText(/See the Errors panel/)).toBeTruthy();
     // The pre-454 words must NOT be what a failure shows — that is the defect.
     expect(screen.queryByText("No compiled PDF")).toBeNull();
   });
@@ -158,7 +162,7 @@ describe("task 855 — the record says what the user is waiting on NOW", () => {
 describe("task 1091 — a queued compile says it is waiting", () => {
   it("replaces a previous failure with the waiting line (empty pane)", () => {
     beginCompile(DOC);
-    finishCompile(DOC, "failed", "Undefined control sequence.");
+    finishCompile(DOC, "failed", describeCompileOutcome({ ...BASE, status: "failed" }));
     noteQueued(DOC);
     render(<CompilePaneStatus docId={DOC} />);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -173,5 +177,57 @@ describe("task 1091 — a queued compile says it is waiting", () => {
     expect(screen.getByRole("status").textContent).toMatch(
       /Waiting for another paper.s compile to finish/,
     );
+  });
+});
+
+/**
+ * TASK 1784 — the pane renders the ONE outcome vocabulary's view WHOLE: its
+ * title as the heading, its message once, and no call to action of its own.
+ */
+describe("task 1784 — the pane renders the vocabulary's title and message", () => {
+  const countText = (re: RegExp) =>
+    (document.body.textContent ?? "").match(new RegExp(re.source, "gi"))?.length ?? 0;
+
+  it("a productive timeout is headed 'Still downloading', and says what to do once", () => {
+    beginCompile(DOC);
+    finishCompile(
+      DOC,
+      "timeout",
+      describeCompileOutcome({
+        ...BASE,
+        status: "timeout",
+        stop: "productive-timeout",
+        assetsFetched: 48,
+      }),
+    );
+    render(<CompilePaneStatus docId={DOC} />);
+    expect(screen.getByText("Still downloading LaTeX packages")).toBeTruthy();
+    expect(screen.queryByText(/didn.t produce a PDF/)).toBeNull();
+    expect(countText(/press compile/)).toBe(1);
+  });
+
+  it("a boot failure is headed by its own title, and says 'try again' once", () => {
+    beginCompile(DOC);
+    finishCompile(DOC, "boot-failed", describeCompileOutcome({ ...BASE, status: "boot-failed" }));
+    render(<CompilePaneStatus docId={DOC} />);
+    expect(screen.getByText("Compile engine failed to start")).toBeTruthy();
+    expect(countText(/try again/)).toBe(1);
+  });
+
+  it("an error record renders the vocabulary's error title and the run's reason", () => {
+    beginCompile(DOC);
+    finishCompile(DOC, "error", describeCompileError("No document handle — compile stopped."));
+    render(<CompilePaneStatus docId={DOC} />);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByText("Compile failed")).toBeTruthy();
+    expect(screen.getByText("No document handle — compile stopped.")).toBeTruthy();
+  });
+
+  it("a non-ok record finished without a view still gets the vocabulary's words", () => {
+    beginCompile(DOC);
+    finishCompile(DOC, "failed");
+    render(<CompilePaneStatus docId={DOC} />);
+    expect(screen.getByText("Compile failed")).toBeTruthy();
+    expect(screen.getByText(/See the Errors panel/)).toBeTruthy();
   });
 });

@@ -20,6 +20,12 @@ import type { CompileResult } from "./compile-types";
  * So the words live here, and they read FACTS the service recorded — the stop
  * reason (`result.stop`, set by the continuation loop that knows it) and the
  * two package lists, kept separate — never a re-inference from a total.
+ * And the view travels WHOLE (task 1784): the progress record carries the
+ * `CompileOutcomeView` itself, so the PDF pane renders this module's title AND
+ * message — it never frames them with a heading or a call to action of its own.
+ * The hook's throw path (`error`, an outcome the service never saw) is worded
+ * here too, by `describeCompileError`.
+ *
  * Pure: no React, no DOM, no engine.
  */
 
@@ -139,4 +145,19 @@ export function describeCompileOutcome(result: CompileResult): CompileOutcomeVie
         tone: "danger",
       };
   }
+}
+
+/**
+ * The account of a compile that ended on the hook's THROW path (the `error`
+ * outcome, task 1784) — a storage read that failed, a stale pipeline, a
+ * `\documentclass` swap that could not land. `reason` is the run's own one-line
+ * account of what stopped it; with none, the generic failure sentence.
+ */
+export function describeCompileError(reason?: string | null): CompileOutcomeView {
+  const trimmed = reason?.trim();
+  return {
+    title: "Compile failed",
+    message: trimmed ? trimmed : "The compile failed. See the Errors panel for details.",
+    tone: "danger",
+  };
 }
