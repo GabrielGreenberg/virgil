@@ -51,7 +51,7 @@ import {
   GRABBABLE_CHILD_SELECTOR,
   isTextLineContainer,
   MAX_CONTAINER_DESCENT,
-  measureTextWidth,
+  measureTabularTextWidth,
   resolveFirstLineTarget,
 } from "@/lib/text-metrics";
 import { FOLD_CHEVRON_NODE_TYPES } from "@/lib/node-attr-sets";
@@ -571,13 +571,28 @@ function markerProbeText(type: string, list: HTMLElement): string | null {
   }
   if (type === "decimal") {
     const ol = list as HTMLOListElement;
-    const rawStart = Number(ol.start);
-    const first = Number.isFinite(rawStart) && rawStart !== 0 ? rawStart : 1;
     const count = Math.max(list.children.length, 1);
-    // A `reversed` list counts DOWN from `start`, so its widest marker is the
-    // first one; otherwise the last.
-    const widest = ol.reversed ? first : first + count - 1;
-    return `${widest}.`;
+    const rawStart = Number(ol.start);
+    // A `reversed` list with no `start` counts down from its item count (HTML
+    // spec), while the `start` IDL still reflects the attribute default `1`.
+    const first =
+      ol.reversed && !ol.hasAttribute("start")
+        ? count
+        : Number.isFinite(rawStart) && rawStart !== 0
+          ? rawStart
+          : 1;
+    // The counters run monotonically from `first` (down for a `reversed`
+    // list, up otherwise), and an integer's printed length — digits plus any
+    // minus sign — peaks at an END of a monotone run. The UA draws `::marker`
+    // with TABULAR figures, where the widest counter is exactly the longest
+    // string ({@link measureTabularTextWidth}), so the longer endpoint IS the
+    // widest marker. Not "the last one": under proportional figures `8.` can
+    // out-measure `11.`, which is why this rule and the tabular measurement
+    // are one decision (task 1772).
+    const last = ol.reversed ? first - count + 1 : first + count - 1;
+    const a = `${first}.`;
+    const b = `${last}.`;
+    return b.length >= a.length ? b : a;
   }
   return null;
 }
@@ -599,7 +614,12 @@ function measuredMarkerInkLeft(
   const text = markerProbeText(type, list);
   // An un-modeled counter style could render anything up to its whole band.
   if (text === null) return liLeft - padLeftPx;
-  const width = measureTextWidth(text, cs);
+  // Measured the way it is DRAWN: the UA's `::marker` rule sets
+  // `font-variant-numeric: tabular-nums`, so a counter's digits are each the
+  // width of `0`. A proportional measurement came out SHORT (≈0.2em per `1`),
+  // putting `inkLeft` right of the real glyph — the unsafe direction (task
+  // 1772). A bullet has no digits, so this is its plain width.
+  const width = measureTabularTextWidth(text, cs);
   if (width === null) return null;
   const fontSizePx = parseFloat(cs.fontSize);
   const trail = Number.isFinite(fontSizePx) ? fontSizePx * MARKER_TRAIL_EM : 0;

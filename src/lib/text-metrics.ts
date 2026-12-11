@@ -111,6 +111,50 @@ export function measureTextWidth(
 }
 
 /**
+ * Rendered width (CSS px) of `text` as the browser draws it with TABULAR
+ * figures (`font-variant-numeric: tabular-nums`) — every digit the width of
+ * `"0"` — or `null` when {@link measureTextWidth} has no opinion.
+ *
+ * The case it exists for is a list counter. The UA stylesheet draws
+ * `::marker` with `font-variant-numeric: tabular-nums` (and `globals.css`
+ * does not override it), so `11.` renders as two ZERO-width digits plus a
+ * period — not as the proportional `11.` a plain canvas `measureText` returns,
+ * which in most text faces is ~0.2em per `1` SHORT (task 1772). The canvas
+ * `font` shorthand cannot carry a numeric variant, so the tabular width is
+ * MODELED from two measurements rather than requested: `digits × width("0")`
+ * plus the non-digit remainder measured as itself. Both are drawn from a
+ * bounded key space (`"0"` and a counter's suffix), so the cache stays bounded
+ * however many distinct counters a paper has.
+ *
+ * Under this model the widest counter is exactly the one with the most
+ * characters — which is what lets a caller pick "the widest marker in the
+ * list" by length alone.
+ */
+export function measureTabularTextWidth(
+  text: string,
+  cs: CSSStyleDeclaration,
+): number | null {
+  let digits = 0;
+  let rest = "";
+  for (const ch of text) {
+    if (ch >= "0" && ch <= "9") digits++;
+    else rest += ch;
+  }
+  let w = 0;
+  if (digits > 0) {
+    const zero = measureTextWidth("0", cs);
+    if (zero === null) return null;
+    w += digits * zero;
+  }
+  if (rest.length > 0) {
+    const r = measureTextWidth(rest, cs);
+    if (r === null) return null;
+    w += r;
+  }
+  return w;
+}
+
+/**
  * Pure math: given line and font metrics, return the offset from line-box
  * top to glyph cap-top. Clamped at 0 so negative-leading fonts
  * (`line-height < ascent + descent`) don't push the handle below
