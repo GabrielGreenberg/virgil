@@ -426,7 +426,8 @@ def archive_form(panel: str, card) -> str | None:
 # What each panel-gated op does with an IN-PLACE archived card whose panel the
 # op otherwise admits. `None` = admitted (restore's whole job); a string = the
 # refusal, worded as the op's own archive-panel refusal so the two forms read
-# the same to an agent. Asserted exhaustive over MUTATION_PANEL_POLICY below.
+# the same to an agent. Asserted exhaustive over MUTATION_PANEL_POLICY plus
+# KIND_GATED_MUTATION_OPS below — so no script door but restore mutates one.
 IN_PLACE_ARCHIVED_POLICY: dict[str, str | None] = {
     "update": "card $cardId is archived (in place, in $panel) — restore it before editing",
     "archive": ("card $cardId is already archived (in place, in $panel — the app's Archive "
@@ -435,6 +436,14 @@ IN_PLACE_ARCHIVED_POLICY: dict[str, str | None] = {
     "move": ("card $cardId is archived (in place, in $panel) — restore it before moving it"),
     "link": ("link refuses an archived card ($cardId, archived in place in $panel): restore "
              "it first, then link."),
+    # The KIND-gated ops (task 2026-12-11-1782): they never pass `_guard_panel`,
+    # so `_resolve_proposal` asks `_in_place_archived_refusal` itself. Without
+    # these rows an archived pending suggestion was spliced into the .tex (or
+    # rejected) and its Task closed, while it sat in the panel's Archives view.
+    "accept": ("card $cardId is archived (in place, in $panel) — restore it before "
+               "accepting it"),
+    "reject": ("card $cardId is archived (in place, in $panel) — restore it before "
+               "rejecting it"),
 }
 
 # The two refusals that are ABOUT the atom-bearing set rather than about one panel,
@@ -567,6 +576,29 @@ MUTATION_PANEL_POLICY: dict[str, _PanelPolicy] = {
 KIND_GATED_MUTATION_OPS = {"accept", "reject"}
 
 
+def _in_place_archived_refusal(op_name: str, hit, kind: str) -> str | None:
+    """The ONE sentence builder for "<op> may not touch this in-place archived
+    card": None when the card is live (or the op admits the form — restore),
+    else the op's `IN_PLACE_ARCHIVED_POLICY` refusal with the archived-WITH-text
+    snippet hint and its placeholders filled. Shared by `_guard_panel` (the
+    panel-gated ops) and `_resolve_proposal` (the kind-gated ones) — task 1782."""
+    card = hit.card if isinstance(hit.card, dict) else {}
+    if archive_form(hit.panel, card) != ARCHIVE_FORM_IN_PLACE:
+        return None
+    refusal = IN_PLACE_ARCHIVED_POLICY.get(op_name)
+    if refusal is None:
+        return None
+    # Archived WITH its text (task 1193): the card's way back is its passage's
+    # snippet — say so, or the agent restores a card whose text stays archived.
+    with_text = card_archived_with(card)
+    if with_text:
+        refusal += (f" — it was archived with its text (snippet {with_text}); restore "
+                    f"that snippet to bring both back")
+    return (refusal.replace("$kind", str(kind))
+                   .replace("$panel", str(hit.panel))
+                   .replace("$cardId", str(card.get("id"))))
+
+
 def _guard_panel(op_name: str, hit, kind: str) -> None:
     """Refuse an op whose applicability list does not admit the card's panel.
     The ONE door for "may <op> touch a card living in <panel>?" — every mutation
@@ -577,18 +609,10 @@ def _guard_panel(op_name: str, hit, kind: str) -> None:
     card = hit.card if isinstance(hit.card, dict) else {}
     in_place = archive_form(hit.panel, card) == ARCHIVE_FORM_IN_PLACE
     if hit.panel in policy.allow:
-        refusal = IN_PLACE_ARCHIVED_POLICY.get(op_name) if in_place else None
+        refusal = _in_place_archived_refusal(op_name, hit, kind)
         if refusal is None:
             return
-        # Archived WITH its text (task 1193): the card's way back is its passage's
-        # snippet — say so, or the agent restores a card whose text stays archived.
-        with_text = card_archived_with(card)
-        if with_text:
-            refusal += (f" — it was archived with its text (snippet {with_text}); restore "
-                        f"that snippet to bring both back")
-        die(refusal.replace("$kind", str(kind))
-                   .replace("$panel", str(hit.panel))
-                   .replace("$cardId", str(card.get("id"))))
+        die(refusal)
     # The op refuses this panel — unless the op is one that ADMITS an in-place
     # archived card (restore) and the card is one, in a store we write.
     if in_place and op_name in IN_PLACE_ARCHIVED_POLICY \
@@ -3403,6 +3427,12 @@ def _resolve_proposal(doc: Path, op: dict, verb: str):
                 "op": verb, "cardId": card_id, "cardKind": kind, "status": status}
     if verdict == "refuse-terminal":
         die(f"cannot {verb} {card_id}: it is already {status} (a terminal state)")
+    # An in-place archived proposal (the app's Archive button) is not live: "restore
+    # it first", the rule every panel-gated op already keeps (task 1782). Asked after
+    # the idempotent no-op above, which mutates nothing.
+    refusal = _in_place_archived_refusal(verb, hit, kind)
+    if refusal:
+        die(refusal)
     refusal = _proposal_door_refusal(kind, hit.card, verb)
     if refusal:
         die(refusal)
@@ -3559,12 +3589,16 @@ for _op, _pol in MUTATION_PANEL_POLICY.items():
 # The archived-form twin (task 2026-12-08-1733): every panel-gated op says what it
 # does with an IN-PLACE archived card, so a new op cannot silently treat a card the
 # user archived in the app as live.
-if set(IN_PLACE_ARCHIVED_POLICY) != set(MUTATION_PANEL_POLICY):
+# Since task 1782 that covers the KIND-gated ops too (accept/reject), which reach
+# the policy through `_resolve_proposal` rather than `_guard_panel`.
+_archived_policy_ops = set(MUTATION_PANEL_POLICY) | KIND_GATED_MUTATION_OPS
+if set(IN_PLACE_ARCHIVED_POLICY) != _archived_policy_ops:
     raise RuntimeError(
-        f"IN_PLACE_ARCHIVED_POLICY must classify exactly the MUTATION_PANEL_POLICY ops; "
-        f"missing {sorted(set(MUTATION_PANEL_POLICY) - set(IN_PLACE_ARCHIVED_POLICY))}, "
-        f"extra {sorted(set(IN_PLACE_ARCHIVED_POLICY) - set(MUTATION_PANEL_POLICY))} — "
-        f"task 2026-12-08-1733"
+        f"IN_PLACE_ARCHIVED_POLICY must classify exactly the MUTATION_PANEL_POLICY ops plus "
+        f"KIND_GATED_MUTATION_OPS; "
+        f"missing {sorted(_archived_policy_ops - set(IN_PLACE_ARCHIVED_POLICY))}, "
+        f"extra {sorted(set(IN_PLACE_ARCHIVED_POLICY) - _archived_policy_ops)} — "
+        f"tasks 2026-12-08-1733, 2026-12-11-1782"
     )
 
 # The field twin (task 2026-08-25-467) — a callable rather than an inline block so a

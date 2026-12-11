@@ -129,7 +129,11 @@ transaction — never hand-assemble a `texEdit` here.
   replacement on a **Cutter** suggestion is a "cut entirely" — `accept` deletes
   the span.
 - **Refused** — any non-suggestion kind; a status whose verdict is
-  `refuse-terminal` (`rejected`) or `refuse-applied` (`applied`); a
+  `refuse-terminal` (`rejected`) or `refuse-applied` (`applied`); a proposal
+  **archived in place** (`archived: true` — the app's Archive button: "restore
+  it before accepting it", the rule every card op but restore keeps —
+  `apply_response.IN_PLACE_ARCHIVED_POLICY`, task 1782; use
+  [`restore-card`](restore-card.md) first if the user means it); a
   suggestion missing `original_text`/`suggested_text`/anchor; a proposal whose
   `original_text` no longer matches the `.tex` (stale); and a **revision**
   suggestion whose replacement is empty or whitespace (task 957). A human

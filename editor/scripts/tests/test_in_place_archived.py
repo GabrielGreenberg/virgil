@@ -109,8 +109,11 @@ check(AR.archive_form("notes", {}) is None, "flagless panel card → live")
 check(AR.archive_form("archive", {}) == "snippet", "archive.json row → snippet")
 check(AR.archive_form("archive", {"archived": True}) == "snippet",
       "a set-aside archive.json row is still a snippet (its flag is the panel's own axis)")
-check(set(AR.IN_PLACE_ARCHIVED_POLICY) == set(AR.MUTATION_PANEL_POLICY),
-      "every panel-gated op classifies the in-place form")
+check(set(AR.IN_PLACE_ARCHIVED_POLICY)
+      == set(AR.MUTATION_PANEL_POLICY) | AR.KIND_GATED_MUTATION_OPS,
+      "every panel-gated AND kind-gated op classifies the in-place form")
+check({o for o, v in AR.IN_PLACE_ARCHIVED_POLICY.items() if v is None} == {"restore"},
+      "restore is the ONE op that admits an in-place archived card")
 
 # ───────────────────────────── 2. the readers ───────────────────────────────
 print("\n=== readers report an in-app-archived card as archived ===")
@@ -197,6 +200,33 @@ check(json.loads(r.stdout)["archiveForm"] == "snippet", "…which reads archiveF
 r = op(sb, "restore", {"cardId": OTHER_NOTE})
 check(r.returncode == 0 and card(sb, "notes.json", "cards", OTHER_NOTE) is not None,
       "…and restore brings it back to notes.json")
+
+# ───────────────────────────── 7. accept / reject (task 1782) ───────────────
+print("\n=== accept / reject refuse an in-place archived proposal ===")
+REV_SUGG = "374060f9-5710-49cd-8d60-696e85182709"   # revisions.json, pending
+CUT_SUGG = "fe55c27a-5c73-42f2-aed6-c81329f2655f"   # cutter.json, pending
+for filename, sugg in (("revisions.json", REV_SUGG), ("cutter.json", CUT_SUGG)):
+    for verb in ("accept", "reject"):
+        sb = sandbox()
+        archive_in_place(sb, filename, "cards", sugg)
+        tex = next(sb.glob("*.tex"))
+        before = (tex.read_bytes(), digest(sb, filename), digest(sb, "ai-requests.json"))
+        r = op(sb, verb, {"cardId": sugg})
+        check(r.returncode != 0 and "restore it before" in r.stderr
+              and f"in place, in {filename[:-5]}" in r.stderr,
+              f"{verb} refuses an archived pending suggestion in {filename}")
+        check((tex.read_bytes(), digest(sb, filename), digest(sb, "ai-requests.json")) == before,
+              f"…the .tex, {filename} and ai-requests.json are byte-identical")
+# The archived-WITH-text hint rides along, from the shared sentence builder.
+sb = sandbox()
+archive_in_place(sb, "revisions.json", "cards", REV_SUGG, archivedWith="snip-y")
+r = op(sb, "accept", {"cardId": REV_SUGG})
+check(r.returncode != 0 and "snippet snip-y" in r.stderr,
+      "accept's refusal names the snippet the card was archived with")
+# Control: the same proposal, live, still rejects — the guard is the archive flag.
+sb = sandbox()
+r = op(sb, "reject", {"cardId": REV_SUGG})
+check(r.returncode == 0, f"a LIVE pending suggestion still rejects (stderr: {r.stderr.strip()[:200]})")
 
 print(f"\n===== {PASS} passed, {FAIL} failed =====")
 sys.exit(1 if FAIL else 0)
