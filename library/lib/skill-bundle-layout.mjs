@@ -90,3 +90,36 @@ export function diskPathFor(subsystem, bundlePath) {
   }
   return undefined;
 }
+
+/** The LAYOUT-ORPHAN half (task 1780). The stale-file prune in every sync maps
+ *  the PREVIOUS stamp's bundle entries through the CURRENT `diskPathFor` — so a
+ *  file an OLDER layout wrote is unreachable to it and lives forever. The one
+ *  such layout so far synced scripts FLAT (`.virgil/scripts/X.py`, before the
+ *  `<subsystem>/` segment); an agent globbing `.virgil/scripts/*.py` then runs a
+ *  months-stale copy.
+ *
+ *  Given the CURRENT bundle's `<subsystem>/<bundlePath>` entries, return the
+ *  flat `.virgil/scripts/<basename>` path of every top-level script the bundle
+ *  ships. A file there is provably bundle-written (the name is one the bundle
+ *  owns, at a place no current rule writes), never a user's own tool — an
+ *  unknown `.virgil/scripts/my_tool.py` is not in this list and is kept.
+ *
+ *  TWIN: `editor/scripts/sync_skills.py` `legacy_flat_script_paths_for`,
+ *  pinned equal by `skill-bundle-layout-twin.test.ts`.
+ *
+ *  @param {Iterable<string>} fullBundlePaths "<subsystem>/<bundlePath>" entries
+ *  @returns {string[]} sorted, de-duplicated folder-relative paths
+ */
+export function legacyFlatScriptPathsFor(fullBundlePaths) {
+  const out = new Set();
+  for (const full of fullBundlePaths) {
+    if (typeof full !== "string") continue;
+    const slash = full.indexOf("/");
+    if (slash < 0) continue;
+    const routed = diskPathFor(full.slice(0, slash), full.slice(slash + 1));
+    if (!routed) continue;
+    const m = /^\.virgil\/scripts\/[^/]+\/([^/]+)$/.exec(routed);
+    if (m) out.add(`${VIRGIL_DIR}/scripts/${m[1]}`);
+  }
+  return [...out].sort();
+}

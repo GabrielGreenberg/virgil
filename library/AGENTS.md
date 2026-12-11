@@ -344,7 +344,7 @@ Cosmetic, and it would take the strip knowing the projection to fix.
   - `.virgil/notifications/inbox.json`
   - `.virgil/logs/<citekey>/*.log`
   - `.virgil/memos/<YYYY-MM-DD>-<slug>.md` — library memos (see below)
-  - `.virgil/scripts/*.py` — Python pipeline (after first skill-bundle sync)
+  - `.virgil/scripts/{library,editor}/*.py` — Python pipeline (after first skill-bundle sync; a flat `.virgil/scripts/X.py` is an older layout's copy, swept by the sync — task 1780)
   - `.virgil/.skill-bundle-version.json`
   - `.virgil/libraries/<slug>.json` — per-custom-library manifest. Slim
     JSON listing membership citekeys plus label/createdAt/updatedAt/

@@ -182,5 +182,27 @@ for sub, bp in [("editor", "scripts/../x"), ("editor", "claude-commands/../x"), 
                 ("manifest", "../x"), ("manifest", ""), ("editor", "scripts/a\\b")]:
     check(sync_skills.disk_path_for(sub, bp) is None, f"disk_path_for({sub!r}, {bp!r}) → None")
 
+print("— layout-orphan sweep (task 1780) —")
+obox = tmp / "orphans"
+opaper = obox / "paper"
+(opaper / ".virgil/scripts/odd_dir.py").mkdir(parents=True)  # a DIRECTORY at a shipped name
+(opaper / ".virgil/scripts/apply_response.py").write_text("# stale flat copy\n")
+(opaper / ".virgil/scripts/my_tool.py").write_text("# the user's own tool\n")
+obundle = make_bundle(obox, "v4dddddddddd", {
+    "scripts/apply_response.py": "print('apply v4')\n",
+    "scripts/odd_dir.py": "print('odd')\n",
+})
+r = run([str(opaper), "--from-local", str(obundle)])
+check(r.returncode == 0, f"orphan sync exits 0 (got {r.returncode}: {r.stdout}{r.stderr})")
+check(not (opaper / ".virgil/scripts/apply_response.py").exists(),
+      "a flat copy under a shipped name is swept")
+check((opaper / ".virgil/scripts/editor/apply_response.py").read_text() == "print('apply v4')\n",
+      "…and the current layout's copy is written")
+check((opaper / ".virgil/scripts/my_tool.py").exists(), "an unknown flat file is kept")
+check((opaper / ".virgil/scripts/odd_dir.py").is_dir(), "a directory at a shipped name is left alone")
+check(sync_skills.legacy_flat_script_paths_for(
+          ["editor/scripts/a.py", "library/scripts/lib/n.py", "editor/claude-commands/x.md", "junk"])
+      == [".virgil/scripts/a.py"], "only top-level shipped scripts are orphan candidates")
+
 print(f"\n===== {PASS} passed, {FAIL} failed =====")
 sys.exit(1 if FAIL else 0)

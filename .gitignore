@@ -110,8 +110,9 @@ next-env.d.ts
 /library-data/.virgil/memos/
 /library-data/.virgil/merge-reports/
 /library-data/.virgil/library-path.json
-/library-data/.virgil/scripts/editor/
-/library-data/.virgil/scripts/library/
+# The whole synced script mirror — subdirs AND any flat copy an older layout
+# wrote (task 1780: 38 such copies were once tracked here, stale and misleading).
+/library-data/.virgil/scripts/
 /library-data/.virgil/catalog.json.lock
 /library-data/.virgil/notifications/inbox.json.lock
 /library-data/master.bib.lock
