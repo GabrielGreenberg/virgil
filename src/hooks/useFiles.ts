@@ -1046,6 +1046,9 @@ export function useFiles() {
   // Resolves whether the paper was actually forgotten (task 1459): a removal
   // REFUSED because a peer window has it open, or one that threw, is `false`,
   // so a caller that tears down UI on success (the unreachable gate) can tell.
+  // "Threw" means the ROW survived: once the row is gone the identity is gone,
+  // and `purgeDoc` settles its stores without rejecting (task 1778), so a
+  // failed store delete can never skip the UI half below on a removed paper.
   const deleteFile = useCallback(
     async (id: string): Promise<boolean> => {
       try {

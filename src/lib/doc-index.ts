@@ -478,19 +478,51 @@ export async function purgeDoc(
 ): Promise<void> {
   // The browser-storage stores register their forgets on import — load them
   // all first, so a store whose UI never mounted this session is still
-  // forgotten (task 1645, doc-forget-durable.ts).
-  await import("@/lib/doc-forget-durable");
+  // forgotten (task 1645, doc-forget-durable.ts). A failed load (a missing
+  // chunk) must not stop the rest of the retirement either.
+  try {
+    await import("@/lib/doc-forget-durable");
+  } catch (err) {
+    console.error(`[purgeDoc] durable forgets failed to load for ${id}:`, err);
+  }
   forgetDocInMemory(id, mode);
-  await Promise.all([
-    mode === "remove"
-      ? mutateMyPapers((ids) => ids.filter((x) => x !== id))
-      : undefined,
-    deleteDocHandle(id),
-    deleteGeneralBibHandle(id),
-    clearMirror(id),
-    clearMirrorOffers(id),
-    ...LOCAL_SIDECAR_FILENAMES.map((f) => deleteLocalSidecar(id, f)),
-  ]);
+  // SETTLED, never all-or-nothing (task 1778). By the time this runs the
+  // caller has already committed to the retirement — `deleteDocFromIndex`
+  // dropped the row, the reuse path is about to re-mint the identity — so a
+  // purge that REJECTS on one store's failure left the gesture half done: the
+  // throw skipped the caller's UI half (the tab stayed mounted on a doc with
+  // no row) and reported nothing. Each store is cleared independently and a
+  // failure is LOGGED, exactly as `forgetDocInMemory` treats its stores; what
+  // one failed delete leaves behind is an orphaned key, never a half-retired
+  // paper.
+  const durable: [string, () => Promise<unknown> | undefined][] = [
+    [
+      "my-papers",
+      () =>
+        mode === "remove"
+          ? mutateMyPapers((ids) => ids.filter((x) => x !== id))
+          : undefined,
+    ],
+    ["doc-handle", () => deleteDocHandle(id)],
+    ["general-bib-handle", () => deleteGeneralBibHandle(id)],
+    ["mirror", () => clearMirror(id)],
+    ["mirror-offers", () => clearMirrorOffers(id)],
+    ...LOCAL_SIDECAR_FILENAMES.map(
+      (f): [string, () => Promise<unknown>] => [
+        `local-sidecar:${f}`,
+        () => deleteLocalSidecar(id, f),
+      ],
+    ),
+  ];
+  const results = await Promise.allSettled(
+    // A synchronous throw becomes a rejection of ITS entry only.
+    durable.map(([, run]) => Promise.resolve().then(run)),
+  );
+  results.forEach((r, i) => {
+    if (r.status === "rejected") {
+      console.error(`[purgeDoc] ${durable[i][0]} failed for ${id}:`, r.reason);
+    }
+  });
 }
 
 /**
