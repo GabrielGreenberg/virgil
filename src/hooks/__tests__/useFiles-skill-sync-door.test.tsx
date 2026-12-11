@@ -45,19 +45,21 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/storage", () => ({
   listDocs: vi.fn(async () => h.docs),
-  createDocFromPicker: vi.fn(async (name: string) => ({
-    id: name,
-    name,
-    lastAccessedAt: "2026-01-01T00:00:00Z",
-  })),
+  // Like the real backends, creating/registering writes the index row —
+  // admission re-reads the index after its claim (task 1775).
+  createDocFromPicker: vi.fn(async (name: string) => {
+    const m = { id: name, name, lastAccessedAt: "2026-01-01T00:00:00Z" };
+    h.docs = [...h.docs, m];
+    return m;
+  }),
   createDocInFolder: vi.fn(),
   drainDoc: vi.fn(async () => {}),
   pickProjectFolder: vi.fn(async () => h.pick),
-  registerDocInFolder: vi.fn(async (_h: unknown, tex: string) => ({
-    id: tex,
-    name: tex,
-    lastAccessedAt: "2026-01-01T00:00:00Z",
-  })),
+  registerDocInFolder: vi.fn(async (_h: unknown, tex: string) => {
+    const m = { id: tex, name: tex, lastAccessedAt: "2026-01-01T00:00:00Z" };
+    h.docs = [...h.docs, m];
+    return m;
+  }),
   renameDoc: vi.fn(),
   deleteDocFromIndex: vi.fn(async () => {}),
 }));
