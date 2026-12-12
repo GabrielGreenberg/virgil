@@ -157,3 +157,31 @@ describe("a non-chip atom's own files do not call it a chip (task 1637)", () => 
     }
   }
 });
+
+/**
+ * Task 1787 — the PROSE half. A comment that names the `chip: true` facet
+ * refers to the facet, never to a hand list of its members: 1620 moved
+ * `\today` out of the facet and a math note's member list kept saying it
+ * was flattened on paper. Per sentence, a facet mention may not also name a
+ * non-chip row (its DOM class, or `\today`).
+ */
+describe("a comment naming the `chip: true` facet does not hand-list members (task 1787)", () => {
+  const RAW = readFileSync(join(REPO_ROOT, "src/app/globals.css"), "utf8");
+  const comments = [...RAW.matchAll(/\/\*([\s\S]*?)\*\//g)].map((m) => m[1].replace(/\s*\n\s*\*?\s*/g, " "));
+  const NON_CHIP: string[] = [...ROWS.filter((m) => !m.chip).map((m) => m.domClass), "\\today"];
+
+  it("finds the facet mentions (non-vacuous)", () => {
+    expect(comments.some((c) => /chip:\s*true/.test(c))).toBe(true);
+  });
+
+  it("no facet sentence names a non-chip row", () => {
+    const hits: string[] = [];
+    for (const c of comments) {
+      for (const sentence of c.split(/(?<=[.;])\s+/)) {
+        if (!/chip:\s*true/.test(sentence)) continue;
+        for (const tok of NON_CHIP) if (sentence.includes(tok)) hits.push(`${tok} ⟵ ${sentence.trim()}`);
+      }
+    }
+    expect(hits, "refer to the facet, not its members").toEqual([]);
+  });
+});
