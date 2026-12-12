@@ -1,4 +1,4 @@
-<!-- last-verified: 76386a3d 2026-12-11 -->
+<!-- last-verified: 621f278b 2026-12-12 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#ontology -->
 <!-- covers-code: editor/scripts -->
 
