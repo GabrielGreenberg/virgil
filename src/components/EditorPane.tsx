@@ -1138,6 +1138,44 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // a card re-render). See `docs/perf/keystroke-sanctity-findings.md`.
   const rev = useStructuralRevisions(editor);
 
+  /**
+   * ONE anchor-resolution pass for the whole PANE (task 369; widened by task 1796).
+   *
+   * Hoisted out of `marginaliaMarkers` so the O(doc) `buildResolveIndex` runs
+   * only when the doc STRUCTURALLY changes — not every time a note's title is
+   * edited — and, more importantly, so the margin and the omni surface read
+   * the SAME authority (`buildCardAnchorPass`). Before this they answered
+   * "which paragraph is this card on?" from two different tables and agreed
+   * only on the live-uuid rung, so a card recovered by the mark or snapshot
+   * rung painted an ordinary marker beside the recovered paragraph while its
+   * omni row was binned `pos: null` into the orphan strip.
+   *
+   * Keystroke sanctity: gated on the DocStructureBus counters — plain typing
+   * bumps neither, so nothing here recomputes. `editor` is a dep because the
+   * counters are silent on load (`buildInitial` emits nothing), so the pass
+   * must re-derive once the editor mounts (AGENTS "Initial population").
+   *
+   * Hoisted to sit right under `rev` (task 1796) so EVERY reader in the pane
+   * shares it: the auto-apply driver (`useAutoApplyPendingChanges`, whose
+   * caret-crossing path used to build its own O(doc) index on every paragraph
+   * crossing while an AI suggestion waited) and the pending-change verbs
+   * (Keep / Dismiss / preview — their mark-less fallback read through
+   * `anchorPassRef` at click time). Between structural revisions the index
+   * cannot change, so no reader needs one of its own.
+   */
+  const anchorPass = useMemo(
+    () => buildCardAnchorPass(editor),
+    // The counters are the structural GATE, not a value the factory reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editor, rev.anchors, rev.blocks],
+  );
+  // The same pass, readable at ACTION time by callbacks whose identity must
+  // stay keystroke-stable (the pending-change deps bags). Written after commit.
+  const anchorPassRef = useRef(anchorPass);
+  useEffect(() => {
+    anchorPassRef.current = anchorPass;
+  }, [anchorPass]);
+
   // PDF-stale tracking is the only thing still riding `editor.on('update')`
   // here, and it's O(1): stamp a timestamp ref each edit and flip `pdfStale`
   // false→true at most once per compile cycle (later edits skip the setter).
@@ -1680,6 +1718,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       setArchived: revisionsHookRaw.setArchived,
       setAppliedChange: revisionsHookRaw.setAppliedChange,
       family: "revision-suggestion",
+      anchorPass: () => anchorPassRef.current,
     }),
     [revisionsHookRaw],
   );
@@ -1697,6 +1736,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       setArchived: cutterHookRaw.setArchived,
       setAppliedChange: cutterHookRaw.setAppliedChange,
       family: "cutter-suggestion",
+      anchorPass: () => anchorPassRef.current,
     }),
     [cutterHookRaw],
   );
@@ -2044,6 +2084,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     useAutoApplyPendingChanges({
       editor,
       structural: rev,
+      anchorPass,
       revisions: {
         cards: revisionsHook.cards,
         getCards: revisionsHook.getCards,
@@ -3786,10 +3827,10 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       revisionsHook.setSuggestionStatus(id, "accepted");
       aiRequestsHook.addRequest(
         "suggestion",
-        buildSuggestionApplyPrompt("revision-suggestion", s, buildCardAnchorPass(editor)),
+        buildSuggestionApplyPrompt("revision-suggestion", s, anchorPassRef.current),
       );
     },
-    [revisionsHook, aiRequestsHook, editor],
+    [revisionsHook, aiRequestsHook],
   );
   const onAcceptCutterLegacy = useCallback(
     (id: string) => {
@@ -3804,10 +3845,10 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       cutterHook.setSuggestionStatus(id, "accepted");
       aiRequestsHook.addRequest(
         "suggestion",
-        buildSuggestionApplyPrompt("cutter-suggestion", s, buildCardAnchorPass(editor)),
+        buildSuggestionApplyPrompt("cutter-suggestion", s, anchorPassRef.current),
       );
     },
-    [cutterHook, aiRequestsHook, editor],
+    [cutterHook, aiRequestsHook],
   );
   // REJECT — a bare status write, the partner of Accept on the flag-OFF pending
   // card AND the `stale` card's Dismiss under the flag (a drifted anchor can no
@@ -4060,29 +4101,6 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     dismissAllCutterPending,
   ]);
 
-  /**
-   * ONE anchor-resolution pass for the whole margin (task 369).
-   *
-   * Hoisted out of `marginaliaMarkers` so the O(doc) `buildResolveIndex` runs
-   * only when the doc STRUCTURALLY changes — not every time a note's title is
-   * edited — and, more importantly, so the margin and the omni surface read
-   * the SAME authority (`buildCardAnchorPass`). Before this they answered
-   * "which paragraph is this card on?" from two different tables and agreed
-   * only on the live-uuid rung, so a card recovered by the mark or snapshot
-   * rung painted an ordinary marker beside the recovered paragraph while its
-   * omni row was binned `pos: null` into the orphan strip.
-   *
-   * Keystroke sanctity: gated on the DocStructureBus counters — plain typing
-   * bumps neither, so nothing here recomputes. `editor` is a dep because the
-   * counters are silent on load (`buildInitial` emits nothing), so the pass
-   * must re-derive once the editor mounts (AGENTS "Initial population").
-   */
-  const anchorPass = useMemo(
-    () => buildCardAnchorPass(editor),
-    // The counters are the structural GATE, not a value the factory reads.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editor, rev.anchors, rev.blocks],
-  );
 
   const marginaliaMarkers = useMemo<MarginaliaMarker[]>(() => {
     // Re-resolve markers when anchors move between paragraphs (`rev.anchors`)

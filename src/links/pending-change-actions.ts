@@ -115,6 +115,10 @@ export interface PendingChangeCardDeps {
    *  commit / preview re-applies the suggested view (so a cutter change tokens
    *  `cutter-suggestion:<id>`, a revision `revision-suggestion:<id>`). */
   family: PendingChangeFamily;
+  /** The pane's one card-anchor pass (task 1796), read LAZILY — only when a
+   *  change has no mark and its fallback block is actually needed. Omitted →
+   *  one pass is built from the live `editor` at that moment. */
+  anchorPass?: () => CardAnchorPass;
 }
 
 /** Re-apply the suggested splice + blue mark for the applied change `ac` of card
@@ -128,6 +132,7 @@ function reapplySuggested(
 ): boolean {
   const card = deps.getCard?.(id);
   return applyPendingChange(editor, {
+    // The apply path IS mark-less by nature: it needs the block now.
     anchorUuid: fallbackBlock(editor, id, ac, deps),
     originalText: ac.originalText,
     replacement: ac.replacement,
@@ -142,7 +147,11 @@ function reapplySuggested(
 
 /** The block a MARK-LESS change is addressed by: the card's live anchor block
  *  from the authority (task 1506), else the uuid stored at apply time. Never
- *  consulted while the mark exists — the mark carries its own block. */
+ *  consulted while the mark exists — the mark carries its own block — so the
+ *  Keep / Dismiss / preview doors hand {@link lazyFallbackBlock} to the verb,
+ *  which asks it only on the mark-less branch (task 1796: before, every press
+ *  built a whole-document index up front; Keep-all over N changes built N).
+ *  The pass is the pane's own (`deps.anchorPass`) when one is wired. */
 function fallbackBlock(
   editor: Editor,
   id: string,
@@ -150,7 +159,19 @@ function fallbackBlock(
   deps: PendingChangeCardDeps,
 ): string {
   const card = deps.getCard?.(id);
-  return (card && suggestionAnchorBlock(card, buildCardAnchorPass(editor))) || ac.anchorUuid;
+  if (!card) return ac.anchorUuid;
+  const pass = deps.anchorPass?.() ?? buildCardAnchorPass(editor);
+  return suggestionAnchorBlock(card, pass) || ac.anchorUuid;
+}
+
+/** {@link fallbackBlock} deferred until a verb's mark-less branch asks. */
+function lazyFallbackBlock(
+  editor: Editor,
+  id: string,
+  ac: AppliedChangeDescriptor,
+  deps: PendingChangeCardDeps,
+): () => string {
+  return () => fallbackBlock(editor, id, ac, deps);
 }
 
 // ── Card state under Undo (task 1674) ─────────────────────────────────────
@@ -363,7 +384,7 @@ function settleInDocument(
   if (resolution === "keep") {
     if (previewingOriginal && !reapplySuggested(editor, id, ac, deps)) return "refused";
     return keepPendingChange(editor, {
-      anchorUuid: fallbackBlock(editor, id, ac, deps),
+      anchorUuid: lazyFallbackBlock(editor, id, ac, deps),
       mode: ac.mode,
       anchorId: ac.anchorId,
       originalText: ac.originalText,
@@ -382,7 +403,7 @@ function settleInDocument(
     if (!reapplySuggested(editor, id, ac, deps)) return "already-original";
   }
   return revertPendingChange(editor, {
-    anchorUuid: fallbackBlock(editor, id, ac, deps),
+    anchorUuid: lazyFallbackBlock(editor, id, ac, deps),
     originalText: ac.originalText,
     replacement: ac.replacement,
     mode: ac.mode,
@@ -527,7 +548,7 @@ export function previewOriginal(
   const companion = previewCompanion(docId, id, "original");
   const result = withHistoryCompanion(editor, companion, () =>
     revertPendingChange(editor, {
-      anchorUuid: fallbackBlock(editor, id, ac, deps),
+      anchorUuid: lazyFallbackBlock(editor, id, ac, deps),
       originalText: ac.originalText,
       replacement: ac.replacement,
       mode: ac.mode,
