@@ -93,6 +93,18 @@ import type { Editor } from "@tiptap/react";
 // stored anchors are what the verbs target.
 const editor = { state: { doc: { descendants() {} } } } as unknown as Editor;
 
+/** The verbs' mark-less fallback block arrives as a THUNK (task 1796 — it is
+ *  resolved only on the mark-less branch, so a live-mark press builds no
+ *  anchor pass). Matches only a THUNK that resolves to `block` — a string
+ *  here would mean the door resolved it eagerly again. */
+function fallsBackTo(block: string) {
+  return {
+    asymmetricMatch: (v: unknown) =>
+      typeof v === "function" && (v as () => string)() === block,
+    toString: () => `fallsBackTo(${block})`,
+  };
+}
+
 const ac: AppliedChangeDescriptor = {
   anchorId: "anc-1",
   anchorUuid: "P1",
@@ -155,7 +167,7 @@ describe("keepSuggestion", () => {
 
     expect(keepPendingChange).toHaveBeenCalledTimes(1);
     expect(keepPendingChange).toHaveBeenCalledWith(editor, {
-      anchorUuid: "P1",
+      anchorUuid: fallsBackTo("P1"),
       mode: "replace",
       anchorId: "anc-1",
       originalText: "old text",
@@ -208,7 +220,7 @@ describe("dismissSuggestion (dismiss-PRESERVES)", () => {
 
     expect(revertPendingChange).toHaveBeenCalledTimes(1);
     expect(revertPendingChange).toHaveBeenCalledWith(editor, {
-      anchorUuid: "P1",
+      anchorUuid: fallsBackTo("P1"),
       originalText: "old text",
       replacement: "new text",
       mode: "replace",
@@ -292,7 +304,7 @@ describe("settleAppliedChangeForLifecycle", () => {
     const deps = makeDeps(true, deleteAc);
     settleAppliedChangeForLifecycle(editor, "c1", "doc-9", deps, "revert");
     expect(revertPendingChange).toHaveBeenCalledWith(editor, {
-      anchorUuid: "P1",
+      anchorUuid: fallsBackTo("P1"),
       originalText: "old text",
       replacement: "",
       mode: "delete",

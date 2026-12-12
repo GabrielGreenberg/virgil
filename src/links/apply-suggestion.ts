@@ -758,11 +758,20 @@ export type PendingVerbResult =
   | { ok: true }
   | { ok: false; reason: PendingVerbRefusal };
 
+/** A mark-less fallback block, given directly or as a thunk the verb calls
+ *  ONLY on its mark-less branch (task 1796 — resolving it costs an anchor
+ *  pass, and the live-mark branches never need it). */
+export type FallbackBlock = string | (() => string);
+
+function fallbackBlockOf(b: FallbackBlock): string {
+  return typeof b === "function" ? b() : b;
+}
+
 export interface RevertArgs {
   /** The block to fall back to when the change has NO mark (resolved by the
    *  caller through the anchor authority) — never consulted while the mark
    *  exists, because the mark carries its own block. */
-  anchorUuid: string;
+  anchorUuid: FallbackBlock;
   originalText: string;
   replacement: string;
   mode: ApplyMode;
@@ -810,13 +819,14 @@ export function revertPendingChange(
   // Mark-less fallback — ONLY for a mark that is genuinely gone (an
   // original-preview, a mark lost across a reload). There is no mark to strip;
   // the splice re-parses the paragraph from the restored bytes.
-  const located = locateUniqueSpan(editor, anchorUuid, replacement);
+  const block = fallbackBlockOf(anchorUuid);
+  const located = locateUniqueSpan(editor, block, replacement);
   if (!located) return { ok: false, reason: "not-found" };
   const newLatex =
     located.serialized.slice(0, located.index) +
     originalText +
     located.serialized.slice(located.index + located.match.length);
-  return spliceParagraphInner(editor, anchorUuid, newLatex)
+  return spliceParagraphInner(editor, block, newLatex)
     ? { ok: true }
     : { ok: false, reason: "not-found" };
 }
@@ -860,7 +870,7 @@ function locateUniqueSpan(
 
 export interface KeepArgs {
   /** The mark-less fallback block — see {@link RevertArgs.anchorUuid}. */
-  anchorUuid: string;
+  anchorUuid: FallbackBlock;
   mode: ApplyMode;
   anchorId: string;
   originalText: string;
@@ -886,7 +896,7 @@ export function keepPendingChange(editor: Editor, args: KeepArgs): PendingVerbRe
       removeLinkedAnchor(editor, anchorId);
       return { ok: true };
     }
-    return locateSpan(editor, anchorUuid, replacement)
+    return locateSpan(editor, fallbackBlockOf(anchorUuid), replacement)
       ? { ok: true }
       : { ok: false, reason: "not-found" };
   }

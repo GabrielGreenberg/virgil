@@ -37,6 +37,11 @@
  *      boundary. Our handler then does an O(pendingCount) scan — pendingCount is
  *      the number of AI-pending suggestions, NOT doc size — to see if the
  *      paragraph just LEFT hosts a deferred suggestion, and applies it.
+ *      That bound holds only because every anchor lookup reads the PANE's one
+ *      card-anchor pass (`anchorPass`, rebuilt by EditorPane per structural
+ *      revision — task 1796). Before, each crossing built its own whole-doc
+ *      `buildResolveIndex` while any AI suggestion sat pending, so every Enter
+ *      paid an O(doc) walk in the states where a card waits indefinitely.
  *
  * No doc walk anywhere. `applySuggestion` itself serializes only the ONE
  * anchored paragraph (not the doc) when it runs, and it runs only on a real
@@ -332,6 +337,11 @@ export function runAutoApplyPass(args: {
 export interface UseAutoApplyPendingChangesArgs {
   editor: Editor | null;
   structural: StructuralRevisions;
+  /** The pane's ONE card-anchor pass (task 1796) — EditorPane's memo, rebuilt
+   *  only on a structural revision. Both triggers read it, so neither builds
+   *  an index of its own. Omitted (a bare host, a test) → each pass builds
+   *  one lazily, the pre-1796 behaviour. */
+  anchorPass?: CardAnchorPass;
   revisions: RevisionAutoApplyFamily;
   cutter: CutterAutoApplyFamily;
 }
@@ -347,7 +357,7 @@ export interface UseAutoApplyPendingChangesArgs {
 export function useAutoApplyPendingChanges(
   args: UseAutoApplyPendingChangesArgs,
 ): { onCaretParagraphChange: (prev: string | null, next: string | null) => void } {
-  const { editor, structural, revisions, cutter } = args;
+  const { editor, structural, revisions, cutter, anchorPass } = args;
 
   // Latest editor + families in refs so the stable-identity selection-leave
   // callback always reads current values without re-subscribing. Written INSIDE
@@ -355,9 +365,11 @@ export function useAutoApplyPendingChanges(
   // the batch effect doesn't use these (it closes over its deps directly).
   const editorRef = useRef(editor);
   const famRef = useRef({ revisions, cutter });
+  const passRef = useRef(anchorPass);
   useEffect(() => {
     editorRef.current = editor;
     famRef.current = { revisions, cutter };
+    passRef.current = anchorPass;
   });
 
   // Synchronous guard against the double-apply race (see `reconcileDispatched`):
@@ -386,22 +398,27 @@ export function useAutoApplyPendingChanges(
       cutter,
       caretParagraphUuid: paragraphUuidAtSelection(editor),
       dispatched: dispatchedRef.current,
+      anchorPass,
     });
     // `revisions`/`cutter` are intentionally read but NOT deps: only the stable
     // `revisionCards`/`cutterCards` array identities + counters gate this (the
     // wrapper objects are rebuilt each EditorPane render and would over-fire).
     // The card arrays are the GATE only — the pass itself reads `getCards()`.
     // `structural.blocks/.anchors` re-scan on a paragraph split/merge or anchor add.
+    // `anchorPass` moves exactly when the structural counters do (it is the
+    // pane's memo over them), so listing it re-runs nothing extra.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, structural.blocks, structural.anchors, revisionCards, cutterCards]);
+  }, [editor, structural.blocks, structural.anchors, revisionCards, cutterCards, anchorPass]);
 
   // ── SELECTION-LEAVE trigger ──────────────────────────────────────────────
   // Wired by the caller into useEditorUIState's `onCaretParagraphChange`. Fires
   // only when the caret crosses a paragraph boundary (the notifier bails O(1)
   // on same-paragraph typing). When the caret LEAVES `prev`, any AI-pending
   // suggestion anchored to `prev` that we deferred (because the caret was
-  // there) is now safe — apply it. O(pendingCount), not O(doc). Reads the live
-  // editor + families from refs so its identity stays stable (no re-subscribe).
+  // there) is now safe — apply it. O(pendingCount), not O(doc): the anchor
+  // lookups read the pane's pass from `passRef` (task 1796), never a fresh
+  // index. Reads the live editor + families + pass from refs so its identity
+  // stays stable (no re-subscribe).
   const onCaretParagraphChange = useCallback(
     (prev: string | null, next: string | null) => {
       if (!canProducePendingChanges()) return;
@@ -421,6 +438,7 @@ export function useAutoApplyPendingChanges(
         caretParagraphUuid: next,
         dispatched: dispatchedRef.current,
         onlyAnchor: prev,
+        anchorPass: passRef.current,
       });
     },
     [],
