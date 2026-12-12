@@ -346,7 +346,7 @@ function loadPrefs(): EditorPreferences {
   try {
     const stored = readBlob(PREFS_KEY);
     if (!stored) return DEFAULT_PREFS;
-    const { next } = dropRetiredDefaults(stored);
+    const { next } = dropRetiredDefaults("editor-prefs", stored);
     const prefs = { ...DEFAULT_PREFS, ...next } as EditorPreferences;
     // The one-time migration, and the retirement write-back, in one rule: a
     // legacy WHOLE blob re-written sparse drops every key equal to today's
