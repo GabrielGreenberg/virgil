@@ -3630,8 +3630,9 @@ textarea {
  * inline style, which wins over this.
  *
  * PRINT, deliberately unscoped: math prints in the user's ink. The @media
- * print block flattens every CHIP atom (`ATOM_REGISTRY` `chip: true` —
- * citation, label-ref, `\today`) to `color: inherit`, and its own comment
+ * print block flattens every CHIP atom (the `ATOM_REGISTRY` rows marked
+ * `chip: true`; its selector list is pinned to them by
+ * `print-atom-chip-posture.test.ts`) to `color: inherit`, and its own comment
  * says why: they "lose the chip border and tinted background so they read as
  * plain prose."
  * That is a rule about CHIPS, not about pref ink on paper; the non-chip
@@ -6762,7 +6763,7 @@ body[data-drop-mode-active="true"] {
      NodeView chrome. `!important` because a member's screen rule may set
      `display` at higher specificity (`.figure-block .figure-annotation`).
 
-     Inline chip atoms (citation, label-ref) are DOCUMENT
+     Inline chip atoms are DOCUMENT
      content and keep their text; they lose the chip border and tinted
      background so they read as plain prose. The selector list is EXACTLY the
      `ATOM_REGISTRY` rows marked `chip: true` — pinned by
