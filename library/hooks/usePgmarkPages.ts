@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { parkDuringLayoutGesture } from "@/lib/pane-resize/layout-gesture-park";
+import { matchPgmark } from "@/lib/pgmark-text";
 
 /** One printed-page anchor recovered from a `\pgmark{label}` decoration. */
 export interface PageMark {
@@ -118,8 +119,7 @@ export function usePgmarkPages(
     const next: PageMark[] = [];
     for (const chip of chips) {
       const raw = chip.textContent ?? "";
-      const m = raw.match(/\\pgmark(?:\[[a-z]+\])?\{([^}]*)\}/i);
-      const label = (m?.[1] ?? chip.dataset.label ?? "").trim();
+      const label = (matchPgmark(raw)?.label ?? chip.dataset.label ?? "").trim();
       // Skip empties (e.g. `\verb|\pgmark{}|` literals quoted as code).
       if (!label) continue;
       const isHidden = getComputedStyle(chip).display === "none";

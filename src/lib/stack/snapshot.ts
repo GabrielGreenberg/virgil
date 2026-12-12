@@ -13,7 +13,7 @@ import type { Editor, JSONContent } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { suggestionReplacement } from "@/panels/_shared/suggestion-field-vocabulary";
 import { generateEntityId } from "@/lib/uuid";
-import { stripPgmarks } from "@/lib/pgmark-text";
+import { stripPgmarks, stripPgmarksDeep } from "@/lib/pgmark-text";
 import { richJsonToPlainText } from "@/lib/footnote-content";
 import { bibFieldDisplay } from "@/lib/bib-parser";
 import { getSectionRangeByUuid } from "@/lib/section-range";
@@ -89,27 +89,8 @@ function stripUuids(json: JSONContent): JSONContent {
   return next;
 }
 
-/** Remove `\pgmark{N}` page marks from every text node, recursively, and
- *  drop a text node the strip empties. A page mark is a library paper's page
- *  boundary, meaningful only in the Reader that paints it; carried onto the
- *  Stack it showed as raw LaTeX in the thumbnail and landed in the user's
- *  own paper on a pull. */
-function stripPageMarks(json: JSONContent): JSONContent {
-  if (!json || typeof json !== "object") return json;
-  const next: JSONContent = { ...json };
-  if (next.type === "text" && typeof next.text === "string") {
-    next.text = stripPgmarks(next.text);
-  }
-  if (Array.isArray(next.content)) {
-    next.content = next.content
-      .map(stripPageMarks)
-      .filter((c) => !(c.type === "text" && c.text === ""));
-  }
-  return next;
-}
-
 /** The display label of a captured range, page marks removed (see
- *  {@link stripPageMarks}). */
+ *  `pgmark-text.ts`). */
 function plainLabel(editor: Editor, from: number, to: number): string {
   return stripPgmarks(editor.state.doc.textBetween(from, to, " ", " ")).trim();
 }
@@ -120,7 +101,7 @@ function plainLabel(editor: Editor, from: number, to: number): string {
  *  so they cannot disagree about what a Stack item carries (task 1101: the
  *  selection and linked-range slices used to keep the source's uuids). */
 function cleanNode(json: JSONContent): JSONContent {
-  return stripPageMarks(stripCrossDocMarks(stripUuids(json)));
+  return stripPgmarksDeep(stripCrossDocMarks(stripUuids(json)));
 }
 
 /** {@link cleanNode} over a serialized `Slice` (`{ content, openStart,
@@ -369,7 +350,11 @@ export function snapshotCard(
   source: { docId: string | null; docTitle?: string },
 ): StackItem | null {
   if (!data || typeof data !== "object") return null;
-  const cloned = deepClone(data) as Record<string, unknown>;
+  // Page marks out of EVERY field (task 1793): a footnote's body, a note's
+  // anchor text, an archive excerpt read in the Library Reader carry the
+  // paper's raw `\pgmark{N}` runs, and a pull would land them verbatim in the
+  // user's paper. A no-op for a card that never saw a library paper.
+  const cloned = stripPgmarksDeep(deepClone(data)) as Record<string, unknown>;
 
   let card: StackCardSnapshot;
   switch (cardKind) {

@@ -32,8 +32,9 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 
-// The one `\pgmark` spelling (group 1: confidence, group 2: page label).
-import { PGMARK_RE } from "@/lib/pgmark-text";
+// The one `\pgmark` spelling (group 1: confidence, group 2: page label)
+// and the one copy-out strip (task 1793).
+import { PGMARK_RE, stripPgmarksFromSlice } from "@/lib/pgmark-text";
 
 function makeRuleWidget(): HTMLElement {
   const wrap = document.createElement("div");
@@ -198,6 +199,14 @@ export const PgMarkChip = Extension.create({
           decorations(state) {
             return this.getState(state) as DecorationSet | undefined;
           },
+          // The copy-out door (task 1793). A page mark is the Reader's page
+          // index, meaningless (and uncompilable) anywhere it is pasted, so
+          // every copy, cut and drag-out drops it. ProseMirror's
+          // `serializeForClipboard` runs this BEFORE both the HTML and the
+          // plain-text (`clipboardTextSerializer`) flavours, and drag-start
+          // takes the same path — one prop, every exit. Copy-time only
+          // (O(slice), no-op without a `\pgmark`); the doc is never touched.
+          transformCopied: (slice) => stripPgmarksFromSlice(slice),
         },
       }),
     ];
