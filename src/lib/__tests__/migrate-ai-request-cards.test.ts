@@ -12,6 +12,7 @@ import { describe, it, expect } from "vitest";
 import {
   migrateUnlinkedCardRequests,
   LINK_PANEL,
+  releaseRequestClaims,
 } from "@/lib/migrate-ai-request-cards";
 import { CARD_REGISTRY } from "@/cards/card-registry";
 import type { AiRequest } from "@/lib/types";
@@ -179,5 +180,33 @@ describe("LINK_PANEL ↔ CARD_REGISTRY routing pin (R29)", () => {
     // If a third kind ever becomes composer-convertible, LINK_PANEL grows and
     // this reminds the author to add its registry pin above.
     expect(Object.keys(LINK_PANEL).sort()).toEqual(["note", "todo"]);
+  });
+});
+
+describe("releaseRequestClaims — the claim's inverse, with its own precondition (task 1798)", () => {
+  const link = { panel: "notes" as const, cardId: "card-mine" };
+  const claim = { id: "r1", linkedTo: link };
+  const base: AiRequest = {
+    id: "r1",
+    kind: "note",
+    text: "x",
+    createdAt: "2026-12-12T00:00:00.000Z",
+    status: "pending",
+  };
+
+  it("unlinks a row that still names THIS claim's card, keeping every other field", () => {
+    const raw = { ...base, linkedTo: link, extra: 1 } as unknown as AiRequest;
+    const out = releaseRequestClaims([raw], [claim]);
+    expect(out).not.toBeNull();
+    expect(out![0].linkedTo).toBeUndefined();
+    expect((out![0] as unknown as { extra: number }).extra).toBe(1);
+    expect(out![0].status).toBe("pending");
+  });
+
+  it("declines a row a peer re-linked, or one that is no longer open", () => {
+    const peer = { ...base, linkedTo: { panel: "notes" as const, cardId: "peer" } };
+    const done = { ...base, linkedTo: link, status: "complete" as const };
+    expect(releaseRequestClaims([peer], [claim])).toBeNull();
+    expect(releaseRequestClaims([done], [claim])).toBeNull();
   });
 });
