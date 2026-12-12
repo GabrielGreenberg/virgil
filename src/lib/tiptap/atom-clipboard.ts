@@ -44,7 +44,7 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Slice, Fragment, type Node as PMNode } from "@tiptap/pm/model";
-import { atomMetaForNodeName, type AtomKind } from "./atom-registry";
+import { atomMetaForNodeName, cardAtomEntityId, type AtomKind } from "./atom-registry";
 import { renderDynamicCommand } from "@/lib/latex-dynamic-commands";
 import type { JSONContent } from "@tiptap/core";
 import { collectAtomIds } from "./node-identity";
@@ -168,8 +168,7 @@ function sliceHasAtomIds(slice: Slice): boolean {
   let hit = false;
   slice.content.descendants((node) => {
     if (hit) return false;
-    const meta = atomMetaForNodeName(node.type.name);
-    if (meta?.idAttr && (node.attrs[meta.idAttr] || node.attrs.linkId)) hit = true;
+    if (cardAtomEntityId(node)) hit = true;
     return !hit;
   });
   return hit;

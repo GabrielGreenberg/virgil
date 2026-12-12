@@ -27,7 +27,7 @@ import {
 import { matchCiteCommandAt } from "@/lib/cite-commands";
 import { matchRefCommandAt, refCommandLatex } from "@/lib/ref-commands";
 import { UnserializableNodeError } from "@/lib/latex-serializer";
-import { ATOM_REGISTRY } from "@/lib/tiptap/atom-registry";
+import { ATOM_REGISTRY, cardAtomEntityIdOfAttrs } from "@/lib/tiptap/atom-registry";
 import {
   composeInlineRun,
   isCodeWrapped,
@@ -420,7 +420,7 @@ function serializeInlineNode(node: JSONContent, next?: JSONContent): string {
   if (node.type === "text") return inlineTextBytes(node.text || "", node.marks as MarkLike[] | undefined);
   if (node.type === "inlineMath") return emitInlineMath(node.attrs?.latex, node.attrs?.delim);
   if (node.type === "citation") {
-    const cid = node.attrs?.citationId as string | undefined;
+    const cid = cardAtomEntityIdOfAttrs(node.type, node.attrs ?? {});
     const idMarker = cid ? emitMarker(VIRGIL_MARKERS.citation, cid) : "";
     return `${idMarker}${(node.attrs?.command as string) || ""}`;
   }

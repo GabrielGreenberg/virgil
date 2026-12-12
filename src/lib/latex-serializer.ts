@@ -18,7 +18,11 @@ import { emitMarker, VIRGIL_MARKERS } from "@/lib/latex-markers";
 import { buildFigureEnvBody } from "@/lib/figures/env-body";
 import { commentBodyForEmit } from "@/lib/latex-comment-body";
 import { graphicsCommandEnd } from "@/lib/figures/parse-attrs";
-import { CARD_ATOMS } from "@/lib/tiptap/atom-registry";
+import {
+  CARD_ATOMS,
+  cardAtomEntityIdOfAttrs,
+  withCardAtomId,
+} from "@/lib/tiptap/atom-registry";
 import { headingTypeCommand } from "@/lib/heading-types";
 import { refCommandLatex } from "@/lib/ref-commands";
 import {
@@ -926,7 +930,9 @@ function serializeNode(node: JSONContent, suppressChildUuids = false, listDepth 
     }
 
     case "footnote": {
-      const fid = node.attrs?.footnoteId as string | undefined;
+      // The registry's ONE id answer (task 1790) — a mirror-only footnote
+      // keeps its identity on save rather than emitting no marker.
+      const fid = cardAtomEntityIdOfAttrs(node.type ?? "", node.attrs ?? {});
       const idMarker = fid ? emitMarker(VIRGIL_MARKERS.footnote, fid) : "";
       const cmd = node.attrs?.thanks ? "thanks" : "footnote";
       // LaTeX's own `\footnote[3]{…}` mark override, carried raw (task 376 M5).
@@ -952,7 +958,7 @@ function serializeNode(node: JSONContent, suppressChildUuids = false, listDepth 
     }
 
     case "citation": {
-      const cid = node.attrs?.citationId as string | undefined;
+      const cid = cardAtomEntityIdOfAttrs(node.type ?? "", node.attrs ?? {});
       const idMarker = cid ? emitMarker(VIRGIL_MARKERS.citation, cid) : "";
       const command = (node.attrs?.command as string) || "";
       // Declare the bib family this cite command pins, adjacent to its emit.
@@ -2184,7 +2190,13 @@ export function assignUuids(doc: JSONContent): void {
   // that avoid every survivor. Footnotes stash their body as
   // `attrs.content` (they're inline atoms), and citations inside that
   // body must also be visited — recurse into any attrs.content array.
-  function dedupInlineId(typeName: string, attrName: string) {
+  //
+  // The id is READ and RE-WRITTEN through the registry's ONE door (task
+  // 1790): a mirror-only atom (empty per-kind id, set `linkId`) keeps its id
+  // rather than being minted a fresh one by the fill walk, and a cleared or
+  // freshly minted id lands in every identity slot (per-kind, mirror,
+  // `linkCard`), never the per-kind attr alone.
+  function dedupInlineId(typeName: string) {
     const survivors = new Set<string>();
     const localSeen = new Set<string>();
     const walkChildren = (node: JSONContent, fn: (n: JSONContent) => void) => {
@@ -2200,13 +2212,16 @@ export function assignUuids(doc: JSONContent): void {
       }
     };
     const dedupWalk = (node: JSONContent) => {
-      if (node.type === typeName) {
-        const id = node.attrs?.[attrName] as string | undefined;
+      if (node.type === typeName && node.attrs) {
+        const id = cardAtomEntityIdOfAttrs(typeName, node.attrs);
         if (id) {
           if (localSeen.has(id)) {
             // Duplicate — clear so the fill walk regenerates it.
-            (node.attrs as Record<string, unknown>)[attrName] = "";
+            Object.assign(node.attrs, withCardAtomId(typeName, node.attrs, ""));
           } else {
+            // Adopt a mirror-held id into the per-kind attr, so every
+            // downstream reader sees it whatever door it reads.
+            Object.assign(node.attrs, withCardAtomId(typeName, node.attrs, id));
             localSeen.add(id);
             survivors.add(id);
           }
@@ -2219,11 +2234,10 @@ export function assignUuids(doc: JSONContent): void {
     const fillWalk = (node: JSONContent) => {
       if (node.type === typeName) {
         const attrs = (node.attrs ?? {}) as Record<string, unknown>;
-        if (!attrs[attrName]) {
+        if (!cardAtomEntityIdOfAttrs(typeName, attrs)) {
           const fresh = generateShortId(survivors);
           survivors.add(fresh);
-          attrs[attrName] = fresh;
-          node.attrs = attrs;
+          node.attrs = withCardAtomId(typeName, attrs, fresh);
         }
       }
       walkChildren(node, fillWalk);
@@ -2235,7 +2249,7 @@ export function assignUuids(doc: JSONContent): void {
   // registry (task 645) — a fifth kind is deduped without an edit here. The
   // kinds are order-independent: each call owns its own `survivors`/`localSeen`
   // sets, so the id spaces never interact (the React keys are namespaced too).
-  for (const atom of CARD_ATOMS) dedupInlineId(atom.nodeName, atom.idAttr);
+  for (const atom of CARD_ATOMS) dedupInlineId(atom.nodeName);
 }
 
 /**

@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { Schema, type Node as PMNode } from "@tiptap/pm/model";
 import {
-  CARD_ATOM_ID_ATTRS,
   CARD_ATOM_MIRROR_ID_ATTR,
   CARD_ATOMS,
 } from "@/lib/tiptap/atom-registry";
@@ -92,7 +91,7 @@ describe("CENSUS: src/links reads no Card-bearing atom id by hand", () => {
           offenders.push(`${f}: compares a type name to "${nodeName}"`);
         }
       }
-      for (const attr of [...CARD_ATOM_ID_ATTRS, CARD_ATOM_MIRROR_ID_ATTR]) {
+      for (const attr of [...CARD_ATOMS.map((m) => m.idAttr), CARD_ATOM_MIRROR_ID_ATTR]) {
         if (new RegExp(`(?<!\\bm\\.)\\battrs\\??\\.${attr}\\b|attrs\\[\\s*"${attr}"`).test(src)) {
           offenders.push(`${f}: reads attrs.${attr} by hand`);
         }
