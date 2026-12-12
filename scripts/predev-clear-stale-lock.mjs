@@ -11,7 +11,9 @@
 //
 // This runs from `predev`, so it fires on every `npm run dev` — including the
 // preview servers in .claude/launch.json, which inherit NEXT_DIST_DIR from their
-// launch command. It clears the lock ONLY when the recorded pid is dead; a server
+// launch command, and `npm run dev:preview`, which DELEGATES to `npm run dev` (npm
+// keys pre-hooks on the script NAME; pinned by dev-launcher-door-census, task 1792).
+// It clears the lock ONLY when the recorded pid is dead; a server
 // that is genuinely running keeps its lock, so Next still correctly refuses a real
 // duplicate start.
 //

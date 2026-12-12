@@ -9,7 +9,7 @@
     "postinstall": "patch-package",
     "predev": "node scripts/predev-clear-stale-lock.mjs && node library/build/build-skill-bundle.mjs && node editor/build/build-editor-bundle.mjs && node virgil/build/build-virgil-bundle.mjs && node scripts/build-meta-bundle.mjs && node scripts/sync-local-mirrors.mjs && node scripts/build-example-bundle.mjs",
     "dev": "next dev",
-    "dev:preview": "NEXT_PUBLIC_DEV_STORAGE=true next dev",
+    "dev:preview": "NEXT_PUBLIC_DEV_STORAGE=true npm run dev --",
     "prebuild": "node library/build/build-skill-bundle.mjs && node editor/build/build-editor-bundle.mjs && node virgil/build/build-virgil-bundle.mjs && node scripts/build-meta-bundle.mjs && node scripts/sync-local-mirrors.mjs && node scripts/build-example-bundle.mjs",
     "build": "next build",
     "postbuild": "node scripts/stamp-service-worker.mjs && node scripts/emit-version-json.mjs",
