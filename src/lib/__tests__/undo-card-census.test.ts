@@ -86,6 +86,7 @@ import {
   type SuggestionLike,
 } from "@/links/pending-change-actions";
 import { getPreviewDir, resetPreviewDir } from "@/links/pending-preview-store";
+import { withProposalFinalize } from "@/links/proposal-finalize";
 import { PENDING_AI_CHANGE_KIND } from "@/cards/legacy-token-crosswalk";
 import type { SuggestionStatus } from "@/cards/suggestion-status";
 import type { CardLifecycleApi } from "@/panels/card-lifecycle-registry";
@@ -861,6 +862,85 @@ describe("row: pending AI change — Apply / Keep / Dismiss, then Undo [1674]", 
     await undo(ed);
     expect(text(ed)).toContain("the new words stay.");
     expect(getPreviewDir(null, "s1")).toBe("suggested");
+  });
+
+  // ── TASK 1795 — a verb's companions are decided by, and bound to, the ONE
+  // document event the verb produced ──────────────────────────────────────
+
+  it("Enter inside an applied change → Dismiss REFUSES with the mark and the card untouched; Keep settles [1795]", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    // The user presses Enter between "new" and "words": the mark now spans two blocks.
+    const r = rangeOfText(ed, "new words");
+    ed.view.dispatch(ed.state.tr.split(r.from + 3));
+    ed.view.dispatch(closeHistory(ed.state.tr));
+    const before = ed.state.doc.toJSON();
+    dismissSuggestion(ed, "s1", null, row.deps);
+    // Decide first: nothing was written — not the mark, not the text, not the card.
+    expect(ed.state.doc.toJSON()).toEqual(before);
+    expect(new Set(pendingMarks(ed))).toEqual(new Set(["anc-s1"]));
+    expect(row.card.status).toBe("applied");
+    expect(row.card.archived).toBeFalsy();
+    expect(row.card.appliedChange?.anchorId).toBe("anc-s1");
+    // Keep is still available and settles (the replacement stays, unmarked).
+    keepSuggestion(ed, "s1", null, row.deps);
+    expect(pendingMarks(ed)).toEqual([]);
+    expect(row.card.status).toBe("accepted");
+    expect(row.card.archived).toBe(true);
+  });
+
+  it("Dismiss from an Original preview that no longer fits → Undo to the preview: mark back over an APPLIED card [1795]", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    apply(ed, row);
+    previewOriginal(ed, "s1", null, row.deps);
+    ed.view.dispatch(closeHistory(ed.state.tr));
+    // The user edits the original words, so the suggested view no longer fits.
+    const r = rangeOfText(ed, "old");
+    ed.view.dispatch(ed.state.tr.insertText("OLD", r.from, r.to));
+    ed.view.dispatch(closeHistory(ed.state.tr));
+    dismissSuggestion(ed, "s1", null, row.deps);
+    expect(text(ed)).toContain("the OLD words stay.");
+    expect(row.card.status).toBe("rejected");
+    expect(row.card.archived).toBe(true);
+    await undo(ed); // the user's edit
+    expect(text(ed)).toContain("the old words stay.");
+    await undo(ed); // the preview flip — the Dismiss rides it
+    expect(text(ed)).toContain("the new words stay.");
+    expect(pendingMarks(ed)).toEqual(["anc-s1"]);
+    expect(row.card.status).toBe("applied");
+    expect(row.card.archived).toBe(false);
+    expect(row.card.appliedChange?.anchorId).toBe("anc-s1");
+    expect(getPreviewDir(null, "s1")).toBe("suggested");
+    await redo(ed);
+    expect(text(ed)).toContain("the old words stay.");
+    expect(pendingMarks(ed)).toEqual([]);
+    expect(row.card.status).toBe("rejected");
+    expect(row.card.archived).toBe(true);
+  });
+
+  it("Keep → Undo re-opens the originating Task; Redo finalizes it again [1795]", async () => {
+    const ed = mount(sugDoc());
+    const row = suggestionRow();
+    Object.assign(row.card, { aiOriginRequestId: "req-1" });
+    const onFinalize = vi.fn();
+    const onReopen = vi.fn();
+    const wrapped = withProposalFinalize(
+      { cards: [row.card], setSuggestionStatus: row.deps.setSuggestionStatus as (id: string, s: never) => void },
+      onFinalize,
+      onReopen,
+    );
+    row.deps.setSuggestionStatus = wrapped.setSuggestionStatus as PendingChangeCardDeps["setSuggestionStatus"];
+    apply(ed, row);
+    keepSuggestion(ed, "s1", null, row.deps);
+    expect(onFinalize.mock.calls).toEqual([["req-1", "accepted", "settled"]]);
+    await undo(ed);
+    expect(row.card.status).toBe("applied");
+    expect(onReopen.mock.calls).toEqual([["req-1"]]);
+    await redo(ed);
+    expect(row.card.status).toBe("accepted");
+    expect(onFinalize).toHaveBeenCalledTimes(2);
   });
 
   it("Apply and Dismiss grouped into ONE history event → Undo: card pending (replayed newest-first)", async () => {

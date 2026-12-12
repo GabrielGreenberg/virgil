@@ -30,8 +30,10 @@ import {
   CLOSED_BY_LEAVE,
   closeRequestRow,
   isFinalizableByProposal,
+  isReopenableByProposal,
   isRequestOpen,
   isTerminalStatus,
+  reopenRequestRow,
 } from "@/lib/ai-request-open";
 import { CARD_REGISTRY } from "@/cards/card-registry";
 import type { CardKind } from "@/cards/types";
@@ -310,6 +312,35 @@ export async function finalizeProposalRequest(
   });
   reportAiRequestsWriteRefusal(docId, write);
   return write.kind === "written" ? linked : null;
+}
+
+/**
+ * UN-FINALIZE the Task a proposal answers (task 1795) — the inverse of
+ * {@link finalizeProposalRequest}, for a proposal that went BACK from
+ * `accepted` / `rejected` to live (an Undo of the Keep / Dismiss that settled
+ * it). The row returns to "answered-L3" (`in-progress` + `resultId`): closed to
+ * the drain, waiting on the user again — exactly where the settle found it.
+ * Only a row a settle closed re-opens (`isReopenableByProposal`); anything else
+ * writes nothing and returns `null`. Returns the row's `linkedTo` and the
+ * result it is un-doing, so the caller can re-open the todo an accept closed.
+ */
+export async function reopenProposalRequest(
+  docId: string | null,
+  requestId: string,
+): Promise<{ link: AiRequestLink | null; result: ProposalResult } | null> {
+  if (!docId || !requestId) return null;
+  let reopened = null as { link: AiRequestLink | null; result: ProposalResult } | null;
+  const write = await mutateAiRequests(docId, (requests) => {
+    reopened = null;
+    const idx = requests.findIndex((r) => r.id === requestId);
+    if (idx < 0) return null;
+    const row = requests[idx];
+    if (!isReopenableByProposal(row)) return null;
+    reopened = { link: row.linkedTo ?? null, result: row.result as ProposalResult };
+    return requests.map((r, i) => (i === idx ? reopenRequestRow(r) : r));
+  });
+  reportAiRequestsWriteRefusal(docId, write);
+  return write.kind === "written" ? reopened : null;
 }
 
 /**

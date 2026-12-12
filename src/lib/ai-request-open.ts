@@ -148,6 +148,34 @@ export function isFinalizableByProposal(
 }
 
 /**
+ * May a proposal's UN-settle (task 1795 — an Undo of the Keep / Dismiss that
+ * finalized it) re-open `r`? Only a row a SETTLE closed: terminal, ended
+ * `accepted` / `rejected` with no provisional marker (a leave close is the
+ * leave rule's, a withdrawal the user's), and still carrying the `resultId`
+ * that keeps it closed to the drain once re-opened — re-opening a row without
+ * one would hand it back to the drain and re-run the AI unasked.
+ */
+export function isReopenableByProposal(
+  r: Pick<AiRequest, "status" | "result" | "closedBy" | "resultId">,
+): boolean {
+  return (
+    isTerminalStatus(r.status) &&
+    (r.result === "accepted" || r.result === "rejected") &&
+    !r.closedBy &&
+    !!r.resultId
+  );
+}
+
+/** RE-OPEN a settled proposal row back to "answered-L3" — `in-progress` +
+ *  its `resultId` — the exact inverse of the settle's {@link closeRequestRow}. */
+export function reopenRequestRow(r: AiRequest): AiRequest {
+  const next: AiRequest = { ...r, status: "in-progress" };
+  delete next.result;
+  delete next.closedBy;
+  return next;
+}
+
+/**
  * True iff the request is still open to the drain (awaiting service). The
  * argument is narrowed to just the two fields the rule reads so callers can
  * pass any request-shaped object. A non-empty `resultId` counts (matching the

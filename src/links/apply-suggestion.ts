@@ -777,7 +777,9 @@ export interface RevertArgs {
  *   overwritten), and splice exactly that range back to `originalText`; the
  *   mark goes with the bytes it wrapped. Mark-less (a lost mark): splice the
  *   replacement only where it occurs EXACTLY ONCE in the fallback block —
- *   ambiguity is `not-found`, never a guess at the first occurrence.
+ *   ambiguity is `not-found`, never a guess at the first occurrence. A mark
+ *   that is LIVE but spans more than one block (Enter inside the change) is
+ *   `edited`, refused before anything is written — the mark stays.
  * - **delete**: the text was never mutated — just remove the blue mark.
  */
 export function revertPendingChange(
@@ -791,8 +793,13 @@ export function revertPendingChange(
     return { ok: true };
   }
 
-  const region = resolveMarkedRegion(editor, anchorId);
-  if (region) {
+  // DECIDE FIRST, THEN ACT (task 1795). Every branch below resolves its whole
+  // plan read-only and refuses BEFORE any write: a refusal leaves the mark,
+  // the text and (therefore) the card exactly as they were.
+  const marked = resolveMarkedChange(editor, anchorId);
+  if (marked.kind === "unresolvable") return { ok: false, reason: "edited" };
+  if (marked.kind === "region") {
+    const region = marked.region;
     if (!markedRegionHolds(editor, region, replacement))
       return { ok: false, reason: "edited" };
     return spliceMarkedRegion(editor, region, originalText)
@@ -800,8 +807,9 @@ export function revertPendingChange(
       : { ok: false, reason: "not-found" };
   }
 
-  // Mark-less fallback.
-  removeLinkedAnchor(editor, anchorId);
+  // Mark-less fallback — ONLY for a mark that is genuinely gone (an
+  // original-preview, a mark lost across a reload). There is no mark to strip;
+  // the splice re-parses the paragraph from the restored bytes.
   const located = locateUniqueSpan(editor, anchorUuid, replacement);
   if (!located) return { ok: false, reason: "not-found" };
   const newLatex =
@@ -811,6 +819,27 @@ export function revertPendingChange(
   return spliceParagraphInner(editor, anchorUuid, newLatex)
     ? { ok: true }
     : { ok: false, reason: "not-found" };
+}
+
+/** Where a pending change stands, asked of its MARK before any verb writes:
+ *  - `region`       — the mark is live and sits in ONE uuid'd paragraph;
+ *  - `none`         — the mark is gone (the descriptor fallback may decide);
+ *  - `unresolvable` — the mark is LIVE but cannot be spliced as one region
+ *    (the user pressed Enter inside the change, so it spans two blocks; or
+ *    its paragraph carries no uuid). The mark-less fallback must NOT run here
+ *    — it would strip a mark that still says where the change is, and then
+ *    fail to find the text the mark was guarding (task 1795). */
+type MarkedChange =
+  | { kind: "region"; region: MarkedRegion }
+  | { kind: "none" }
+  | { kind: "unresolvable" };
+
+function resolveMarkedChange(editor: Editor, anchorId: string): MarkedChange {
+  const region = resolveMarkedRegion(editor, anchorId);
+  if (region) return { kind: "region", region };
+  return resolveTextRangeByAnchorId(editor, anchorId)
+    ? { kind: "unresolvable" }
+    : { kind: "none" };
 }
 
 /** {@link locateSpan}, but only when the verbatim needle occurs exactly once —
@@ -862,8 +891,10 @@ export function keepPendingChange(editor: Editor, args: KeepArgs): PendingVerbRe
       : { ok: false, reason: "not-found" };
   }
 
-  const region = resolveMarkedRegion(editor, anchorId);
-  if (!region) return { ok: false, reason: "not-found" };
+  const marked = resolveMarkedChange(editor, anchorId);
+  if (marked.kind === "unresolvable") return { ok: false, reason: "edited" };
+  if (marked.kind === "none") return { ok: false, reason: "not-found" };
+  const region = marked.region;
   if (!markedRegionHolds(editor, region, originalText))
     return { ok: false, reason: "edited" };
   return spliceMarkedRegion(editor, region, "")

@@ -252,6 +252,7 @@ import type {
 import {
   finalizeLeavingProposal,
   finalizeProposal,
+  reopenProposal,
   withProposalFinalize,
 } from "@/links/proposal-finalize";
 import { registerStoredKindResolver } from "@/links/_shared/stored-kind-resolver";
@@ -1566,6 +1567,15 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     },
     [docId, finalizeTodoSetDone],
   );
+  // The UN-SETTLE half (task 1795): an Undo of Keep / Dismiss puts the card
+  // back to `applied` through the same status seam, so the Task it answers
+  // re-opens (and the todo an accept closed re-opens with it).
+  const onProposalReopen = useCallback(
+    (requestId: string) => {
+      void reopenProposal(docId, requestId, (todoId) => finalizeTodoSetDone(todoId, false));
+    },
+    [docId, finalizeTodoSetDone],
+  );
   // The LEAVE half of the same rule (task 1046): a proposal that is deleted,
   // archived or morphed away while still non-terminal ends its Task too
   // ("rejected" — the source todo stays open). Fed to the lifecycle executor's
@@ -1577,14 +1587,14 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   );
   const cutterHookUnfinalized = useCutter(docId, cutPristine);
   const cutterHookRaw = useMemo(
-    () => withProposalFinalize(cutterHookUnfinalized, onProposalFinalize),
-    [cutterHookUnfinalized, onProposalFinalize],
+    () => withProposalFinalize(cutterHookUnfinalized, onProposalFinalize, onProposalReopen),
+    [cutterHookUnfinalized, onProposalFinalize, onProposalReopen],
   );
   const reportsHookRaw = useReports(docId, reportPristine);
   const revisionsHookUnfinalized = useRevisions(docId, revisionPristine);
   const revisionsHookRaw = useMemo(
-    () => withProposalFinalize(revisionsHookUnfinalized, onProposalFinalize),
-    [revisionsHookUnfinalized, onProposalFinalize],
+    () => withProposalFinalize(revisionsHookUnfinalized, onProposalFinalize, onProposalReopen),
+    [revisionsHookUnfinalized, onProposalFinalize, onProposalReopen],
   );
   // The CARRYING STORES (task 1271): the five stores whose cards travel with an
   // archived passage, each giving all four of its dormant-round-trip doors —

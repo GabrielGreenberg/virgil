@@ -51,6 +51,8 @@ import {
   finalizeLeavingProposal,
   finalizeProposal,
   proposalFinalizeResult,
+  proposalReopenResult,
+  reopenProposal,
   withProposalFinalize,
 } from "@/links/proposal-finalize";
 import { finalizeProposalRequest } from "@/lib/ai-request-bridge";
@@ -134,6 +136,82 @@ describe("(b) withProposalFinalize — the status setter IS the seam", () => {
     wrapped.setSuggestionStatus("done", "accepted" as never);
     expect(inner).toHaveBeenCalledTimes(4); // the status write itself always lands
     expect(onFinalize).not.toHaveBeenCalled();
+  });
+});
+
+describe("(b2) the UN-SETTLE half — Undo of Keep / Dismiss re-opens the Task (task 1795)", () => {
+  it.each([
+    ["accepted", "applied", "accepted"], // Keep → Undo (history companion)
+    ["rejected", "applied", "rejected"], // Dismiss → Undo
+    ["accepted", "pending", "accepted"], // Insert-below → Undo
+  ])("%s → %s un-ends the proposal (%s)", (prev, next, want) => {
+    expect(proposalReopenResult(prev, next)).toBe(want);
+  });
+  it.each([
+    ["applied", "pending"],
+    ["pending", "accepted"],
+    ["accepted", "rejected"],
+    [undefined, "applied"],
+  ])("%s → %s does not", (prev, next) => {
+    expect(proposalReopenResult(prev, next)).toBeNull();
+  });
+
+  it("withProposalFinalize: settle finalizes, the un-settle re-opens, re-settle finalizes again", () => {
+    const card = { kind: "suggestion", id: "s1", status: "applied", aiOriginRequestId: "req-1" };
+    const hook = {
+      cards: [card],
+      setSuggestionStatus: vi.fn((_id: string, st: string) => {
+        card.status = st;
+      }),
+    };
+    const onFinalize = vi.fn();
+    const onReopen = vi.fn();
+    const wrapped = withProposalFinalize(hook, onFinalize, onReopen);
+    wrapped.setSuggestionStatus("s1", "accepted" as never); // Keep
+    wrapped.setSuggestionStatus("s1", "applied" as never); // Undo
+    wrapped.setSuggestionStatus("s1", "accepted" as never); // Redo
+    expect(onFinalize.mock.calls).toEqual([
+      ["req-1", "accepted", "settled"],
+      ["req-1", "accepted", "settled"],
+    ]);
+    expect(onReopen.mock.calls).toEqual([["req-1"]]);
+  });
+
+  it("reopenProposal: a settled row goes back to answered-L3, and an accept's todo re-opens", async () => {
+    const todoLink = { panel: "todos" as const, cardId: "todo-1" };
+    seeded.state = { requests: [answeredL3("req-1", todoLink)] };
+    await finalizeProposal("doc", "req-1", "accepted", vi.fn());
+    const reopenTodo = vi.fn();
+    await reopenProposal("doc", "req-1", reopenTodo);
+    const row = seeded.state.requests[0];
+    expect(row.status).toBe("in-progress");
+    expect(row.resultId).toBe("sug-1"); // still closed to the drain
+    expect(row.result).toBeUndefined();
+    expect(reopenTodo).toHaveBeenCalledWith("todo-1");
+  });
+
+  it("reopenProposal: a reject's todo was never closed, so none re-opens", async () => {
+    const todoLink = { panel: "todos" as const, cardId: "todo-1" };
+    seeded.state = { requests: [answeredL3("req-1", todoLink)] };
+    await finalizeProposal("doc", "req-1", "rejected", vi.fn());
+    const reopenTodo = vi.fn();
+    await reopenProposal("doc", "req-1", reopenTodo);
+    expect(seeded.state.requests[0].status).toBe("in-progress");
+    expect(reopenTodo).not.toHaveBeenCalled();
+  });
+
+  it("reopenProposal writes nothing over a row no settle closed (leave, withdrawal, no resultId, open)", async () => {
+    seeded.state = {
+      requests: [
+        { ...answeredL3("leave"), status: "complete", result: "rejected", closedBy: "leave" },
+        { ...answeredL3("wd"), status: "complete", result: "withdrawn" },
+        { ...answeredL3("nores"), resultId: undefined, status: "complete", result: "accepted" },
+        answeredL3("open"),
+      ],
+    };
+    for (const id of ["leave", "wd", "nores", "open", "missing"])
+      await reopenProposal("doc", id, vi.fn());
+    expect(written).toHaveLength(0);
   });
 });
 

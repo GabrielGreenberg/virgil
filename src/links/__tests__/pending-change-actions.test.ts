@@ -754,7 +754,7 @@ describe("insertSuggestionBelow", () => {
     expect(deps.setArchived).toHaveBeenCalledWith("c1", true);
   });
 
-  it("tears down the blue mark + descriptor first when the card was auto-applied", () => {
+  it("refuses an already-APPLIED card — its replacement is in the paper already (task 1795)", () => {
     const deps = makeInsertDeps({
       suggestedText: "A fresh paragraph.",
       anchorUuid: "P1",
@@ -762,12 +762,14 @@ describe("insertSuggestionBelow", () => {
     });
     const ok = insertSuggestionBelow(editor, "c1", "doc-9", deps);
 
-    expect(ok).toBe(true);
-    expect(insertParagraphAfter).toHaveBeenCalledWith(editor, "P1", "A fresh paragraph.");
-    expect(removeLinkedAnchor).toHaveBeenCalledWith(editor, "anc-1");
-    expect(deps.setAppliedChange).toHaveBeenCalledWith("c1", undefined);
-    expect(deps.setSuggestionStatus).toHaveBeenCalledWith("c1", "accepted");
-    expect(deps.setArchived).toHaveBeenCalledWith("c1", true);
+    // Inserting would put the replacement in twice; Keep / Dismiss settle an
+    // applied change. The door refuses whatever surface reaches it.
+    expect(ok).toBe(false);
+    expect(insertParagraphAfter).not.toHaveBeenCalled();
+    expect(removeLinkedAnchor).not.toHaveBeenCalled();
+    expect(deps.setAppliedChange).not.toHaveBeenCalled();
+    expect(deps.setSuggestionStatus).not.toHaveBeenCalled();
+    expect(deps.setArchived).not.toHaveBeenCalled();
   });
 
   it("refuses (false, no insert, no state change) when suggested_text is blank", () => {

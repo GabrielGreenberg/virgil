@@ -52,8 +52,8 @@ import { announceEditRefused, editRefusalNotice } from "@/lib/edit-refusal";
 import { flushPendingForDoc } from "@/lib/multi-window/pending-saves";
 import type { SuggestionStatus } from "@/cards/suggestion-status";
 import type { MarkerConservationViolation } from "@/lib/marker-conservation";
-import { removeLinkedAnchor, type CardWithLinks } from "@/links/links";
-import { withHistoryCompanion } from "@/lib/tiptap/history-companions";
+import { type CardWithLinks } from "@/links/links";
+import { withHistoryCompanion, type HistoryCompanion } from "@/lib/tiptap/history-companions";
 import {
   buildCardAnchorPass,
   cardAnchorPassOrIndexless,
@@ -298,7 +298,7 @@ function commitAppliedChange(
     archived: alsoArchive ? true : before.archived,
     previewDir: "suggested",
   };
-  const settle = (): PendingVerbResult | "refused" =>
+  const settle = (): SettleOutcome =>
     settleInDocument(editor, id, ac, deps, resolution, previewingOriginal);
   const result = alsoArchive
     ? withHistoryCompanion(
@@ -314,7 +314,20 @@ function commitAppliedChange(
     announcePendingRefused("keep", "refused");
     return false;
   }
-  if (!result.ok) {
+  if (result === "already-original") {
+    // TASK 1795 — the document already IS the dismissed state, so this Dismiss
+    // dispatched nothing and its card write has no event of its own to ride.
+    // It rides the event that PRODUCED that state instead: the Original
+    // preview's flip. An Undo reaching that flip brings the blue mark back AND
+    // the card back to `applied` (descriptor, place in the list) — never a mark
+    // over a rejected, archived, descriptor-less card.
+    if (alsoArchive) {
+      amendOriginalPreviewEvent(editor, id, {
+        undo: () => writeCardState(id, docId, deps, before),
+        redo: () => writeCardState(id, docId, deps, after),
+      });
+    }
+  } else if (!result.ok) {
     announcePendingRefused(resolution, result.reason);
     return false;
   }
@@ -326,6 +339,13 @@ function commitAppliedChange(
   return true;
 }
 
+/** What the document half of a commit did: a verb result, `"refused"` (the
+ *  Keep-from-preview re-apply no longer fits), or `"already-original"` — a
+ *  Dismiss from the Original preview whose suggested view no longer fits, so
+ *  the document is left as it already stands: the dismissed state, with NO
+ *  event of this verb's own (task 1795). */
+type SettleOutcome = PendingVerbResult | "refused" | "already-original";
+
 /** The DOCUMENT half of a commit — the splices alone, no card write (so the
  *  commit core can bind them to its card write as one history event). */
 function settleInDocument(
@@ -335,7 +355,7 @@ function settleInDocument(
   deps: PendingChangeCardDeps,
   resolution: SettleResolution,
   previewingOriginal: boolean,
-): PendingVerbResult | "refused" {
+): SettleOutcome {
   // TASK 1641 — the card settles ONLY on what the document did. Both verbs
   // report an outcome; a refusal leaves the card applied (its descriptor, its
   // status, its place in the list) and says why, instead of archiving a card
@@ -357,8 +377,9 @@ function settleInDocument(
     // own that its card write can ride — otherwise an Undo reaches the
     // PREVIEW's event, brings the blue mark back, and leaves a rejected card
     // under it. If the suggested view no longer fits, the document is still
-    // the dismissed state: settle on it, unbound, as before.
-    if (!reapplySuggested(editor, id, ac, deps)) return { ok: true };
+    // the dismissed state: settle on it — and the commit core binds the card
+    // write to the PREVIEW's event instead (task 1795).
+    if (!reapplySuggested(editor, id, ac, deps)) return "already-original";
   }
   return revertPendingChange(editor, {
     anchorUuid: fallbackBlock(editor, id, ac, deps),
@@ -433,12 +454,58 @@ export function dismissSuggestion(
  *  the next Keep / Dismiss reconciles from a view the document is not showing.
  *  (A delete's flips are mark-only writes; under the companion they enter
  *  history like a replace's splice.) */
-function previewCompanion(docId: string | null, id: string, to: PreviewDir) {
+function previewCompanion(
+  docId: string | null,
+  id: string,
+  to: PreviewDir,
+): AmendableCompanion {
   const show = (dir: PreviewDir) => setPreviewDir(docId, id, dir);
+  const amendments: HistoryCompanion[] = [];
   return {
-    undo: () => show(to === "original" ? "suggested" : "original"),
-    redo: () => show(to),
+    amendments,
+    // Undo unwinds the amendments first (the later gesture), then the flip;
+    // Redo replays the flip, then the amendments.
+    undo: () => {
+      for (let i = amendments.length - 1; i >= 0; i--) amendments[i].undo();
+      show(to === "original" ? "suggested" : "original");
+    },
+    redo: () => {
+      show(to);
+      for (const a of amendments) a.redo();
+    },
   };
+}
+
+/** A preview flip's companion, open to a LATER card write that has no event of
+ *  its own but whose state the flip's event produced (task 1795). */
+interface AmendableCompanion extends HistoryCompanion {
+  readonly amendments: HistoryCompanion[];
+}
+
+/** The companion of the latest Original-preview flip per editor + card — the
+ *  event that produced an original-preview document state. Replaced by each
+ *  new flip; an amendment on an event that has since left history is simply
+ *  never replayed (the companion tracker fails closed). */
+const ORIGINAL_PREVIEW_EVENTS = new WeakMap<object, Map<string, AmendableCompanion>>();
+
+function recordOriginalPreviewEvent(editor: object, id: string, c: AmendableCompanion): void {
+  let m = ORIGINAL_PREVIEW_EVENTS.get(editor);
+  if (!m) ORIGINAL_PREVIEW_EVENTS.set(editor, (m = new Map()));
+  m.set(id, c);
+}
+
+/** Bind `companion` to the event of card `id`'s latest Original-preview flip.
+ *  No recorded flip (an original view this session never produced through a
+ *  flip) → nothing to bind to, and no event an Undo could reach either. */
+function amendOriginalPreviewEvent(
+  editor: object,
+  id: string,
+  companion: HistoryCompanion,
+): void {
+  const c = ORIGINAL_PREVIEW_EVENTS.get(editor)?.get(id);
+  if (!c) return;
+  c.amendments.push(companion);
+  ORIGINAL_PREVIEW_EVENTS.get(editor)?.delete(id);
 }
 
 /**
@@ -457,7 +524,8 @@ export function previewOriginal(
   const ac = deps.getAppliedChange(id);
   if (!ac) return;
   if (getPreviewDir(docId, id) === "original") return;
-  const result = withHistoryCompanion(editor, previewCompanion(docId, id, "original"), () =>
+  const companion = previewCompanion(docId, id, "original");
+  const result = withHistoryCompanion(editor, companion, () =>
     revertPendingChange(editor, {
       anchorUuid: fallbackBlock(editor, id, ac, deps),
       originalText: ac.originalText,
@@ -472,6 +540,7 @@ export function previewOriginal(
     announcePendingRefused("preview", result.reason);
     return;
   }
+  recordOriginalPreviewEvent(editor, id, companion);
   setPreviewDir(docId, id, "original");
   if (docId) void flushPendingForDoc(docId).catch(() => {});
 }
@@ -555,9 +624,10 @@ export interface InsertBelowCardDeps {
  *   - the anchor uuid doesn't resolve in the LIVE doc (a document fact the pure
  *     predicate cannot answer).
  *
- * On success: if the card had been auto-applied first (an `appliedChange` → a
- * live blue mark), drop that mark + clear the descriptor BEFORE finalizing, so
- * no `pending-ai-change` mark lingers; then flush the `.tex` and flip the card to
+ *   - the card is already APPLIED (an `appliedChange`): its replacement is in
+ *     the paper already, so a second copy below would duplicate it (task 1795).
+ *
+ * On success: flush the `.tex` and flip the card to
  * `accepted` + `archived` (drops it from the auto-apply `pending` filter, so it
  * can't recycle). Text-first ordering mirrors {@link keepSuggestion}.
  */
@@ -581,14 +651,19 @@ export function insertSuggestionBelow(
   );
   if (!anchorUuid || !suggestionInsertability(s.card, anchorUuid).canApply)
     return false;
+  // TASK 1795 — an APPLIED card's replacement is already in the paper (under
+  // its blue mark, or one preview flip away). Inserting it below would put it
+  // there twice; Keep / Dismiss are the verbs that settle an applied change.
+  // The door refuses on its own, whatever surface (button, controller, agent)
+  // reaches it — it does not lean on the button being shown for pending only.
+  if (s.appliedChange) return false;
 
   // TASK 1674 — the retire rides the insert's history event: an Undo takes the
-  // new paragraph back AND puts the card back where it was (still pending, or
-  // still applied under its restored blue mark), never a retired card beside
-  // a paragraph that is gone.
+  // new paragraph back AND puts the card back where it was (still pending),
+  // never a retired card beside a paragraph that is gone.
   const before: SuggestionCardState = {
-    status: storedStatus(s.card) ?? (s.appliedChange ? "applied" : "pending"),
-    appliedChange: s.appliedChange,
+    status: storedStatus(s.card) ?? "pending",
+    appliedChange: undefined,
     archived: storedArchived(s.card),
     previewDir: getPreviewDir(docId, id),
   };
@@ -604,17 +679,9 @@ export function insertSuggestionBelow(
       undo: () => writeCardState(id, docId, deps, before),
       redo: () => writeCardState(id, docId, deps, after),
     },
-    () => {
-      if (!insertParagraphAfter(editor, anchorUuid, suggestionReplacement(s.card)))
-        return false;
-      // If the card was auto-applied first, tear down its blue mark so nothing
-      // lingers (no-op for a never-applied pending card — the common case).
-      if (s.appliedChange) removeLinkedAnchor(editor, s.appliedChange.anchorId);
-      return true;
-    },
+    () => insertParagraphAfter(editor, anchorUuid, suggestionReplacement(s.card)),
   );
   if (!inserted) return false;
-  if (s.appliedChange) deps.setAppliedChange(id, undefined);
   // Symmetric with keep/dismiss: clear any transient preview-direction state for
   // this id before it archives, so the three landing verbs leave no residue.
   resetPreviewDir(docId, id);

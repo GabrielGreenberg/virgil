@@ -28,6 +28,7 @@ import { CARD_REGISTRY } from "@/cards/card-registry";
 import { isResolvedSuggestion, isResolvedSuggestionStatus } from "@/cards/suggestion-status";
 import {
   finalizeProposalRequest,
+  reopenProposalRequest,
   type ProposalFinalizeCause,
   type ProposalResult,
 } from "@/lib/ai-request-bridge";
@@ -48,6 +49,22 @@ export function proposalFinalizeResult(
   if (!isResolvedSuggestionStatus(next)) return null;
   if (isResolvedSuggestionStatus(prev)) return null;
   return next;
+}
+
+/**
+ * Does `prev → next` UN-END a proposal (task 1795)? The inverse transition:
+ * from a terminal outcome back to a live stage — an Undo of the Keep / Dismiss
+ * that settled it (the history companion restores `applied`). Returns the
+ * outcome being un-done, or null. The Task follows the card both ways: a
+ * settle finalizes it, an un-settle re-opens it.
+ */
+export function proposalReopenResult(
+  prev: string | undefined,
+  next: string,
+): ProposalResult | null {
+  if (isResolvedSuggestionStatus(next)) return null;
+  if (!isResolvedSuggestionStatus(prev)) return null;
+  return prev;
 }
 
 /** The Task a proposal card answers, or null (a human-authored suggestion). */
@@ -143,6 +160,26 @@ export async function finalizeProposal(
   if (todoId) closeTodo(todoId);
 }
 
+/**
+ * RE-OPEN the Task `requestId` (the inverse of {@link finalizeProposal}): back
+ * to "answered-L3", and — when the settle being un-done was an ACCEPT that
+ * closed the source todo — re-open that todo too. `reopenTodo` is the todo
+ * hook's `setDone(id, false)`.
+ */
+export async function reopenProposal(
+  docId: string | null,
+  requestId: string,
+  reopenTodo: (todoId: string) => void,
+): Promise<void> {
+  const reopened = await reopenProposalRequest(docId, requestId);
+  if (!reopened) return;
+  const todoId = todoClosedByFinalize(reopened.link, reopened.result);
+  if (todoId) reopenTodo(todoId);
+}
+
+/** The callback the reopen half feeds. */
+export type ProposalReopenFn = (requestId: string) => void;
+
 /** The slice of a suggestion family hook (`useRevisions` / `useCutter`) the
  *  wrapper reads and replaces. `status` is typed `never` so ANY family's
  *  status union is assignable (parameter contravariance); the wrapper hands the
@@ -166,6 +203,9 @@ export interface ProposalStatusHook {
 export function withProposalFinalize<H extends ProposalStatusHook>(
   hook: H,
   onFinalize: ProposalFinalizeFn,
+  /** The un-settle half (task 1795): a terminal → live transition re-opens
+   *  the Task. Omitted → un-settles write nothing (the pre-1795 behaviour). */
+  onReopen?: ProposalReopenFn,
 ): H {
   const inner = hook.setSuggestionStatus as (id: string, status: string) => void;
   const setSuggestionStatus = (id: string, status: string) => {
@@ -176,11 +216,18 @@ export function withProposalFinalize<H extends ProposalStatusHook>(
         (c as { id?: unknown }).id === id &&
         (c as { kind?: unknown }).kind === "suggestion",
     ) as { status?: string } | undefined;
+    // The PREVIOUS status, read before the write — a store that updates its
+    // record in place must not make the transition look like a re-set.
+    const prev = card?.status;
     inner(id, status);
     if (!card) return;
-    const result = proposalFinalizeResult(card.status, status);
+    const result = proposalFinalizeResult(prev, status);
     const requestId = result && proposalOriginRequestId(card);
     if (result && requestId) onFinalize(requestId, result, "settled");
+    if (onReopen && proposalReopenResult(prev, status)) {
+      const origin = proposalOriginRequestId(card);
+      if (origin) onReopen(origin);
+    }
   };
   return { ...hook, setSuggestionStatus: setSuggestionStatus as H["setSuggestionStatus"] };
 }
