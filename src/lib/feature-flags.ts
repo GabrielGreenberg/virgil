@@ -57,9 +57,11 @@
  *
  *  - `"call"` — the reader calls `readFlag` each time it needs the answer, so a
  *    flip (or a {@link setFlagOverride}) takes effect on the next read.
- *  - `"module-load"` — the reader freezes the answer into a top-level constant
- *    when its module is first imported (`docProductsEnabled`,
- *    `printGateEnabled`, `isDevStorage`). A flip takes effect only on reload,
+ *  - `"module-load"` — the module body itself evaluates the read when the
+ *    module is first imported: a top-level constant (`docProductsEnabled`,
+ *    `printGateEnabled`, `isDevStorage`), or a function the module body calls,
+ *    however many hops down (the layout-gesture bus's install-once window
+ *    publisher, called by a bare top-level statement). A flip takes effect only on reload,
  *    and `setFlagOverride` is INERT for these rows once the reader's module is
  *    loaded: a test must set the override (or the key) BEFORE importing it,
  *    e.g. after `vi.resetModules()`.
@@ -169,10 +171,10 @@ export const FLAG_REGISTRY = {
   "virgil:layout-gesture": {
     default: true,
     status: "kill-switch",
-    readAt: "call",
+    readAt: "module-load",
     requires: [],
     legacy: "off",
-    note: "The WINDOW-resize publisher on the layout-gesture bus (pane parking is untouched); OFF stops publishing window gestures.",
+    note: "The WINDOW-resize publisher on the layout-gesture bus (pane parking is untouched); OFF stops publishing window gestures. Read ONCE, when the publisher installs at module load (latched by `publisherInstalled`), so flip it and reload — setFlagOverride cannot reach it once the bus module is loaded.",
   },
   "virgil:card-tiers": {
     default: true,

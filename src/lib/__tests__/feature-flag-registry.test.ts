@@ -3,6 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import {
   REPO_ROOT,
@@ -321,39 +322,134 @@ describe("feature-flag registry census", () => {
 });
 
 /**
- * READ TIMING (task 1085). The header used to promise every flag was read at
- * call time while three readers froze the answer into a top-level constant —
- * so `setFlagOverride` was silently inert for them. Each row now DECLARES its
- * `readAt`, and this leg derives every call site's timing from source:
+ * READ TIMING (task 1085; derivation made transitive by task 1786). The header
+ * used to promise every flag was read at call time while three readers froze
+ * the answer into a top-level constant — so `setFlagOverride` was silently
+ * inert for them. Each row now DECLARES its `readAt`, and this leg derives
+ * every call site's timing from the file's SYNTAX TREE:
  *
- *   module-load  the `readFlag` call sits in a top-level `const`/`let`
- *                initializer (not inside an arrow/function expression), or
- *                inside a top-level function that a top-level initializer
- *                calls (`isDevStorage = detectDevStorage()`);
- *   call         anything else.
+ *   module-load  the `readFlag` call is evaluated by the module body itself —
+ *                either directly (a top-level initializer or a bare top-level
+ *                statement, not inside any function value), or inside a
+ *                top-level NAMED function that is LOAD-REACHED;
+ *   call         anything else (a callback, a component, a hook, a method).
+ *
+ * Load-reachability is a FIXED POINT over the module's own call graph: a
+ * top-level function (a `function` declaration, or a top-level `const f =`
+ * arrow/function value) is load-reached if a call to it is evaluated by the
+ * module body — from a binding initializer OR a bare expression statement —
+ * or from inside another load-reached function. Task 1786 found the one-hop,
+ * initializer-only regex this replaced blind to both shapes:
+ * `layout-gesture-bus.ts` reads its flag two hops down (`windowPublisherDisabled`
+ * ← `ensureWindowGesturePublisher` ← a bare `ensureWindowGesturePublisher();`).
+ * A read behind an install-once latch that is NOT load-reached (say, armed from
+ * a mount effect) stays `call`: "flip, then reload" covers it, and the row's
+ * note says so — `readAt` needs no third value.
  *
  * A row is consistent iff ALL its call sites have the declared timing.
  */
-const TOP_DECL = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?\s*(\w+)|(?:const|let|var)\s+(\w+))/;
+type FnLike = ts.FunctionLikeDeclaration;
 
-function callSiteTiming(text: string, index: number): FlagReadAt {
-  const lines = text.slice(0, index).split("\n");
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const m = TOP_DECL.exec(lines[i]);
-    if (!m) continue;
-    const [, fn, binding] = m;
-    if (binding !== undefined) {
-      // A top-level binding — but an arrow/function VALUE defers the read.
-      const initializer = lines.slice(i).join("\n");
-      return /=>|\bfunction\b/.test(initializer) ? "call" : "module-load";
-    }
-    const invoked = new RegExp(
-      `^(?:export\\s+)?(?:const|let|var)\\s+\\w+[^=\\n]*=\\s*${fn}\\(`,
-      "m",
-    );
-    return invoked.test(text) ? "module-load" : "call";
+/** The top-level function a function-like node IS, by name — a top-level
+ *  `function f` declaration, or the arrow/function value of a top-level
+ *  `const f =` binding. Anything else (a callback, a method, a nested
+ *  function) is anonymous to the module's load graph: `undefined`. */
+function topLevelName(fn: FnLike, sf: ts.SourceFile): string | undefined {
+  if (ts.isFunctionDeclaration(fn)) {
+    return fn.parent === sf ? fn.name?.text : undefined;
   }
-  return "module-load"; // a bare top-level statement
+  if (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) {
+    const decl = fn.parent;
+    if (
+      ts.isVariableDeclaration(decl) &&
+      decl.initializer === fn &&
+      ts.isIdentifier(decl.name) &&
+      ts.isVariableDeclarationList(decl.parent) &&
+      ts.isVariableStatement(decl.parent.parent) &&
+      decl.parent.parent.parent === sf
+    ) {
+      return decl.name.text;
+    }
+  }
+  return undefined;
+}
+
+/** The innermost function-like node enclosing `node`, if any. A class
+ *  member initializer defers too (it runs on construction). */
+function enclosingFn(node: ts.Node): FnLike | "deferred" | null {
+  for (let p = node.parent; p; p = p.parent) {
+    if (ts.isFunctionLike(p) && "body" in p) return p as FnLike;
+    if (ts.isPropertyDeclaration(p) || ts.isClassStaticBlockDeclaration(p)) {
+      return "deferred";
+    }
+  }
+  return null;
+}
+
+/** Where a node is evaluated: by the module body (`"load"`), inside a named
+ *  top-level function (its name), or somewhere deferred (`null`). */
+function evaluationContext(node: ts.Node, sf: ts.SourceFile): "load" | string | null {
+  const fn = enclosingFn(node);
+  if (fn === null) return "load";
+  if (fn === "deferred") return null;
+  return topLevelName(fn, sf) ?? null;
+}
+
+const timingCache = new Map<string, { sf: ts.SourceFile; reached: Set<string> }>();
+
+function analyse(text: string, fileName: string) {
+  const hit = timingCache.get(text);
+  if (hit) return hit;
+  const sf = ts.createSourceFile(
+    fileName,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  // Call edges: evaluation context → called top-level name.
+  const edges = new Map<string, Set<string>>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const from = evaluationContext(node, sf);
+      if (from !== null) {
+        const set = edges.get(from) ?? new Set<string>();
+        set.add(node.expression.text);
+        edges.set(from, set);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  // Fixed point from the module body.
+  const reached = new Set<string>();
+  const queue = ["load"];
+  while (queue.length > 0) {
+    for (const callee of edges.get(queue.pop()!) ?? []) {
+      if (reached.has(callee)) continue;
+      reached.add(callee);
+      queue.push(callee);
+    }
+  }
+  const out = { sf, reached };
+  timingCache.set(text, out);
+  return out;
+}
+
+function callSiteTiming(text: string, index: number, fileName = "x.ts"): FlagReadAt {
+  const { sf, reached } = analyse(text, fileName);
+  let node: ts.Node | undefined;
+  const find = (n: ts.Node): void => {
+    if (n.getStart(sf) <= index && index < n.getEnd()) {
+      if (ts.isCallExpression(n) && n.getStart(sf) === index) node = n;
+      ts.forEachChild(n, find);
+    }
+  };
+  find(sf);
+  if (!node) throw new Error(`${fileName}: no call expression at ${index}`);
+  const ctx = evaluationContext(node, sf);
+  if (ctx === "load") return "module-load";
+  return ctx !== null && reached.has(ctx) ? "module-load" : "call";
 }
 
 describe("read timing — every row's readAt matches its call sites", () => {
@@ -372,6 +468,34 @@ describe("read timing — every row's readAt matches its call sites", () => {
     expect(
       at(`export default function Layout() {\n  const x = useMemo(() => readFlag("virgil:bug-report"), []);\n}`),
     ).toBe("call");
+    // Task 1786: a BARE top-level call is a load-time invocation…
+    expect(
+      at(`function install() {\n  if (readFlag("virgil:layout-gesture")) on();\n}\ninstall();`),
+    ).toBe("module-load");
+    // …and reachability is transitive (two hops, the layout-gesture shape).
+    expect(
+      at(
+        `function disabled() {\n  return !readFlag("virgil:layout-gesture");\n}\n` +
+          `export function ensure(): void {\n  if (latched) return;\n  latched = true;\n  if (disabled()) return;\n}\n` +
+          `ensure();`,
+      ),
+    ).toBe("module-load");
+    // A const-arrow function counts as a named top-level function too.
+    expect(
+      at(`const probe = () => readFlag("virgil:card-tiers");\nconst ON = probe();`),
+    ).toBe("module-load");
+    // The same chain armed from a deferred callback is NOT load-reached.
+    expect(
+      at(
+        `function disabled() {\n  return !readFlag("virgil:layout-gesture");\n}\n` +
+          `function ensure() {\n  disabled();\n}\n` +
+          `export function useInstall() {\n  useEffect(() => ensure(), []);\n}`,
+      ),
+    ).toBe("call");
+    // A name mentioned but not CALLED at load (passed as a value) defers.
+    expect(
+      at(`function onResize() {\n  readFlag("virgil:layout-gesture");\n}\nwindow.addEventListener("resize", onResize);`),
+    ).toBe("call");
   });
 
   it("every call site of every row has the row's declared timing", () => {
@@ -383,7 +507,7 @@ describe("read timing — every row's readAt matches its call sites", () => {
         const key = m[1];
         if (!isFlagKey(key)) continue;
         const list = sites.get(key) ?? [];
-        list.push({ rel: f.rel, at: callSiteTiming(text, m.index!) });
+        list.push({ rel: f.rel, at: callSiteTiming(text, m.index!, f.rel) });
         sites.set(key, list);
       }
     }
