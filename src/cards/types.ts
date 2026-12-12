@@ -47,6 +47,26 @@ export type CardKind =
   | "bib"
   | "error";
 
+/**
+ * The flag-bearing kinds — those whose `CARD_REGISTRY` entry declares
+ * `aiRequest` routing (task 1797). The registry is typed as a widened
+ * `Record<CardKind, CardMeta>`, so the routed set cannot be DERIVED at the
+ * type level; it is stated here and held equal to the registry by
+ * `ai-request-routing-contract.test.ts`. Its job is to make a per-kind
+ * dispatch over the routed kinds TOTAL at compile time — `EditorPane`'s
+ * `setAiRequestForKind` checks its fall-through arm with `satisfies
+ * Exclude<CardKind, AiRoutedCardKind>`, so a routed kind without a panel
+ * setter is a typecheck error, not a runtime fallback.
+ */
+export type AiRoutedCardKind =
+  | "note"
+  | "highlight"
+  | "footnote"
+  | "todo"
+  | "report-request"
+  | "revision-comment"
+  | "cutter-comment";
+
 /** `CARD_THEMES` key. ONE keyspace with the user-overridable color slots
  *  (A10/B): the registry themeKey vocabulary IS `PanelThemeKey` — the legacy
  *  `"comment"` alias for the revision identity is gone, and the old

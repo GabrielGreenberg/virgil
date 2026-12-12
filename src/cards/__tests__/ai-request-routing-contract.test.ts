@@ -47,7 +47,7 @@ vi.mock("@/lib/multi-window/doc-pipeline", () => ({
 import { CARD_REGISTRY } from "@/cards/card-registry";
 import { CARD_KINDS } from "@/cards/predicates";
 import { bridgeCardAiRequestFlag } from "@/lib/ai-request-bridge";
-import type { CardKind } from "@/cards/types";
+import type { AiRoutedCardKind, CardKind } from "@/cards/types";
 import type { AiRequest, AiRequestsState } from "@/lib/types";
 
 /** The 7 flag-bearing kinds and their FROZEN wire routing. `linkPanel` is the
@@ -82,6 +82,25 @@ describe("AI-request routing contract (R29)", () => {
     for (const [kind, frozen] of Object.entries(FROZEN_ROUTING_TABLE)) {
       expect(CARD_REGISTRY[kind as CardKind].aiRequest).toEqual(frozen);
     }
+  });
+
+  it("`AiRoutedCardKind` names exactly the registry's routed kinds (task 1797)", () => {
+    // A `Record` over the TYPE is total at compile time — a member added to
+    // `AiRoutedCardKind` must be added here — and this assertion holds the
+    // type equal to the REGISTRY at run time. Together they make EditorPane's
+    // `setAiRequestForKind` exhaustiveness check (`satisfies Exclude<CardKind,
+    // AiRoutedCardKind>`) a real census of the routed kinds.
+    const TYPED: Record<AiRoutedCardKind, true> = {
+      note: true,
+      highlight: true,
+      footnote: true,
+      todo: true,
+      "report-request": true,
+      "revision-comment": true,
+      "cutter-comment": true,
+    };
+    const declared = CARD_KINDS.filter((k) => CARD_REGISTRY[k].aiRequest != null);
+    expect(declared.sort()).toEqual(Object.keys(TYPED).sort());
   });
 
   it("the other 8 kinds declare NO aiRequest routing", () => {

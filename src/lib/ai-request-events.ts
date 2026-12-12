@@ -56,7 +56,7 @@ export function subscribeAiRequests(
  * Announce that `docId`'s `ai-requests.json` was just written, carrying the new
  * request list. Called by every in-app writer after a successful persist so all
  * live readers converge on the same state. Best-effort: a throwing listener is
- * isolated so one bad subscriber can't wedge the rest.
+ * isolated (and logged) so one bad subscriber can't wedge the rest.
  */
 export function publishAiRequests(docId: string, requests: AiRequest[]): void {
   const set = listeners.get(docId);
@@ -64,8 +64,15 @@ export function publishAiRequests(docId: string, requests: AiRequest[]): void {
   for (const fn of set) {
     try {
       fn(requests);
-    } catch {
-      // A subscriber's re-render/error must not break the publish fan-out.
+    } catch (err) {
+      // A subscriber's re-render/error must not break the publish fan-out —
+      // but it must not vanish either (task 1797): a swallowed throw leaves
+      // that subscriber's inbox stale with no trace. Isolate AND log.
+      console.error(
+        `[ai-request-events] a subscriber for doc "${docId}" threw while ` +
+          `receiving a published request list; the other subscribers still ran.`,
+        err,
+      );
     }
   }
 }

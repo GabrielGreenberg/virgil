@@ -152,46 +152,66 @@ export function useAiRequests(docId: string | null) {
     const readAuthoritative = () => {
       rehydratePending.current = false;
       const overtaken = markReadStart(writeGen.current);
-      readAiRequests(docId)
-        .then((requests) => {
-          if (cancelled) return;
-          // Re-check after the await: a mutation may have started while the read
-          // was in flight, and its published result — computed from a base at
-          // least as fresh as this one — must win. Re-arm so the drain replays.
-          // (`loaded` stays false meanwhile on a first read: the drain's replay
-          // is what flips it, over a list nothing is about to supersede.)
-          if (inFlight.current > 0) {
-            rehydratePending.current = true;
-            return;
-          }
-          // A mutation started AND landed (or a bridge write was adopted) while
-          // the read was in flight: this list predates it. Re-issue.
-          if (overtaken()) {
-            readAuthoritative();
-            return;
-          }
-          setState({ requests });
-          setLoadErrorDocId(null);
-          setLoadedDocId(docId);
-        })
-        .catch((err) => {
-          if (cancelled) return;
-          // The read terminated but FAILED (transient IO, or a corrupt/truncated
-          // file). Flag it, so the automatic card migration stands down rather
-          // than minting cards from a list that is not the one on disk (task
-          // 679); and SAY so, on the same channel this hook's WRITE path speaks
-          // from (task 630). The list itself is left untouched — EMPTY on a
-          // first read, the last good list on a later one — never blanked.
-          //
-          // Re-arm, so the next mutation's drain retries; the user's Refresh
-          // (`refresh()` below) retries too. Stated residual: with neither, this
-          // window stays flagged until the doc is reopened — NOT a claim that
-          // the watcher will try again, because it will not.
+
+      // ONE settle door for BOTH arms (task 1797). A read that ends — in a list
+      // OR in a rejection — answers "what does the file say now?" only if
+      // nothing newer has spoken since it began, so the freshness gates run
+      // BEFORE either arm writes any state. Before task 1797 only the success
+      // arm carried them: a stale read that REJECTED after a mutation had
+      // landed (its `written` publish already adopted, the flag already
+      // cleared) set `loadError` over a list known to be good — a false
+      // read-failure notice, a false refusal, and the card migration standing
+      // down until the next publish or Refresh. An error path must pass the
+      // same gates as its success path.
+      const settle = (adopt: () => void) => {
+        if (cancelled) return;
+        // Re-check after the await: a mutation may have started while the read
+        // was in flight, and its published result — computed from a base at
+        // least as fresh as this one — must win. Re-arm so the drain replays.
+        // (`loaded` stays false meanwhile on a first read: the drain's replay
+        // is what flips it, over a list nothing is about to supersede.)
+        if (inFlight.current > 0) {
           rehydratePending.current = true;
-          setLoadErrorDocId(docId);
-          setLoadedDocId(docId);
-          reportAiRequestsReadFailure(docId, err);
-        });
+          return;
+        }
+        // A mutation started AND landed (or a bridge write was adopted) while
+        // the read was in flight: this answer — list or failure — predates it.
+        // Re-issue.
+        if (overtaken()) {
+          readAuthoritative();
+          return;
+        }
+        adopt();
+      };
+
+      readAiRequests(docId)
+        .then((requests) =>
+          settle(() => {
+            setState({ requests });
+            setLoadErrorDocId(null);
+            setLoadedDocId(docId);
+          }),
+        )
+        .catch((err) =>
+          settle(() => {
+            // The read terminated but FAILED (transient IO, or a corrupt/
+            // truncated file), and nothing newer has spoken since it began.
+            // Flag it, so the automatic card migration stands down rather than
+            // minting cards from a list that is not the one on disk (task 679);
+            // and SAY so, on the same channel this hook's WRITE path speaks
+            // from (task 630). The list itself is left untouched — EMPTY on a
+            // first read, the last good list on a later one — never blanked.
+            //
+            // Re-arm, so the next mutation's drain retries; the user's Refresh
+            // (`refresh()` below) retries too. Stated residual: with neither,
+            // this window stays flagged until the doc is reopened — NOT a claim
+            // that the watcher will try again, because it will not.
+            rehydratePending.current = true;
+            setLoadErrorDocId(docId);
+            setLoadedDocId(docId);
+            reportAiRequestsReadFailure(docId, err);
+          }),
+        );
     };
     readRef.current = readAuthoritative;
     readAuthoritative();
