@@ -141,7 +141,7 @@ function appliesAtCaretIn(
   editor: Editor,
   nodeName: string,
   id: ActionId = "heading-section",
-): "ok" | "disabled" | "absent" {
+): "ok" | "disabled" {
   placeCaretAt(editor, midInside(editor, nodeName));
   const row = VIRGIL_ACTION_REGISTRY[id];
   if (!row) throw new Error(`no registry row for ${id}`);
@@ -448,7 +448,7 @@ function innerStartOf(editor: Editor, nodeName: string): number {
 }
 
 /** The heading row's applies() verdict for the live selection. */
-function appliesForSelection(editor: Editor, id: ActionId): "ok" | "disabled" | "absent" {
+function appliesForSelection(editor: Editor, id: ActionId): "ok" | "disabled" {
   const row = VIRGIL_ACTION_REGISTRY[id];
   if (!row) throw new Error(`no registry row for ${id}`);
   const { from, to } = editor.state.selection;

@@ -2,8 +2,8 @@
  * WHY a command is greyed — the reason channel of the action registry's verdict
  * (task 968).
  *
- * `ActionSpec.applies(ctx)` answers `"ok" | "disabled" | "absent"`: a bare
- * verdict. Every command surface (grab menu, lightning grid, slash popup)
+ * `ActionSpec.applies(ctx)` answers `"ok" | "disabled"` (`AppliesVerdict`): a
+ * bare verdict. Every command surface (grab menu, lightning grid, slash popup)
  * painted that verdict and nothing else, so a greyed row could mean the partner
  * holds the pen, the paper is open read-only, the caret's container refuses the
  * action, or there is simply nothing selected — and a whole-menu grey looked

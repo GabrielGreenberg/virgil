@@ -122,7 +122,7 @@ function decorate(
   id: DragHandleAction,
   ref: ActionRef,
   editor: Editor | null,
-): "ok" | "disabled" | "absent" {
+): "ok" | "disabled" {
   const row = cardActionRows("grab").find((r) => r.id === id);
   if (!row) throw new Error(`no grab row for ${id}`);
   return row.applies({ ref, view: editor?.view } as ActionContext);

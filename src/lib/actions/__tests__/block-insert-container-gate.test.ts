@@ -439,7 +439,7 @@ function runRow(editor: Editor, id: ActionId): void {
 }
 
 /** The row's applies() verdict for the live selection. */
-function appliesForSelection(editor: Editor, id: ActionId): "ok" | "disabled" | "absent" {
+function appliesForSelection(editor: Editor, id: ActionId): "ok" | "disabled" {
   const spec = VIRGIL_ACTION_REGISTRY[id];
   if (!spec) throw new Error(`no registry row for ${id}`);
   const { from, to } = editor.state.selection;

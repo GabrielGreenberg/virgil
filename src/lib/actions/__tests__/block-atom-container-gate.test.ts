@@ -142,7 +142,7 @@ function decorate(
   id: ActionId,
   ref: ActionRef,
   editor: Editor | null,
-): "ok" | "disabled" | "absent" {
+): "ok" | "disabled" {
   const row = VIRGIL_ACTION_REGISTRY[id];
   if (!row) throw new Error(`no registry row for ${id}`);
   return row.applies({ ref, view: editor?.view } as ActionContext);

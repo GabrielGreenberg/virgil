@@ -822,6 +822,16 @@ export interface ActionContext {
  * `run()` is the SINGLE implementation each action needs — replacing the up-
  * to-four parallel code paths the surfaces carry today.
  */
+/**
+ * A row's applicability verdict — TWO-valued (task 1789). There is no third
+ * "not offered here" state: whether a row appears on a surface at all is a
+ * per-SURFACE membership question (the row's `surfaces` declaration), never a
+ * verdict. A former `"absent"` member was produced by no row yet read two ways
+ * (`runAction` and the grid/bridge would RUN and paint it lit; the slash guard
+ * refused it) — a latent gate hole, now unrepresentable.
+ */
+export type AppliesVerdict = "ok" | "disabled";
+
 export interface ActionSpec {
   /** The id this row implements. Must equal its key in the registry. */
   id: ActionId;
@@ -921,14 +931,14 @@ export interface ActionSpec {
    * Applicability gate. Returns:
    *   - `"ok"` — enabled, render normally;
    *   - `"disabled"` — present but greyed-out (e.g. Highlight on a collapsed
-   *     caret; an action a kind's `TEXT_OBJECT_REGISTRY.actions` excludes);
-   *   - `"absent"` — not offered on this surface/context at all.
+   *     caret; an action a kind's `TEXT_OBJECT_REGISTRY.actions` excludes).
+   * Never "hidden": presence is the row's `surfaces`, not a verdict (task 1789).
    * Pure; called at menu-open / dispatch time. Mirrors the grab menu's
    * per-kind `disabled` decoration (the former `MENU_ENTRIES` grey-out, now
    * driven off these rows) + the cursor-mode Highlight grey-out in
    * `ActionsMenuPanel`.
    */
-  applies(ctx: ActionContext): "ok" | "disabled" | "absent";
+  applies(ctx: ActionContext): AppliesVerdict;
   /**
    * WHY this row's own per-context BASE refused (task 968) — the reason half of
    * `applies()`, for a row whose base asks a question the generic ladder in
@@ -1200,17 +1210,15 @@ function selectionModeDisables(mode: ActionSelectionMode | undefined, ctx: Actio
  *   2. SELECTION-MODE (`spec.selection`) → `"disabled"` when a `"required"`
  *      action has no live range.
  *
- * The gates only TIGHTEN: a `base` of `"disabled"`/`"absent"` is returned
- * unchanged (a kind that already excludes the action stays excluded). An
- * `"absent"` base is left absent (the action isn't offered at all on this
- * surface/context — the collab/selection rules don't resurrect it). Pure.
+ * The gates only TIGHTEN: a `"disabled"` base is returned unchanged (a kind
+ * that already excludes the action stays excluded). Pure.
  */
 function gateApplies(
   spec: { selection?: ActionSelectionMode },
   ctx: ActionContext,
-  base: "ok" | "disabled" | "absent",
-): "ok" | "disabled" | "absent" {
-  if (base !== "ok") return base; // already disabled/absent — nothing to tighten
+  base: AppliesVerdict,
+): AppliesVerdict {
+  if (base !== "ok") return base; // already disabled — nothing to tighten
   if (isCollabReadOnly(ctx)) return "disabled"; // (1) the ctx-side collab gate
   if (selectionModeDisables(spec.selection, ctx)) return "disabled"; // (2) DA-5
   return "ok";
@@ -1237,9 +1245,8 @@ export function toggledMember(spec: Pick<ActionSpec, "toggle" | "makes">): strin
  * (`if (!atomType) return null`, `if (!heading) return true`) while every run
  * treated it as "do nothing" (`if (!nodeType) return`) — the offer and the
  * commit answered one question two ways. A missing type is a REFUSAL: the
- * surface can never hold what the row makes. Greyed (`"disabled"`), not hidden:
- * no command surface honours `"absent"` (the grid, the bridge and the slash
- * guard all test `=== "disabled"`), so `"absent"` would paint the row LIT.
+ * surface can never hold what the row makes. Greyed (`"disabled"`) — the
+ * verdict has no "hidden" state (task 1789).
  * O(1): one schema lookup, at gesture rate.
  */
 function surfaceLacks(ctx: ActionContext, member: SchemaMember): boolean {
@@ -1350,7 +1357,7 @@ export function runAction(
 /** A row's state and, when greyed, why. `reason` is `null` unless `state` is
  *  `"disabled"`. */
 export interface ActionVerdict {
-  state: "ok" | "disabled" | "absent";
+  state: AppliesVerdict;
   reason: string | null;
 }
 
@@ -1441,9 +1448,9 @@ function kindAllowsCardAction(ref: ActionRef, id: CardActionId): boolean {
  *     a `"required"` selection-mode action with no live range — `highlight`);
  *   - `"ok"` otherwise.
  *
- * Never returns `"absent"`: the card actions are present on every grab /
- * lightning menu (greyed when inapplicable), matching the live "visible-
- * disabled" decoration rather than filtering entries away.
+ * The card actions are present on every grab / lightning menu (greyed when
+ * inapplicable), matching the live "visible-disabled" decoration rather than
+ * filtering entries away.
  *
  * CHIP 7b: the highlight-needs-a-range check is NO LONGER special-cased here —
  * it is declared `selection: "required"` on the highlight row and resolved by
@@ -1454,7 +1461,7 @@ function cardApplies(
   id: CardActionId,
   ctx: ActionContext,
   selection: ActionSelectionMode | undefined,
-): "ok" | "disabled" | "absent" {
+): AppliesVerdict {
   const base: "ok" | "disabled" = cardActionAllowedForCtx(id, ctx) ? "ok" : "disabled";
   return gateApplies({ selection }, ctx, base);
 }
@@ -2800,7 +2807,7 @@ const EXAMPLE_ACTION_ROW: ActionSpec = {
 // placeholder `latex`), so the DA-5 range check never greys them — only the
 // `isMeaningfulBlockAtom` kind-base and collab read-only can.
 // ---------------------------------------------------------------------------
-function blockApplies(ctx: ActionContext): "ok" | "disabled" | "absent" {
+function blockApplies(ctx: ActionContext): AppliesVerdict {
   const ref = ctx.ref;
   let base: "ok" | "disabled";
   if (ref.kind === "selection" || ref.kind === "cursor") base = "ok";
@@ -2875,11 +2882,11 @@ function wrapCaptureHolds(
 function blockInsertApplies(
   nodeName: string,
   capture?: CaptureVocabulary,
-): (ctx: ActionContext) => "ok" | "disabled" | "absent" {
+): (ctx: ActionContext) => AppliesVerdict {
   const refusal = blockInsertRefusal(nodeName, capture);
   return (ctx: ActionContext) => {
     const base = blockApplies(ctx);
-    if (base !== "ok") return base; // absent / already-disabled (kind / collab) — keep
+    if (base !== "ok") return base; // already disabled (kind / collab) — keep
     return refusal(ctx) ? "disabled" : "ok";
   };
 }
@@ -2944,11 +2951,11 @@ function blockInsertRefusal(
 function inlineAtomInsertApplies(
   nodeName: string,
   capture?: CaptureVocabulary,
-): (ctx: ActionContext) => "ok" | "disabled" | "absent" {
+): (ctx: ActionContext) => AppliesVerdict {
   const refusal = inlineAtomInsertRefusal(nodeName, capture);
   return (ctx: ActionContext) => {
     const base = blockApplies(ctx);
-    if (base !== "ok") return base; // absent / already-disabled (kind / collab) — keep
+    if (base !== "ok") return base; // already disabled (kind / collab) — keep
     return refusal(ctx) ? "disabled" : "ok";
   };
 }
@@ -3371,7 +3378,7 @@ const GRAPHICS_ACTION_ROW: ActionSpec = {
  */
 function formatApplies(
   markName: string,
-): (ctx: ActionContext) => "ok" | "disabled" | "absent" {
+): (ctx: ActionContext) => AppliesVerdict {
   return (ctx: ActionContext) => {
     const base: "ok" | "disabled" = rangeAllowsMark(ctx, markName) ? "ok" : "disabled";
     return gateApplies({ selection: "ignored" }, ctx, base);
@@ -3458,7 +3465,7 @@ function rangeAllowsMark(ctx: ActionContext, markName: string): boolean {
  */
 function wrapperApplies(
   wrapperNodeName: string,
-): (ctx: ActionContext) => "ok" | "disabled" | "absent" {
+): (ctx: ActionContext) => AppliesVerdict {
   return (ctx: ActionContext) => {
     const base: "ok" | "disabled" = wrapperSafeHere(ctx.view, wrapperNodeName)
       ? "ok"
@@ -4219,8 +4226,8 @@ const LATEX_COMMENT_ACTION_ROW: ActionSpec = {
   typedExample: "% ",
   // A comment can only be MADE from a paragraph — inside a verbatim block, a
   // title field or an atom block there is nothing to convert. Reported as
-  // "disabled" (present, greyed) rather than "absent", matching every other
-  // block row's container refusal.
+  // "disabled" (present, greyed), matching every other block row's container
+  // refusal.
   makes: { node: "latexComment" },
   applies: (ctx) => {
     const base = blockApplies(ctx);
