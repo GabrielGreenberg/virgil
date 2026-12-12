@@ -44,7 +44,7 @@ import {
   splitPrefCssBlock,
 } from "../src/lib/pref-css-table.mjs";
 import { applyTransforms } from "../src/lib/color-transform-math.mjs";
-import { dropRetiredDefaults } from "../src/lib/retired-pref-defaults.mjs";
+import { dropRetiredDefaults, RETIRED_PREF_DEFAULTS } from "../src/lib/retired-pref-defaults.mjs";
 
 const SELF_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -84,7 +84,6 @@ function registryRow(id) {
 }
 
 const EDITOR_PREFS_ROW = registryRow("editor-prefs");
-const EDITOR_PREFS_KEY = EDITOR_PREFS_ROW.storageKey;
 const EDITOR_PREFS_JSON_REL = EDITOR_PREFS_ROW.defaultsFile;
 
 /* ── Utilities ──────────────────────────────────────────────────── */
@@ -314,11 +313,16 @@ function main() {
   const snapshot = readJson(SNAPSHOT_PATH);
   // A stale snapshot may still carry a default we retired on purpose. Promoting
   // it would revert that change, so it never reaches a strategy below.
-  const prefsBlob = snapshot[EDITOR_PREFS_KEY];
-  if (isPlainObject(prefsBlob)) {
-    const { next, dropped } = dropRetiredDefaults(prefsBlob);
-    snapshot[EDITOR_PREFS_KEY] = next;
-    if (dropped.length) console.log(`  snapshot: ignored retired default(s) — ${dropped.join(", ")}`);
+  // Every store the retired table names, by its registry row (task 1794: the
+  // view-prefs global blob used to get no drop, so a margin frozen at an old
+  // default could be promoted straight back).
+  for (const store of Object.keys(RETIRED_PREF_DEFAULTS)) {
+    const key = registryRow(store).storageKey;
+    const blob = snapshot[key];
+    if (!isPlainObject(blob)) continue;
+    const { next, dropped } = dropRetiredDefaults(store, blob);
+    snapshot[key] = next;
+    if (dropped.length) console.log(`  snapshot: ignored retired default(s) in ${key} — ${dropped.join(", ")}`);
   }
   const registry = REGISTRY;
 

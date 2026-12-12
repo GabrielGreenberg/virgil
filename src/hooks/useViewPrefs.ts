@@ -1,6 +1,8 @@
 "use client";
 
 import { sparseAgainst } from "@/lib/sparse-prefs";
+import { dropRetiredDefaults } from "@/lib/retired-pref-defaults.mjs";
+import { deepEqual } from "@/lib/sidecar-merge";
 import { gutterLayoutOn } from "@/lib/gutter-layout";
 import { routePanelOpenToGutter } from "@/lib/tool-gutter-store";
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
@@ -531,6 +533,16 @@ export const MARGIN_PREF_KEYS = [
 ] as const;
 const MARGIN_PREF_SET = new Set<string>(MARGIN_PREF_KEYS);
 
+/** The page-margin pick of a normalized global slice — the Reader's whole
+ *  view of the global prefs (seed AND live sync take exactly this). */
+function marginsOf(
+  g: Pick<ViewPrefs, (typeof MARGIN_PREF_KEYS)[number]>,
+): Pick<ViewPrefs, (typeof MARGIN_PREF_KEYS)[number]> {
+  const out = {} as Pick<ViewPrefs, (typeof MARGIN_PREF_KEYS)[number]>;
+  for (const k of MARGIN_PREF_KEYS) out[k] = g[k];
+  return out;
+}
+
 // The geometry keys the ephemeral Reader tracks are, by construction, a narrow
 // slice of the structural globals. Prove the subset at compile time so the two
 // lists can't drift; the runtime twin is pinned in view-prefs-vocab-guards.test.
@@ -871,6 +883,14 @@ function readTimePopoutKeyToFloat(key: string): string | null {
  * `persist` wrote "applied" over an un-flipped panel and the flip was lost for
  * good. One door, so the load, Reader-seed and peer doors cannot diverge.
  *
+ * RETIRED defaults are dropped here first (task 1794): a pre-1308 blob was
+ * written WHOLE, so it holds every key at whatever default shipped on its last
+ * write — a margin frozen at 40 is not a choice, but it no longer equals
+ * today's default, so the sparse write alone would keep it forever. The ONE
+ * table (`retired-pref-defaults.mjs`, store `view-prefs`) names those values;
+ * dropped, they read as absent → today's default, and the next sparse persist
+ * leaves them off disk. Here, so the load, peer-sync and Reader doors agree.
+ *
  * What deliberately stays OUT, in `loadPrefs` only:
  *  - every WINDOW-scoped repair (dock-stack coercion, popout validation, the
  *    float-key grammar migration, the retired-key scrub). They have no second
@@ -884,7 +904,10 @@ export function normalizeGlobalSlice(raw: unknown): Pick<ViewPrefs, GlobalPrefKe
   const blob: Record<string, unknown> =
     raw != null && typeof raw === "object" && !Array.isArray(raw)
       ? scrubUnknownPanelIds(
-          applyPanelRenames({ ...(raw as Record<string, unknown>) }, PANEL_RENAMES),
+          applyPanelRenames(
+            { ...dropRetiredDefaults("view-prefs", raw as Record<string, unknown>).next },
+            PANEL_RENAMES,
+          ),
         )
       : {};
 
@@ -1123,18 +1146,33 @@ export function loadPrefs(): ViewPrefs {
     // Migration: keys promoted from per-window to global (page-layout
     // dimensions like the margins) should live in the global
     // blob. Idempotent — no-ops once the window blob is clean.
-    let promotedAny = false;
+    //
+    // Read under SPARSE semantics (task 1794): since task 1308 a global key
+    // absent from the global blob normally means "equals the shipped default",
+    // not "never written". So a window copy is adopted only when it is a real
+    // choice — it differs from today's default and is not a retired one — or
+    // a stale window copy (an older build's write) would override the default
+    // and be written back as if the user had picked it. Only adopted keys are
+    // added, so the global blob stays exactly as sparse as it was found.
+    let adoptedAny = false;
+    let strippedAny = false;
+    const retiredFromWindow = new Set(dropRetiredDefaults("view-prefs", windowParsed).dropped);
     for (const k of Object.keys(windowParsed)) {
       if (GLOBAL_PREF_SET.has(k)) {
-        if (!(k in globalParsed)) globalParsed[k] = windowParsed[k];
+        const v = windowParsed[k];
+        const isChoice =
+          !deepEqual(v, (DEFAULT_PREFS as unknown as Record<string, unknown>)[k]) &&
+          !retiredFromWindow.has(k);
+        if (!(k in globalParsed) && isChoice) {
+          globalParsed[k] = v;
+          adoptedAny = true;
+        }
         delete windowParsed[k];
-        promotedAny = true;
+        strippedAny = true;
       }
     }
-    if (promotedAny) {
-      localStorage.setItem(GLOBAL_STORAGE_KEY, JSON.stringify(globalParsed));
-      localStorage.setItem(windowStorageKey(), JSON.stringify(windowParsed));
-    }
+    if (adoptedAny) localStorage.setItem(GLOBAL_STORAGE_KEY, JSON.stringify(globalParsed));
+    if (strippedAny) localStorage.setItem(windowStorageKey(), JSON.stringify(windowParsed));
 
     // Panel RENAMES, applied to EVERY PanelId-keyed carrier before anything
     // else touches the blob — and in particular before the subtractive
@@ -1378,14 +1416,11 @@ function seedEphemeralPrefs(): ViewPrefs {
     // a deep merge of arbitrary global keys could re-introduce layout state we
     // intentionally want defaulted. Keep this list narrow and value-typed.
     const seed: ViewPrefs = { ...DEFAULT_PREFS };
-    // Geometry fold — mirror `rereadGlobal` EXACTLY (loop `MARGIN_PREF_KEYS`) so
-    // a new margin key added to that SSOT flows into BOTH the seed and the live
-    // editor→Reader sync path, never one but not the other. `placements` is not
-    // geometry, so it stays its own seed line below.
-    for (const k of MARGIN_PREF_KEYS) {
-      const v = globalSlice[k];
-      if (typeof v === "number") seed[k] = v;
-    }
+    // Geometry fold — the SAME pick `rereadGlobal` takes (`marginsOf`), read
+    // through the one global door, so a retired margin reads as today's
+    // default here too (task 1794). `placements` is not geometry, so it stays
+    // its own seed line below.
+    Object.assign(seed, marginsOf(normalizeGlobalSlice(globalSlice)));
     // Placements read the SAME repaired map the editor's `loadPrefs` builds
     // (task 899): renames, the strip-less scrub and the new-panel merge via
     // `normalizeGlobalSlice`, side migrations included (task 1135) — applied here
@@ -1478,16 +1513,16 @@ export function useViewPrefs(opts?: {
         if (!raw) return;
         const globalSlice = JSON.parse(raw) as Partial<ViewPrefs>;
         if (ephemeral) {
-          // Pull only the value-typed numeric geometry keys; ignore everything
-          // else in the blob so no layout state can leak into the Reader.
-          const geo: Partial<ViewPrefs> = {};
-          for (const k of MARGIN_PREF_KEYS) {
-            const v = globalSlice[k];
-            if (typeof v === "number") geo[k] = v;
-          }
-          if (Object.keys(geo).length > 0) {
-            setPrefs((prev) => ({ ...prev, ...geo }));
-          }
+          // Pull only the geometry keys; ignore everything else in the blob so
+          // no layout state can leak into the Reader. Through the one global
+          // door (task 1794), which reads an ABSENT margin as the default — the
+          // sparse write's meaning since task 1308, so a margin reset to its
+          // default in the editor now reaches the Reader too — and a retired
+          // one likewise.
+          const geo = marginsOf(normalizeGlobalSlice(globalSlice));
+          setPrefs((prev) =>
+            MARGIN_PREF_KEYS.every((k) => prev[k] === geo[k]) ? prev : { ...prev, ...geo },
+          );
           return;
         }
         // NOT the raw bytes (task 677). Through the same door `loadPrefs`
