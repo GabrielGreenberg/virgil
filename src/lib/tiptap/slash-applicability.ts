@@ -143,7 +143,7 @@ export function slashCommandVerdict(
   view: EditorView,
   name: string,
   state?: EditorState,
-): "ok" | "disabled" | "absent" {
+): "ok" | "disabled" {
   const id = SLASH_NAME_TO_ACTION_ID[name];
   if (!id) return "ok";
   const spec = VIRGIL_ACTION_REGISTRY[id];
@@ -183,11 +183,9 @@ export function slashCommandReason(
 }
 
 /**
- * May this command RUN here? `"absent"` is treated as a refusal alongside
- * `"disabled"`: both mean "not applicable at this caret", and the slash surface
- * has only one way to say no. (No row returns `"absent"` for a cursor ref
- * today — `gateApplies` only ever passes an `"absent"` base through, and none of
- * the slash-reachable rows produces one.)
+ * May this command RUN here? `true` iff the row's verdict is `"ok"` — the
+ * verdict is two-valued (task 1789), so this is the same answer `runAction`
+ * and the grid give.
  */
 export function slashCommandEnabled(
   view: EditorView,

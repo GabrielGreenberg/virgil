@@ -160,7 +160,7 @@ function caretIn(editor: Editor, uuid: string): number {
 }
 
 /** The verdict the GRID renders for `id` at the current caret. */
-function verdict(editor: Editor, id: ActionId): "ok" | "disabled" | "absent" {
+function verdict(editor: Editor, id: ActionId): "ok" | "disabled" {
   const { from, to } = editor.state.selection;
   return VIRGIL_ACTION_REGISTRY[id]!.applies({
     editor,
