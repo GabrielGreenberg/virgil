@@ -369,6 +369,99 @@ describe("graphicsRun", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Task 1788 — the insert-time popover re-resolves BY IDENTITY after the frame.
+// A block gone by the rAF (undo / remote step / agent re-parse) opens NOTHING;
+// the retired `?? pos` fallback anchored a ghost popover to whatever block sat
+// at the stale insert position.
+// ---------------------------------------------------------------------------
+
+describe("insert-time popover: identity-only relocation across the rAF gap (task 1788)", () => {
+  function ctxFor(editor: Editor, openFigurePopover: ActionContext["openFigurePopover"]): ActionContext {
+    return {
+      editor,
+      view: editor.view,
+      ref: {
+        kind: "selection",
+        from: editor.state.selection.from,
+        to: editor.state.selection.to,
+        paragraphId: "",
+      },
+      surface: "lightning",
+      openFigurePopover,
+    };
+  }
+
+  /** Defer rAF callbacks so the test can mutate the doc inside "the frame". */
+  function deferRaf(): () => void {
+    const queued: FrameRequestCallback[] = [];
+    rafStub?.mockImplementation((cb: FrameRequestCallback) => {
+      queued.push(cb);
+      return queued.length;
+    });
+    return () => queued.splice(0).forEach((cb) => cb(0));
+  }
+
+  function deleteFirstOfType(editor: Editor, typeName: string): void {
+    let at = -1;
+    let size = 0;
+    editor.state.doc.descendants((n, p) => {
+      if (at >= 0) return false;
+      if (n.type.name === typeName) {
+        at = p;
+        size = n.nodeSize;
+        return false;
+      }
+      return true;
+    });
+    expect(at).toBeGreaterThanOrEqual(0);
+    editor.view.dispatch(editor.state.tr.delete(at, at + size));
+    expect(countOfType(editor, typeName)).toBe(0);
+  }
+
+  for (const [label, run, typeName] of [
+    ["figureRun", figureRun, "figureBlock"],
+    ["graphicsRun", graphicsRun, "graphicsBlock"],
+  ] as const) {
+    it(`${label}: block deleted before the frame → NO popover opens`, () => {
+      const editor = mountEditor("alpha beta gamma");
+      placeCaret(editor, 3);
+      const flush = deferRaf();
+      const spy = vi.fn();
+      run(ctxFor(editor, spy));
+      expect(countOfType(editor, typeName)).toBe(1);
+      deleteFirstOfType(editor, typeName);
+      flush();
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it(`${label}: editor destroyed before the frame → NO popover opens`, () => {
+      const editor = mountEditor("alpha beta gamma");
+      placeCaret(editor, 3);
+      const flush = deferRaf();
+      const spy = vi.fn();
+      run(ctxFor(editor, spy));
+      editor.destroy();
+      expect(() => flush()).not.toThrow();
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it(`${label}: block still present after a deferred frame → popover opens on IT`, () => {
+      const editor = mountEditor("alpha beta gamma");
+      placeCaret(editor, 3);
+      const flush = deferRaf();
+      const spy = vi.fn();
+      run(ctxFor(editor, spy));
+      flush();
+      expect(spy).toHaveBeenCalledTimes(1);
+      const seed = spy.mock.calls[0][0] as { pos: number; uuid: string };
+      const node = editor.state.doc.nodeAt(seed.pos);
+      expect(node?.type.name).toBe(typeName);
+      expect(node?.attrs.uuid).toBe(seed.uuid);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // mathRun — WRAP the selection into the atom's latex (NOT smartInsertBlock)
 // ---------------------------------------------------------------------------
 

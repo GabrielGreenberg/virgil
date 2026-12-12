@@ -93,7 +93,23 @@ describe("atom-popover gate CENSUS (task 1071)", () => {
     expect(sites.length).toBeGreaterThan(0);
     for (const site of sites) expect(site.slice(0, 80)).toMatch(/^\{ \.\.\.clicked,/);
     const registry = read("src/lib/actions/action-registry.ts");
-    expect(registry).toMatch(/kind: "figureBlock",[\s\S]{0,1200}?\buuid,/);
-    expect(registry).toMatch(/kind: "graphicsBlock",[\s\S]{0,200}?\buuid,/);
+    // Task 1788: the insert-time popovers open through ONE helper,
+    // `openInsertedBlockPopoverNextFrame`, which re-resolves the block BY
+    // IDENTITY after the rAF and carries the minted uuid into the seed. Both
+    // runs route through it with their minted uuid, it is the ONLY caller of
+    // `openInsertPopover`, and no relocation falls back to a captured position.
+    expect(registry).toMatch(
+      /openInsertedBlockPopoverNextFrame\(ctx, "figureBlock", uuid,/,
+    );
+    expect(registry).toMatch(
+      /openInsertedBlockPopoverNextFrame\(ctx, "graphicsBlock", uuid,/,
+    );
+    const helper = registry.slice(
+      registry.indexOf("function openInsertedBlockPopoverNextFrame("),
+    );
+    const helperBody = helper.slice(0, helper.indexOf("\n}\n"));
+    expect(helperBody).toMatch(/openInsertPopover\(ctx, \{[\s\S]{0,400}?\buuid,/);
+    expect(registry.split("openInsertPopover(ctx,").length - 1).toBe(1);
+    expect(registry).not.toMatch(/relocateBlock\([^)]*\)\s*\?\?/);
   });
 });

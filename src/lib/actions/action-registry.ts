@@ -3133,33 +3133,20 @@ export function figureRun(ctx: ActionContext): void {
     content: [{ type: "figureCaption" }],
   });
   if (pos < 0) return;
-  // One rAF so the NodeView's DOM exists to measure its rect.
-  requestAnimationFrame(() => {
-    const found = relocateBlock(editor, "figureBlock", uuid) ?? pos;
-    const dom = editor.view.nodeDOM(found);
-    if (!(dom instanceof HTMLElement)) return;
-    openInsertPopover(ctx, {
-      kind: "figureBlock",
-      // The ONE env-body builder (tasks 318/319) — the seed the user edits is
-      // byte-for-byte what the serializer would write for these attrs.
-      raw: buildFigureEnvBody({
-        extras: attrs.extras,
-        captionTex: "",
-        hasCaption: attrs.hasCaption,
-        shortCaption: null,
-        // A freshly inserted figure is numbered — plain `\caption`.
-        numbered: true,
-        label: attrs.label,
-      }),
-      // Task 1082: the save resolves the block by THIS uuid (always minted at
-      // insert), so the seed above never has to serve as the identity — which
-      // is why it may stay the light env-body builder rather than pull the
-      // serializer's `figurePopoverRaw` into this registry's import graph.
-      uuid,
-      pos: found,
-      rect: dom.getBoundingClientRect(),
-    });
-  });
+  openInsertedBlockPopoverNextFrame(ctx, "figureBlock", uuid, () => ({
+    kind: "figureBlock",
+    // The ONE env-body builder (tasks 318/319) — the seed the user edits is
+    // byte-for-byte what the serializer would write for these attrs.
+    raw: buildFigureEnvBody({
+      extras: attrs.extras,
+      captionTex: "",
+      hasCaption: attrs.hasCaption,
+      shortCaption: null,
+      // A freshly inserted figure is numbered — plain `\caption`.
+      numbered: true,
+      label: attrs.label,
+    }),
+  }));
 }
 
 export function graphicsRun(ctx: ActionContext): void {
@@ -3175,13 +3162,42 @@ export function graphicsRun(ctx: ActionContext): void {
     attrs: { ...attrs },
   });
   if (pos < 0) return;
+  openInsertedBlockPopoverNextFrame(ctx, "graphicsBlock", uuid, () => ({
+    kind: "graphicsBlock",
+    raw: attrs.command,
+  }));
+}
+
+/** The ONE insert-time popover opener for figure/graphics (task 1788). One rAF
+ *  after `smartInsertBlock` (the NodeView DOM must exist to measure its rect),
+ *  re-resolve the just-inserted block BY IDENTITY — its type + minted `uuid` —
+ *  and open the source popover on it. Law: "addressing the live document across
+ *  an async gap" — a position captured at insert time is NEVER a fallback. If
+ *  the block is gone by the frame (undo in that frame, a remote collab step, an
+ *  agent apply / re-parse that replaced the range) nothing opens: the old
+ *  `?? pos` fallback anchored a ghost popover to whatever block now sat at the
+ *  stale position, seeded for a uuid that existed nowhere, so its save was
+ *  refused and the user's typing silently dropped. The insert position is
+ *  deliberately NOT a parameter, so a stale one is unreachable here. Also bails
+ *  on a destroyed editor — the rAF is not tied to the editor's lifetime, and a
+ *  pane closed in that frame would otherwise touch a dead view. */
+function openInsertedBlockPopoverNextFrame(
+  ctx: ActionContext,
+  typeName: "figureBlock" | "graphicsBlock",
+  uuid: string,
+  buildSeed: () => Pick<FigureClickDetail, "kind" | "raw">,
+): void {
+  const editor = ctx.editor;
   requestAnimationFrame(() => {
-    const found = relocateBlock(editor, "graphicsBlock", uuid) ?? pos;
+    if (editor.isDestroyed) return;
+    const found = relocateBlock(editor, typeName, uuid);
+    if (found == null) return;
     const dom = editor.view.nodeDOM(found);
     if (!(dom instanceof HTMLElement)) return;
     openInsertPopover(ctx, {
-      kind: "graphicsBlock",
-      raw: attrs.command,
+      ...buildSeed(),
+      // Task 1082: the save resolves the block by THIS uuid (always minted at
+      // insert), so the seed's raw never has to serve as the identity.
       uuid,
       pos: found,
       rect: dom.getBoundingClientRect(),
