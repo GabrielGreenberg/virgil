@@ -37,9 +37,21 @@ import type { AiRequest, AiRequestsState } from "@/lib/types";
 const DISK: { requests: AiRequest[] } = { requests: [] };
 const readShouldThrow: { value: boolean } = { value: false };
 const readError = new Error("Unexpected end of JSON input");
+/** When set, the NEXT read is held open and rejects only when the test says so
+ *  (task 1797 — a stale read whose rejection lands after a newer publish). */
+const heldRead: { arm: boolean; reject: ((e: unknown) => void) | null } = {
+  arm: false,
+  reject: null,
+};
 
 vi.mock("@/lib/storage", () => ({
   readSidecar: vi.fn(async (_docId: string, _file: string, dflt: unknown) => {
+    if (heldRead.arm) {
+      heldRead.arm = false;
+      return new Promise((_resolve, reject) => {
+        heldRead.reject = reject;
+      });
+    }
     if (readShouldThrow.value) throw readError;
     return _file === "ai-requests.json" ? { requests: [...DISK.requests] } : dflt;
   }),
@@ -94,6 +106,8 @@ function convertibleRequest(): AiRequest {
 beforeEach(() => {
   DISK.requests = [];
   readShouldThrow.value = false;
+  heldRead.arm = false;
+  heldRead.reject = null;
   resetSidecarRefusals();
   __resetAiRequestCardMigrationForTests();
 });
@@ -276,5 +290,88 @@ describe("useAiRequests — the one authoritative read door", () => {
     await waitFor(() => expect(result.current.loadError).toBe(true));
     // Never blanked: the last good list stays on screen, flagged.
     expect(result.current.requests).toHaveLength(1);
+  });
+});
+
+/* ── 6. The failure exit passes the success exit's gates ─────────────── */
+//
+// Task 1797. A read that REJECTS is an answer to "what does the file say
+// now?" exactly as much as one that resolves — so it is adopted only if
+// nothing newer has spoken since it began. Before, only the success arm was
+// gated: a stale read rejecting after a newer publish had been adopted flagged
+// a known-good list as unreadable, voiced a false refusal, and shut the card
+// migration until the next publish or Refresh.
+
+describe("useAiRequests — a stale read's rejection cannot overwrite a newer answer", () => {
+  it("an OVERTAKEN rejected read sets no flag, reports nothing, and re-reads", async () => {
+    DISK.requests = [convertibleRequest()];
+    const { result } = renderHook(() => useAiRequests(DOC));
+    await waitFor(() => expect(result.current.requests).toHaveLength(1));
+
+    // R1 starts and is held open.
+    heldRead.arm = true;
+    act(() => result.current.refresh());
+    await waitFor(() => expect(heldRead.reject).not.toBeNull());
+
+    // A newer answer lands while R1 is in flight (an in-lock post-write
+    // publish), and is adopted.
+    const newer: AiRequest = { ...convertibleRequest(), id: "req-2" };
+    DISK.requests = [convertibleRequest(), newer];
+    act(() => publishAiRequests(DOC, [convertibleRequest(), newer]));
+    expect(result.current.requests).toHaveLength(2);
+
+    // R1 now rejects — stale.
+    await act(async () => {
+      heldRead.reject!(readError);
+      await Promise.resolve();
+    });
+
+    // The re-issued read settles over the good disk; nothing ever flagged.
+    await waitFor(() => expect(result.current.requests).toHaveLength(2));
+    expect(result.current.loadError).toBe(false);
+    expect(getSidecarRefusal(DOC)).toBeNull();
+  });
+
+  it("control: a rejected read nothing overtook still flags (the gate is not a mute)", async () => {
+    DISK.requests = [convertibleRequest()];
+    const { result } = renderHook(() => useAiRequests(DOC));
+    await waitFor(() => expect(result.current.requests).toHaveLength(1));
+
+    heldRead.arm = true;
+    act(() => result.current.refresh());
+    await waitFor(() => expect(heldRead.reject).not.toBeNull());
+    await act(async () => {
+      heldRead.reject!(readError);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(result.current.loadError).toBe(true));
+    expect(getSidecarRefusal(DOC)?.reason).toBe("unreadable");
+    expect(result.current.requests).toHaveLength(1);
+  });
+});
+
+/* ── 7. A throwing publish subscriber is isolated AND logged ─────────── */
+
+describe("publishAiRequests — listener throws are not swallowed silently", () => {
+  it("logs the throw with the doc id and still reaches the other subscribers", async () => {
+    const { subscribeAiRequests } = await import("@/lib/ai-request-events");
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const boom = new Error("subscriber bug");
+    const offBad = subscribeAiRequests("doc-1797", () => {
+      throw boom;
+    });
+    const good = vi.fn();
+    const offGood = subscribeAiRequests("doc-1797", good);
+    try {
+      publishAiRequests("doc-1797", []);
+      expect(good).toHaveBeenCalledTimes(1);
+      expect(err).toHaveBeenCalledTimes(1);
+      expect(String(err.mock.calls[0][0])).toContain("doc-1797");
+      expect(err.mock.calls[0][1]).toBe(boom);
+    } finally {
+      offBad();
+      offGood();
+    }
   });
 });

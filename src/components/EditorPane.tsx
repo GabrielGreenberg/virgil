@@ -230,7 +230,7 @@ import { FLOAT_DEFAULT_SIZE } from "@/floats/float-policy";
 import { LiftHost } from "@/text-objects/LiftHost";
 import { useTransientAnchorCleanup } from "@/text-objects/useTransientAnchorCleanup";
 import { CARD_REGISTRY, resolveMorphTarget } from "@/cards/card-registry";
-import type { CardMorphHandler } from "@/cards/types";
+import type { AiRoutedCardKind, CardMorphHandler } from "@/cards/types";
 import { CardPresenceProvider } from "@/cards/presence";
 import { SpellcheckProvider } from "@/lib/spell/spellcheck-context";
 import { useSpellDictionary } from "@/hooks/useSpellDictionary";
@@ -242,7 +242,7 @@ import {
   makeUnbridgingBulkDelete,
 } from "@/cards/lifecycle/unbridging-delete";
 import { makeUnbridgingFootnoteDelete } from "@/cards/lifecycle/unbridging-footnote-delete";
-import { bridgeCardAiRequestFlag, ABSENT_CARD_CONTEXT } from "@/lib/ai-request-bridge";
+import { bridgeCardAiRequestFlag, bridgeFlagForCard, ABSENT_CARD_CONTEXT } from "@/lib/ai-request-bridge";
 import { richFromPlainText } from "@/lib/footnote-content";
 import type {
   AiRequestSyncMode,
@@ -6607,31 +6607,30 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
         case "cutter-comment": cutterHook.setCommentAiRequest(id, value, mode); break;
         case "footnote": footnotesHook.setFootnoteAiRequest(id, value, mode); break;
         default: {
-          // TOTAL, DELIBERATELY (task 697). A kind with no `aiRequest` routing
-          // on `CARD_REGISTRY` (citation, the suggestion family, plain report)
-          // carries no flag and no row, so falling through is the right answer
-          // and stays quiet. A kind that DOES declare routing but has no case
-          // above is a wiring hole — an eighth flag-bearing kind added to the
-          // registry and not to this switch — and used to be a silent no-op
-          // here: the card's row would never close, on any leg, with no error.
-          // Close the row from the bridge directly (it needs no card) and say
-          // so in dev, so the hole is loud rather than a stranded row.
+          // TOTAL BY CONSTRUCTION (task 697 → 1797). Every ROUTED kind has a
+          // case above, and this line is the compile-time proof: a kind that
+          // reaches here must be one with no `aiRequest` routing (citation,
+          // the suggestion family, plain report), which carries no flag and no
+          // row — so falling through is the right answer and stays quiet. An
+          // eighth routed kind added to `AiRoutedCardKind` without a case here
+          // fails typecheck; one added to the registry but not to the type
+          // fails `ai-request-routing-contract.test.ts`.
+          kind satisfies Exclude<CardKind, AiRoutedCardKind>;
+          // Defence in depth for that registry/type drift window (CI catches
+          // it, but a build could still carry it): close the row through the
+          // SAME card-less door the panel hooks use, which refuses an ADD — a
+          // row filed with no text and no anchors would be stranded at birth
+          // — and lets a drop/terminate through. Loud in dev.
           if (!CARD_REGISTRY[kind].aiRequest) break;
           if (process.env.NODE_ENV !== "production") {
             console.error(
               `[EditorPane] card kind "${kind}" declares aiRequest routing but ` +
-                `has no panel setter in setAiRequestForKind; bridging the row ` +
-                `directly (the card's own flag is NOT updated).`,
+                `is not an AiRoutedCardKind with a panel setter in ` +
+                `setAiRequestForKind; bridging card-less (an ADD is refused, ` +
+                `and the card's own flag is NOT updated).`,
             );
           }
-          void bridgeCardAiRequestFlag(
-            docId,
-            kind,
-            id,
-            value,
-            ABSENT_CARD_CONTEXT,
-            mode,
-          );
+          bridgeFlagForCard(docId, kind, id, value, mode, null, () => ABSENT_CARD_CONTEXT);
           break;
         }
       }
