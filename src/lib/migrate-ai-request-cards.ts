@@ -216,6 +216,43 @@ export function claimRequestRows(
 }
 
 /**
+ * RELEASE claims that landed but whose cards could not be minted (task 1798) —
+ * the exact inverse of {@link claimRequestRows}, with its own precondition.
+ *
+ * A raw row loses its `linkedTo` ONLY IF that link still names THIS claim's
+ * card (panel + cardId) and the row is still open: card ids are minted fresh
+ * per run, so a match can only be the claim being released — a row a peer
+ * re-linked, or one a skill completed meanwhile, is left exactly as it is.
+ * The status stays the claim's normalised `pending`, so the released row is
+ * convertible again and the doc's next migration pass re-mints it. Returns
+ * `null` when nothing is released (a declined write).
+ */
+export function releaseRequestClaims(
+  rows: AiRequest[],
+  claims: readonly RequestClaim[],
+): AiRequest[] | null {
+  const byId = new Map(claims.map((c) => [c.id, c.linkedTo]));
+  let changed = false;
+  const next = rows.map((raw) => {
+    if (typeof raw !== "object" || raw === null) return raw;
+    const link = typeof raw.id === "string" ? byId.get(raw.id) : undefined;
+    if (
+      !link ||
+      raw.linkedTo?.panel !== link.panel ||
+      raw.linkedTo?.cardId !== link.cardId ||
+      !isRequestOpen(raw)
+    ) {
+      return raw;
+    }
+    changed = true;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { linkedTo: _released, ...unlinked } = raw;
+    return unlinked as AiRequest;
+  });
+  return changed ? next : null;
+}
+
+/**
  * Which claims LANDED, read off the authoritative post-write list: a row whose
  * `linkedTo` names the claim's card. Card ids are freshly minted per run, so a
  * match can only be this run's own write — a peer window's claim names its

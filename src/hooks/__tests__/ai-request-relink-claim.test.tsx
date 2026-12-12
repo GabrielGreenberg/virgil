@@ -141,3 +141,113 @@ describe("relinkRequests is a conditional field patch over the RAW disk row", ()
     expect(DISK.requests[0].linkedTo?.panel).toBe("notes");
   });
 });
+
+// ── Task 1798: a doc switch (or unmount) while the claim is in flight ────────
+//
+// The claim LANDS on disk, but the pane has left the doc, so the append doors
+// write another paper. Before: the row stayed linked to a card id that existed
+// nowhere and the doc stayed marked migrated — a dangling link, durably. Now
+// the claim is RELEASED through the doc-keyed inbox door (row unlinked, doc
+// re-eligible), or — if even that cannot land — the cards are OWED to the doc
+// and minted on its next authoritative pass.
+
+/** Mount the migration with a claim the test resolves by hand. */
+async function startHeldClaim() {
+  const inbox = renderHook(() => useAiRequests(DOC));
+  await waitFor(() => expect(inbox.result.current.loaded).toBe(true));
+  const realRelink = inbox.result.current.relinkRequests;
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const relink = vi.fn(async (claims: Parameters<typeof realRelink>[0]) => {
+    await gate;
+    return realRelink(claims);
+  });
+  const appendNotes = vi.fn();
+  const appendTodos = vi.fn();
+  const mig = renderHook(
+    ({ docId, memory }: { docId: string; memory: AiRequest[] }) =>
+      useAiRequestCardMigration({
+        docId,
+        sourcesAuthoritative: true,
+        aiRequests: memory,
+        appendNotes,
+        appendTodos,
+        relinkRequests: relink,
+      }),
+    { initialProps: { docId: DOC, memory: [STALE] } },
+  );
+  await waitFor(() => expect(relink).toHaveBeenCalledTimes(1));
+  const settle = async () => {
+    release();
+    await relink.mock.results[0].value;
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+  return { mig, appendNotes, settle };
+}
+
+describe("a claim that lands after the pane left the doc (task 1798)", () => {
+  it("is RELEASED on the doc's own inbox, and the doc is re-eligible", async () => {
+    DISK.requests = [STALE];
+    const { mig, appendNotes, settle } = await startHeldClaim();
+    mig.rerender({ docId: "doc-other", memory: [] });
+    await settle();
+
+    expect(appendNotes).not.toHaveBeenCalled();
+    // No dangling link: the row is open and unlinked again.
+    expect(DISK.requests[0].linkedTo).toBeUndefined();
+    expect(DISK.requests[0].status).toBe("pending");
+
+    // Re-eligible: the next authoritative pass converts it.
+    const again = await runMigration([DISK.requests[0]]);
+    expect(again.appendNotes).toHaveBeenCalledTimes(1);
+    const [cards] = again.appendNotes.mock.calls[0];
+    expect(DISK.requests[0].linkedTo?.cardId).toBe(cards[0].id);
+  });
+
+  it("an UNMOUNT mid-claim is a departure too — nothing appended into a dead hook, claim released", async () => {
+    DISK.requests = [STALE];
+    const { mig, appendNotes, settle } = await startHeldClaim();
+    mig.unmount();
+    await settle();
+    expect(appendNotes).not.toHaveBeenCalled();
+    expect(DISK.requests[0].linkedTo).toBeUndefined();
+  });
+
+  it("when the release cannot land, the card is OWED and minted on the doc's next visit", async () => {
+    const pipeline = await import("@/lib/multi-window/doc-pipeline");
+    DISK.requests = [STALE];
+    const { mig, appendNotes, settle } = await startHeldClaim();
+    mig.rerender({ docId: "doc-other", memory: [] });
+    // The doc's pipeline ends between the claim and its release.
+    vi.mocked(pipeline.getActiveHandle)
+      .mockImplementationOnce(() => ({ docId: DOC }) as never)
+      .mockImplementationOnce(() => null);
+    await settle();
+    const linked = DISK.requests[0];
+    expect(linked.linkedTo?.panel).toBe("notes");
+    expect(appendNotes).not.toHaveBeenCalled();
+
+    // Back on the doc: the owed card — the one the row names — is minted.
+    mig.rerender({ docId: DOC, memory: [linked] });
+    await waitFor(() => expect(appendNotes).toHaveBeenCalledTimes(1));
+    const [cards] = appendNotes.mock.calls[0];
+    expect(cards).toHaveLength(1);
+    expect(cards[0].id).toBe(linked.linkedTo?.cardId);
+  });
+
+  it("an owed card whose row has since moved on is dropped, not minted", async () => {
+    const pipeline = await import("@/lib/multi-window/doc-pipeline");
+    DISK.requests = [STALE];
+    const { mig, appendNotes, settle } = await startHeldClaim();
+    mig.rerender({ docId: "doc-other", memory: [] });
+    vi.mocked(pipeline.getActiveHandle)
+      .mockImplementationOnce(() => ({ docId: DOC }) as never)
+      .mockImplementationOnce(() => null);
+    await settle();
+    // A skill completed the row while the pane was away.
+    const done = { ...DISK.requests[0], status: "complete" as const };
+    mig.rerender({ docId: DOC, memory: [done] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(appendNotes).not.toHaveBeenCalled();
+  });
+});

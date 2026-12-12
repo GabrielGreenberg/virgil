@@ -6,8 +6,14 @@ import { generateEntityId } from "@/lib/uuid";
 import {
   claimsOf,
   migrateUnlinkedCardRequests,
+  releaseRequestClaims,
   type RequestClaim,
 } from "@/lib/migrate-ai-request-cards";
+import {
+  isAiRequestsWriteRefused,
+  mutateAiRequests,
+} from "@/lib/ai-requests-store";
+import { isRequestOpen } from "@/lib/ai-request-open";
 import type { AiRequest, TodoItem, UserNote } from "@/lib/types";
 
 /**
@@ -30,11 +36,41 @@ import type { AiRequest, TodoItem, UserNote } from "@/lib/types";
  * requests already linked on disk and converts nothing (idempotent).
  */
 const migratedDocs = new Set<string>();
+
+/**
+ * Cards OWED to a doc (task 1798): their claims landed on disk, but the pane
+ * had left the doc before it could mint them, and releasing the claims on disk
+ * could not land either (the doc's pipeline had ended). Kept per docId for the
+ * session; the doc's next authoritative pass mints each card whose request row
+ * still names it — so a claim and its card still land together, one return
+ * late — and never one whose row has since moved on.
+ */
+interface OwedCards {
+  notes: UserNote[];
+  todos: TodoItem[];
+  /** card id → the request it was minted for. */
+  requestFor: Map<string, string>;
+}
+const owedCards = new Map<string, OwedCards>();
+
 // Task 1465 (`purgeDoc`): the one-per-session claim is the identity's; a
-// reset paper's sources have not been migrated.
+// reset paper's sources have not been migrated, and it owes no cards.
 registerDocForget("ai-request-card-migration", (docId) => {
   migratedDocs.delete(docId);
+  owedCards.delete(docId);
 });
+
+/** The owed cards whose request row still carries THEIR link, open. */
+function stillClaimed<C extends { id: string }>(
+  cards: C[],
+  owed: OwedCards,
+  rows: Map<string, AiRequest>,
+): C[] {
+  return cards.filter((c) => {
+    const row = rows.get(owed.requestFor.get(c.id) ?? "");
+    return row?.linkedTo?.cardId === c.id && isRequestOpen(row);
+  });
+}
 
 /**
  * The read state of ONE sidecar, in the shape both sidecar primitives publish
@@ -109,9 +145,14 @@ export function useAiRequestCardMigration({
 }: AiRequestCardMigrationApi): void {
   // The doc the pane shows NOW — read after the async claim settles, so a
   // claim that lands after a doc switch never appends into the next paper.
-  const docIdRef = useRef(docId);
+  // An UNMOUNT is a departure too (the append doors die with the hooks), so
+  // the cleanup blanks it; a StrictMode re-run restores it at once.
+  const docIdRef = useRef<string | null>(docId);
   useEffect(() => {
     docIdRef.current = docId;
+    return () => {
+      docIdRef.current = null;
+    };
   }, [docId]);
   useEffect(() => {
     // STAND DOWN before the claim, never after: a session that could not read
@@ -120,6 +161,21 @@ export function useAiRequestCardMigration({
     // a doc switch back) would find the doc already claimed and skip a
     // migration that was never performed.
     if (!docId || !sourcesAuthoritative) return;
+
+    // Cards a previous visit claimed but could not mint (task 1798): the pane
+    // is back on their doc, so its append doors write THIS paper again. Mint
+    // the ones whose row still names them; drop the rest (a skill completed
+    // the row, a peer re-linked it, or the user withdrew it).
+    const owed = owedCards.get(docId);
+    if (owed) {
+      owedCards.delete(docId);
+      const rows = new Map(aiRequests.map((r) => [r.id, r]));
+      const notes = stillClaimed(owed.notes, owed, rows);
+      const todos = stillClaimed(owed.todos, owed, rows);
+      if (notes.length > 0) appendNotes(notes);
+      if (todos.length > 0) appendTodos(todos);
+    }
+
     if (migratedDocs.has(docId)) return;
     // Claim the doc synchronously BEFORE any state writes so a sibling hook
     // instance reaching this effect in the same tick bails immediately.
@@ -137,6 +193,7 @@ export function useAiRequestCardMigration({
         r.linkedTo ? [[r.linkedTo.cardId, r.id] as const] : [],
       ),
     );
+    const claims = claimsOf(result);
 
     // CLAIM FIRST, then append only what was claimed (task 1642). The relink
     // is a conditional field patch over the disk rows, so the request — not
@@ -144,7 +201,7 @@ export function useAiRequestCardMigration({
     // completed meanwhile, or one a peer window (its own `migratedDocs`) has
     // already linked to ITS card, is not claimed, and no card is minted for it.
     // Two windows racing therefore converge on one card instead of two.
-    void relinkRequests(claimsOf(result)).then((claimed) => {
+    void relinkRequests(claims).then((claimed) => {
       if (claimed === null) {
         // The write never happened (refused / doc switched): nothing was
         // claimed, so release the one-per-session claim and let a later good
@@ -152,17 +209,30 @@ export function useAiRequestCardMigration({
         migratedDocs.delete(docId);
         return;
       }
-      // The pane left this doc while the claim was in flight: the append doors
-      // now write another paper. Not released — the claim landed on disk.
-      if (docIdRef.current !== docId || claimed.size === 0) return;
+      if (claimed.size === 0) return;
       const notes = result.addedNotes.filter((n) =>
         claimed.has(requestFor.get(n.id) ?? ""),
       );
       const todos = result.addedTodos.filter((t) =>
         claimed.has(requestFor.get(t.id) ?? ""),
       );
-      if (notes.length > 0) appendNotes(notes);
-      if (todos.length > 0) appendTodos(todos);
+      if (docIdRef.current === docId) {
+        if (notes.length > 0) appendNotes(notes);
+        if (todos.length > 0) appendTodos(todos);
+        return;
+      }
+      // The pane left this doc while the claim was in flight (task 1798): the
+      // append doors now write another paper, but the claim LANDED — so the
+      // rows on disk name cards that exist nowhere. A claim and its card land
+      // together or the claim is released: undo it through the DOC-KEYED door
+      // (not the pane's inbox hook, which now serves the next paper), and make
+      // the doc eligible again so its next pass re-mints. If even the release
+      // cannot land, the cards are OWED to the doc for the session's next
+      // visit — never a link to nothing left standing.
+      void releaseLandedClaims(docId, claims, claimed).then((released) => {
+        migratedDocs.delete(docId);
+        if (!released) owedCards.set(docId, { notes, todos, requestFor });
+      });
     });
   }, [
     docId,
@@ -174,7 +244,26 @@ export function useAiRequestCardMigration({
   ]);
 }
 
+/**
+ * Release the claims that LANDED, on `docId`'s own inbox (task 1798). Resolves
+ * `true` when the disk no longer carries them — released now, or already moved
+ * on (a declined release: no row still names one of these cards) — and
+ * `false` when the write could not happen at all.
+ */
+async function releaseLandedClaims(
+  docId: string,
+  claims: RequestClaim[],
+  claimed: Set<string>,
+): Promise<boolean> {
+  const landed = claims.filter((c) => claimed.has(c.id));
+  const result = await mutateAiRequests(docId, (rows) =>
+    releaseRequestClaims(rows, landed),
+  );
+  return !isAiRequestsWriteRefused(result) && result.kind !== "stale";
+}
+
 /** Test-only: clear the per-session run guard. */
 export function __resetAiRequestCardMigrationForTests(): void {
   migratedDocs.clear();
+  owedCards.clear();
 }
