@@ -309,10 +309,12 @@ export const CARD_ATOM_REGISTRY = Object.fromEntries(
 export const isCardAtomKind = (k: string): k is CardAtomKind =>
   Object.prototype.hasOwnProperty.call(CARD_ATOM_REGISTRY, k);
 
-/** The node attrs that carry a Card-bearing atom's entity id. */
-export const CARD_ATOM_ID_ATTRS: ReadonlyArray<CardAtomIdAttr> = CARD_ATOMS.map(
-  (m) => m.idAttr as CardAtomIdAttr,
-);
+// NO `CARD_ATOM_ID_ATTRS` list (deleted, task 1790). Its last app reader was
+// `inline-content.ts`'s remint loop ("rewrite whichever attr holds the old
+// id"), which now re-identifies through `withCardAtomId`. A list of id attrs
+// invites exactly the bypass that task retired — a reader iterating raw attrs
+// instead of asking `cardAtomEntityId[OfAttrs]`. Derive `CARD_ATOMS.map(m =>
+// m.idAttr)` where a suite needs the vocabulary.
 
 /** The unified identity MIRROR every Card-bearing atom carries beside its
  *  per-kind id attr (`linkId`, kept in lock-step with `footnoteId` /
@@ -331,13 +333,54 @@ export const CARD_ATOM_MIRROR_ID_ATTR = "linkId";
  *  footnote with an empty `footnoteId` but a set `linkId` is ONE atom with ONE
  *  id everywhere, never "id-less" on the drag path and "x" in the card store. */
 export function cardAtomEntityId(node: PMNode): string {
-  const m = BY_NODE_NAME.get(node.type.name);
+  return cardAtomEntityIdOfAttrs(
+    node.type.name,
+    (node.attrs ?? {}) as Record<string, unknown>,
+  );
+}
+
+/** The JSON-attrs twin of {@link cardAtomEntityId} — the SAME precedence (own
+ *  id, else the mirror), for a reader that holds a `JSONContent` node (a
+ *  footnote body's nested `\cite`) rather than a live PM node. The live form
+ *  delegates here, so the precedence is stated ONCE (task 1790: the
+ *  `inline-content.ts` walkers read the mirror FIRST, the opposite answer). */
+export function cardAtomEntityIdOfAttrs(
+  typeName: string,
+  attrs: Readonly<Record<string, unknown>>,
+): string {
+  const m = BY_NODE_NAME.get(typeName);
   if (!m || !isCardAtomMeta(m)) return "";
-  const attrs = (node.attrs ?? {}) as Record<string, unknown>;
   const own = attrs[m.idAttr];
   if (typeof own === "string" && own) return own;
   const mirror = attrs[CARD_ATOM_MIRROR_ID_ATTR];
   return typeof mirror === "string" ? mirror : "";
+}
+
+/** THE re-identify door — the WRITE twin of {@link cardAtomEntityIdOfAttrs}
+ *  (task 1790). Returns a copy of a Card-bearing atom's attrs naming `newId`
+ *  in EVERY slot that carries its identity: the per-kind id attr, the
+ *  {@link CARD_ATOM_MIRROR_ID_ATTR} mirror (only when it was set — an unset
+ *  mirror stays unset), and the stored `linkCard` token (rebuilt for the new
+ *  id when it was set; an unset one stays `""` so {@link cardAtomLinkAttrs}
+ *  derives it). Re-identifying only the per-kind attr left the mirror and the
+ *  card token naming the SOURCE — the clone's marker haloed and clicked
+ *  through to the source's card. `newId === ""` CLEARS every slot (the
+ *  serializer's duplicate-id pass). Non-Card typeName → attrs returned as-is. */
+export function withCardAtomId<A extends Readonly<Record<string, unknown>>>(
+  typeName: string,
+  attrs: A,
+  newId: string,
+): A {
+  const m = BY_NODE_NAME.get(typeName);
+  if (!m || !isCardAtomMeta(m)) return attrs;
+  const next: Record<string, unknown> = { ...attrs, [m.idAttr]: newId };
+  const mirror = attrs[CARD_ATOM_MIRROR_ID_ATTR];
+  if (typeof mirror === "string" && mirror) next[CARD_ATOM_MIRROR_ID_ATTR] = newId;
+  const card = attrs.linkCard;
+  if (typeof card === "string" && card) {
+    next.linkCard = newId ? linkCardKey(m.kind, newId) : "";
+  }
+  return next as A;
 }
 
 /** THE marker DOM attrs of a Card-bearing atom — one builder for every site

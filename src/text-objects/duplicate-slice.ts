@@ -54,7 +54,11 @@ import {
   mapLiveLabels,
 } from "@/lib/labels";
 import { LABEL_DECLARING_NODE_TYPES } from "@/lib/node-attr-sets";
-import { cardAtomMetaForNodeName } from "@/lib/tiptap/atom-registry";
+import {
+  cardAtomEntityId,
+  cardAtomMetaForNodeName,
+  withCardAtomId,
+} from "@/lib/tiptap/atom-registry";
 
 /** Remint a TextObject node's identity.
  *
@@ -342,20 +346,25 @@ function transformNode(
     : node.content;
 
   // Attrs: remint inline-atom id (if applicable) + TextObject uuid.
-  const newAttrs: Record<string, unknown> = { ...node.attrs };
+  let newAttrs: Record<string, unknown> = { ...node.attrs };
 
   const atom = cardAtomMetaForNodeName(node.type.name);
   if (atom) {
-    const oldId =
-      typeof newAttrs[atom.idAttr] === "string"
-        ? (newAttrs[atom.idAttr] as string)
-        : "";
+    // The id is read AND re-written through the registry's ONE door (task
+    // 1790): re-identifying only the per-kind attr left the `linkId` mirror and
+    // the stored `linkCard` naming the SOURCE, so the clone's marker haloed and
+    // clicked through to the source's card.
+    const oldId = cardAtomEntityId(node);
     if (oldId) {
       // Card kind opted out or source id missing → a placeholder keeps the
       // schema valid; the table already surfaced the diagnostic. The
       // resulting atom is orphan (no sidecar) — visible as a
       // footnote/citation with no card behind it.
-      newAttrs[atom.idAttr] = table.atom(atom.kind, oldId) ?? generateShortId();
+      newAttrs = withCardAtomId(
+        node.type.name,
+        newAttrs,
+        table.atom(atom.kind, oldId) ?? generateShortId(),
+      );
     }
   }
 

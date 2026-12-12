@@ -53,6 +53,7 @@ import { chromeAwareScrollMargin } from "@/lib/tiptap/chrome-scroll-margin";
 import { ensureAnchorUuid } from "@/lib/anchor-uuid";
 import { serializeBodyOnly } from "@/lib/latex-serializer";
 import { normalizeRichContent } from "@/lib/footnote-content";
+import { cardAtomEntityId } from "@/lib/tiptap/atom-registry";
 import { footnoteMarkupNodeAttrs, pickFootnoteCarriedAttrs } from "@/lib/footnote-source-attrs";
 import type { JSONContent as TipJSON } from "@tiptap/react";
 import {
@@ -730,7 +731,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
               if (!isOrphan) {
                 let oldPos: number | null = null;
                 view.state.doc.descendants((node, npos) => {
-                  if (node.type.name === "footnote" && node.attrs.footnoteId === footnoteId) {
+                  if (node.type.name === "footnote" && cardAtomEntityId(node) === footnoteId) {
                     oldPos = npos;
                     return false;
                   }
@@ -1048,9 +1049,11 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       const footnotes: FootnoteInfo[] = [];
       if (!editor) return footnotes;
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === "footnote" && node.attrs.footnoteId) {
+        const footnoteId =
+          node.type.name === "footnote" ? cardAtomEntityId(node) : "";
+        if (footnoteId) {
           footnotes.push({
-            footnoteId: node.attrs.footnoteId,
+            footnoteId,
             content: normalizeRichContent(node.attrs.content),
             number: node.attrs.number || 0,
             pos,
@@ -1079,7 +1082,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       let fnPos: number | null = null;
       let fnNode: any = null;
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === "footnote" && node.attrs.footnoteId === footnoteId) {
+        if (node.type.name === "footnote" && cardAtomEntityId(node) === footnoteId) {
           fnPos = pos;
           fnNode = node;
           return false;
@@ -1100,7 +1103,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       let fnPos: number | null = null;
       let fnNode: any = null;
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === "footnote" && node.attrs.footnoteId === footnoteId) {
+        if (node.type.name === "footnote" && cardAtomEntityId(node) === footnoteId) {
           fnPos = pos;
           fnNode = node;
           return false;
@@ -1315,7 +1318,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       editor.state.doc.descendants((node, pos) => {
         if (node.type.name === "citation") {
           results.push({
-            citationId: node.attrs.citationId,
+            citationId: cardAtomEntityId(node),
             command: node.attrs.command,
             displayText: node.attrs.displayText,
             pos,
@@ -1351,7 +1354,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
     updateCitationDisplay(citationId: string, displayText: string, command?: string): void {
       if (!editor) return;
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === "citation" && node.attrs.citationId === citationId) {
+        if (node.type.name === "citation" && cardAtomEntityId(node) === citationId) {
           const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
             ...node.attrs,
             displayText,
@@ -1371,7 +1374,7 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       if (!editor) return [];
       const ids: string[] = [];
       editor.state.doc.descendants((node) => {
-        if (node.type.name === "citation") ids.push(node.attrs.citationId);
+        if (node.type.name === "citation") ids.push(cardAtomEntityId(node));
         if (node.type.name === "footnote" && node.attrs.content) {
           walkJsonContentForCitations(
             node.attrs.content as JSONContent,

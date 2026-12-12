@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EditorState } from "@tiptap/pm/state";
-import { CARD_ATOM_ID_ATTRS, CARD_ATOMS } from "@/lib/tiptap/atom-registry";
+import { CARD_ATOMS } from "@/lib/tiptap/atom-registry";
 import { inspectSteps } from "../step-inspector";
 import { applyDiff, buildInitial } from "../structure-index";
 import type { DocStructure } from "../types";
@@ -132,7 +132,7 @@ describe("entity extractor — load path ≡ step path (task 922)", () => {
           typeNameTest(nodeName),
         );
       }
-      for (const idAttr of CARD_ATOM_ID_ATTRS) {
+      for (const idAttr of CARD_ATOMS.map((m) => m.idAttr)) {
         expect(src, `${file} reads .${idAttr} by hand`).not.toMatch(
           new RegExp(`\\.${idAttr}\\b`),
         );

@@ -31,15 +31,15 @@
 import type { Fragment, Node as PMNode } from "@tiptap/pm/model";
 import type { Editor, JSONContent } from "@tiptap/react";
 import type { Transaction } from "@tiptap/pm/state";
-// Task 230: the footnote/citation → id-attr map is the registry's `idAttr`
-// facet — read it off ATOM_REGISTRY rather than re-encoding the ternary here, so
-// this by-id resolver shares the single source of truth (peer: stack-pull.ts,
-// which resolves `node.attrs[meta.idAttr]` the same registry way).
+// Task 230 / 1790: "what is this atom's id" (and its re-identify twin) is the
+// registry's ONE door — `cardAtomEntityId[OfAttrs]` / `withCardAtomId` — never
+// a precedence re-encoded here, so every walker below names the same atom the
+// registry, the NodeViews and the card store do.
 import {
-  atomMetaForNodeName,
-  CARD_ATOM_ID_ATTRS,
-  CARD_ATOM_MIRROR_ID_ATTR,
+  cardAtomEntityId,
+  cardAtomEntityIdOfAttrs,
   type CardAtomNodeName,
+  withCardAtomId,
 } from "./tiptap/atom-registry";
 
 // ---------------------------------------------------------------------------
@@ -184,7 +184,9 @@ function nestedContentOf(shape: NodeShape): JSONContent | null {
 
 export interface InlineAtomHit {
   kind: string;
-  /** The atom's stable id: `linkId` ?? `citationId`/`footnoteId` ?? "". */
+  /** The atom's stable id — the registry's ONE answer
+   *  (`cardAtomEntityIdOfAttrs`: per-kind id, else the `linkId` mirror); `""`
+   *  for an atom kind that owns no id. */
   id: string;
   command?: string;
   displayText?: string;
@@ -200,13 +202,10 @@ export interface InlineAtomHit {
   attrs: Readonly<Record<string, unknown>>;
 }
 
-function idOf(attrs: Record<string, unknown>): string {
-  return (
-    (attrs.linkId as string) ||
-    (attrs.citationId as string) ||
-    (attrs.footnoteId as string) ||
-    ""
-  );
+/** "What is this atom's id" for a JSON node — the registry door, never a
+ *  local precedence (task 1790: this used to read the mirror FIRST). */
+function idOf(typeName: string, attrs: Record<string, unknown>): string {
+  return cardAtomEntityIdOfAttrs(typeName, attrs);
 }
 
 /**
@@ -252,7 +251,7 @@ function* walkAtoms(
   descendInto: readonly string[],
 ): Generator<InlineAtomHit> {
   for (const child of shape.children) {
-    const childId = idOf(child.attrs);
+    const childId = idOf(child.typeName, child.attrs);
     const childPath = [...path, child.typeName];
 
     // Emit the child itself if it is an atom kind we track.
@@ -453,19 +452,12 @@ export function findInlineAtomPosDeep(
   id: string,
   opts?: InlineContentOpts,
 ): InlineAtomLocation | null {
-  const idAttr = atomMetaForNodeName(nodeName)?.idAttr;
-  // The registry guarantees a non-null idAttr for footnote/citation (the two
-  // Card-bearing atoms), so this guard never fires for the typed inputs — it
-  // just restores the exact non-null `string` the old ternary produced.
-  if (!idAttr) return null;
-
   // --- 1. Top-level fast-path (unchanged behavior for the common case) ---
   let topPos: number | null = null;
   editor.state.doc.descendants((node, pos) => {
     if (topPos != null) return false;
     if (node.type.name !== nodeName) return true;
-    const attrs = node.attrs as Record<string, unknown>;
-    if (attrs.linkId === id || attrs[idAttr] === id) {
+    if (cardAtomEntityId(node) === id) {
       topPos = pos;
       return false;
     }
@@ -488,10 +480,7 @@ export function findInlineAtomPosDeep(
     for (const hit of inlineAtoms(body, { descendInto })) {
       if (hit.kind === nodeName && hit.id === id) {
         hostPos = pos;
-        hostFootnoteId =
-          (node.attrs.linkId as string) ||
-          (node.attrs.footnoteId as string) ||
-          "";
+        hostFootnoteId = cardAtomEntityId(node);
         return false;
       }
     }
@@ -545,8 +534,9 @@ export function walkJsonContentForCitations(
 
 /**
  * Return a deep copy of a JSON tree with every nested `citation` whose id
- * matches `citationId` removed, plus whether any was removed. Matches on either
- * `citationId` or the unified `linkId` attr. Pure (no input mutation); returns
+ * matches `citationId` removed, plus whether any was removed. Matches on the
+ * registry's id (`cardAtomEntityIdOfAttrs` — own id, else the `linkId` mirror).
+ * Pure (no input mutation); returns
  * the original reference untouched when nothing matched so callers can skip a
  * no-op transaction. (Unchanged behavior — the prune is structural, not
  * traversal-blind-spot-prone, so it stays a direct recursion.)
@@ -558,8 +548,7 @@ export function removeCitationFromJsonContent(
   let removed = false;
   const prune = (node: JSONContent): JSONContent | null => {
     if (node.type === "citation" && node.attrs) {
-      const a = node.attrs as Record<string, unknown>;
-      if (a.citationId === citationId || a.linkId === citationId) {
+      if (idOf(node.type, node.attrs as Record<string, unknown>) === citationId) {
         removed = true;
         return null; // drop this node
       }
@@ -576,17 +565,6 @@ export function removeCitationFromJsonContent(
   return { content: next, removed };
 }
 
-/** The id attrs an inline atom carries. Re-identifying an atom means replacing
- *  whichever of these currently holds the old id.
- *
- *  The per-kind half is READ from `ATOM_REGISTRY` (task 645) rather than
- *  re-listed, so a fifth Card-bearing atom is covered here for free. `linkId`
- *  is appended as an explicit EXTRA, not smuggled in as a registry row: it is
- *  the unified identity mirror every cascade-managed atom carries, kept in
- *  lock-step with whichever per-kind attr holds the id — it is not per-kind,
- *  and pretending it were would make the registry claim something false. */
-const ATOM_ID_ATTRS: ReadonlyArray<string> = [...CARD_ATOM_ID_ATTRS, CARD_ATOM_MIRROR_ID_ATTR];
-
 export interface RemintedAtom {
   typeName: string;
   oldId: string;
@@ -597,8 +575,9 @@ export interface RemintedAtom {
  * Return a deep copy of a JSONContent blob (e.g. a footnote body) with every
  * nested inline-atom id re-minted via `remint` — the WRITE-side twin of
  * {@link removeCitationFromJsonContent}. For each node carrying an atom id
- * (`citationId` / `footnoteId`, or the unified `linkId`), calls
- * `remint(typeName, oldId)`; a non-null return replaces the id attr(s), a null
+ * (the registry's id: `citationId` / `footnoteId`, else the `linkId` mirror),
+ * calls `remint(typeName, oldId)`; a non-null return re-identifies the atom
+ * through `withCardAtomId` (per-kind id + mirror + `linkCard`), a null
  * (or an unchanged id) leaves the atom untouched — for atom kinds with no
  * cloneable sidecar identity (`inlineMath` / `labelRef`) or when the caller
  * declines. Recurses into `content` arrays AND into any atom's own
@@ -627,18 +606,14 @@ export function remintNestedAtomIds(
     let out = node;
 
     // 1. Re-identify this node if it is an atom carrying an id the caller wants
-    //    reminted. `idOf` reads linkId ?? citationId ?? footnoteId.
+    //    reminted — read and re-written through the registry's ONE door.
     const attrs = node.attrs as Record<string, unknown> | undefined;
     if (attrs && node.type) {
-      const oldId = idOf(attrs);
+      const oldId = idOf(node.type, attrs);
       if (oldId) {
         const newId = remint(node.type, oldId);
         if (newId && newId !== oldId) {
-          const nextAttrs: Record<string, unknown> = { ...attrs };
-          for (const key of ATOM_ID_ATTRS) {
-            if (nextAttrs[key] === oldId) nextAttrs[key] = newId;
-          }
-          out = { ...out, attrs: nextAttrs };
+          out = { ...out, attrs: withCardAtomId(node.type, attrs, newId) };
           remapped.push({ typeName: node.type, oldId, newId });
         }
       }

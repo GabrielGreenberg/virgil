@@ -26,7 +26,7 @@
 //      That conjunction is the registry's own row, restated.
 //   B. THE SET — no production file outside the registry enumerates BOTH card
 //      atoms' id attrs (node spelling or DOM spelling) as literals. That list
-//      is `CARD_ATOM_ID_ATTRS` / `CARD_ATOM_DOM_ID_ATTRS`, restated.
+//      is `CARD_ATOMS.map((m) => m.idAttr)` / `CARD_ATOM_DOM_ID_ATTRS`, restated.
 //
 // ALLOWLIST EMPTY on both. A hit is CONVERT-it (read `CARD_ATOMS` /
 // `CARD_ATOM_REGISTRY` / `cardAtomMetaForNodeName`), never a list entry.
@@ -49,7 +49,6 @@ import { join, relative, resolve } from "node:path";
 import { strip, walkFiles } from "@/lib/__tests__/_source-scan";
 import {
   CARD_ATOMS,
-  CARD_ATOM_ID_ATTRS,
   CARD_ATOM_DOM_ID_ATTRS,
 } from "@/lib/tiptap/atom-registry";
 
@@ -67,7 +66,7 @@ const alt = (xs: ReadonlyArray<string>) =>
 /** Every Card-bearing atom's schema node name, DERIVED. */
 const NODE_NAME_ALT = alt(CARD_ATOMS.map((m) => m.nodeName));
 /** …its node attr (`footnoteId`), and its DOM attr (`data-footnote-id`). */
-const ID_ATTR_ALT = alt(CARD_ATOM_ID_ATTRS);
+const ID_ATTR_ALT = alt(CARD_ATOMS.map((m) => m.idAttr));
 const DOM_ID_ATTR_ALT = alt(CARD_ATOM_DOM_ID_ATTRS);
 
 /** A QUOTED occurrence — the pair is only a re-spelling when the strings are
@@ -78,7 +77,7 @@ const QUOTED_ID_ATTR = new RegExp(`["'\`](?:${ID_ATTR_ALT}|${DOM_ID_ATTR_ALT})["
 
 /** Half B needs BOTH kinds' id attrs present — one alone is a single fact
  *  (which a per-kind site may legitimately hold), two is the registry's list. */
-const EACH_ID_ATTR = CARD_ATOM_ID_ATTRS.map(
+const EACH_ID_ATTR = CARD_ATOMS.map((m) => m.idAttr).map(
   (a) => new RegExp(`["'\`]${a}["'\`]`),
 );
 const EACH_DOM_ID_ATTR = CARD_ATOM_DOM_ID_ATTRS.map(
@@ -148,7 +147,7 @@ describe("the Card-bearing atom's {nodeName, idAttr} pair lives only in the regi
     expect(
       scan(OUTSIDE_SSOT, ENUMERATES_SET).map((h) => `${h.rel}:${h.line}  ${h.text}`),
       "a hand-written list of the card atoms' id attrs — read " +
-        "CARD_ATOM_ID_ATTRS / CARD_ATOM_DOM_ID_ATTRS instead; never allowlist it",
+        "CARD_ATOMS / CARD_ATOM_DOM_ID_ATTRS instead; never allowlist it",
     ).toEqual([]);
   });
 });
@@ -205,7 +204,6 @@ describe("the census can SEE what it forbids (task 645 — anti-vacuity)", () =>
     expect(CARD_ATOMS.length).toBeGreaterThanOrEqual(2);
     for (const m of CARD_ATOMS) {
       expect(NODE_NAME_ALT).toContain(m.nodeName);
-      expect(CARD_ATOM_ID_ATTRS).toContain(m.idAttr);
       expect(CARD_ATOM_DOM_ID_ATTRS).toContain(m.domIdAttr);
     }
     // …and the id-less atoms are OUT: a needle that swept `labelRef` would
