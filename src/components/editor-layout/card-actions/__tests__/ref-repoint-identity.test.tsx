@@ -318,11 +318,14 @@ describe("census — the identity path has no label-string re-find left", () => 
     expect(click).toMatch(/rect: new DOMRect\(/);
   });
 
-  it("EditorLayout highlights the clicked chip through its view, not every chip sharing the label", () => {
+  it("EditorLayout highlights the clicked chip at its tracked position, not every chip sharing the label", () => {
     const code = commentsStripped(read("src/components/EditorLayout.tsx"));
     expect(code).not.toMatch(/data-label/);
     expect(code).not.toMatch(/activeRefLabel/);
-    expect(code).toMatch(/editor\.view\.nodeDOM\(pos\)/);
+    // ONE node decoration at the tracked chip's own position (task 1803 — a
+    // `ref-ring` decoration, where it was a class write on `view.nodeDOM(pos)`).
+    expect(code).toMatch(/nodeClassTarget\(doc, pos, LABEL_REF_ACTIVE_CLASS\)/);
+    expect(code).toMatch(/"ref-ring"/);
   });
 
   it("the re-point handlers walk nothing: no `descendants(` in either", () => {

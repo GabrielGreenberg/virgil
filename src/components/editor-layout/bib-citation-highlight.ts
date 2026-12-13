@@ -1,13 +1,27 @@
 "use client";
 
 import { useEffect } from "react";
-import { linkIdSelector, linkKindSelector } from "@/links/link-dom-contract";
-import { VIEW_ONLY_CLASS } from "@/lib/view-only-chrome";
+import type { Editor } from "@tiptap/react";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { viewOnly } from "@/lib/view-only-chrome";
+import { cardAtomEntityId } from "@/lib/tiptap/atom-registry";
+import {
+  clearTransientHighlights,
+  nodeClassTarget,
+  setTransientHighlights,
+  type NodeHighlightTarget,
+} from "@/lib/tiptap/transient-highlight";
 
 /** The bib-panel cross-highlight ring on an in-editor citation. VIEW state
- *  (which entry is selected in a panel), never document content — so every
- *  write of it pairs with `VIEW_ONLY_CLASS`. */
+ *  (which entry is selected in a panel), never document content — so it is
+ *  always composed with the view-only marker ({@link BIB_RING_CLASSES}). */
 export const CITATION_HIGHLIGHT_BIB_CLASS = "citation-highlight-bib";
+
+/** What the ring decoration stamps: its own class + the view-only marker.
+ *  Needed even though the print block already flattens `.citation-node`'s
+ *  background with `!important`: that flatten leaves the 2px ring standing,
+ *  so the view-only marker carries it (task 523). */
+export const BIB_RING_CLASSES = viewOnly(CITATION_HIGHLIGHT_BIB_CLASS);
 
 /** The slice of a pane citation this needs: its id and the cite keys it names. */
 export interface BibHighlightCitation {
@@ -16,43 +30,62 @@ export interface BibHighlightCitation {
 }
 
 /**
+ * The ring targets for `ids`: every TOP-LEVEL citation atom whose entity id is
+ * in the set, resolved against the LIVE doc at paint time (identity, never a
+ * position held from an earlier revision). A citation nested in a footnote
+ * body has no DOM of its own and is not ringed — as before.
+ */
+export function citationRingTargets(
+  doc: PMNode,
+  ids: ReadonlySet<string>,
+): NodeHighlightTarget[] {
+  const out: NodeHighlightTarget[] = [];
+  if (ids.size === 0) return out;
+  doc.descendants((node, pos) => {
+    if (node.type.name !== "citation") return !node.isLeaf;
+    if (ids.has(cardAtomEntityId(node))) {
+      const t = nodeClassTarget(doc, pos, BIB_RING_CLASSES);
+      if (t) out.push(t);
+    }
+    return false;
+  });
+  return out;
+}
+
+/**
  * Ring every in-text citation that cites the selected Bibliography entry.
  *
  * PANE-OWNED (task 870). The bib selection is per-pane state (`EditorPane`'s
  * `selectedBibKey`, written by the Bibliography panel and the bib float), so
- * the painter lives with it and paints only inside `root` — the pane's own
- * editor DOM. It used to live in EditorLayout, driven by a SHELL copy of
- * `selectedBibKey` that no panel wrote, so the ring never appeared; and it
- * queried `document`, so with two panes mounted it could ring a citation in a
- * hidden pane.
+ * the painter lives with it and paints only into `editor` — the pane's own.
  *
- * Cost: runs only when the selection, the pane's citation list (gated on the
- * `citations` structural revision), or the root changes — never per keystroke.
+ * A DECORATION, not a class write (task 1803). It used to `classList.add` onto
+ * the citation element it found by `querySelector`; PM did not own that class,
+ * so any redraw of the atom between two selection changes dropped the ring
+ * with nothing to re-apply it. It now rides the transient engine's `bib-ring`
+ * channel — a meta-only transaction, so PM renders the class itself and a
+ * redraw keeps it.
+ *
+ * Cost: one doc walk when the selection, the pane's citation list (gated on
+ * the `citations` structural revision), or the editor changes — never per
+ * keystroke; the painted set is mapped (not rebuilt) through typing.
  */
 export function useBibCitationHighlight(
-  root: HTMLElement | null,
+  editor: Editor | null,
   citations: readonly BibHighlightCitation[],
   selectedBibKey: string | null,
 ): void {
   useEffect(() => {
-    if (!root || !selectedBibKey) return;
-    const els: HTMLElement[] = [];
+    if (!editor || editor.isDestroyed || !selectedBibKey) return;
+    const ids = new Set<string>();
     for (const c of citations) {
-      if (!c.keys.includes(selectedBibKey)) continue;
-      const el = root.querySelector<HTMLElement>(
-        `${linkKindSelector("citation")}${linkIdSelector(c.citationId)}`,
-      );
-      if (!el) continue;
-      // Needed even though the print block already flattens
-      // `.citation-node`'s background with `!important`: that flatten leaves
-      // the 2px ring standing, so the view-only marker carries it (task 523).
-      el.classList.add(CITATION_HIGHLIGHT_BIB_CLASS, VIEW_ONLY_CLASS);
-      els.push(el);
+      if (c.keys.includes(selectedBibKey)) ids.add(c.citationId);
     }
+    if (ids.size === 0) return;
+    const view = editor.view;
+    setTransientHighlights(view, citationRingTargets(view.state.doc, ids), "bib-ring");
     return () => {
-      for (const el of els) {
-        el.classList.remove(CITATION_HIGHLIGHT_BIB_CLASS, VIEW_ONLY_CLASS);
-      }
+      if (!editor.isDestroyed) clearTransientHighlights(editor.view, "bib-ring");
     };
-  }, [root, citations, selectedBibKey]);
+  }, [editor, citations, selectedBibKey]);
 }

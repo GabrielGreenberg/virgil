@@ -18,6 +18,11 @@ const REF_ATOM = ATOM_REGISTRY.ref;
 /** The event a clicked `\ref` chip dispatches on `window`. */
 export const REF_CLICK_EVENT = "virgil-label-ref-click";
 
+/** The ring on THE `\ref` chip whose popover is open — painted as a
+ *  `Decoration.node` on the transient engine's `ref-ring` channel (task 1803),
+ *  read by `.label-ref-node.label-ref-active` in globals.css. */
+export const LABEL_REF_ACTIVE_CLASS = "label-ref-active";
+
 /**
  * A `labelRef` atom's IDENTITY across the gap between the click and the
  * popover's commit: the editor that owns it, its position there — TRACKED, so

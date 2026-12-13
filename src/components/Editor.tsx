@@ -965,6 +965,10 @@ const VirgilEditor = forwardRef<EditorHandle, EditorProps>(function VirgilEditor
       scroller!.removeEventListener("mouseleave", onLeave);
       if (hoverRaf) cancelAnimationFrame(hoverRaf);
       gesturePark.dispose();
+      // Drop the row we lit (task 1803). Removing the listeners alone left a
+      // teardown mid-hover (editor swap, pane unmount) with a sticky
+      // `.hovered` — and so a grab handle standing on a row nobody points at.
+      setHovered(null);
     };
   }, [editor]);
 

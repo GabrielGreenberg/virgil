@@ -32,7 +32,9 @@
  *
  * STATED LIMITS, two, neither papered over. The discovered population is
  * ProseMirror decorations. View-only paint can also arrive IMPERATIVELY on live
- * editor DOM — by `classList.add` (the bib cross-highlight) or by
+ * editor DOM — by `classList.add` (the bib cross-highlight until task 1803
+ * made it a decoration; the transient-highlight guardrail now forbids the
+ * shape) or by
  * `setAttribute` (the reconciler's Mode-B `data-card-*` path; the retired
  * `data-link-highlight` was a third until task 1148) — and THAT population is
  * unbounded. Those are covered because each writes a name the vocabulary DECLARES, which is why
@@ -520,7 +522,7 @@ describe("the mechanism is path-independent", () => {
   });
 });
 
-describe("the vocabulary is a leaf, and its one imperative painter pairs with it", () => {
+describe("the vocabulary is a leaf, and the bib ring pairs with it", () => {
   it("`view-only-chrome.ts` imports nothing", () => {
     // CSS cannot import TS, so the binding is this census — which means the
     // vocabulary must be reachable from every layer that paints, including the
@@ -534,18 +536,16 @@ describe("the vocabulary is a leaf, and its one imperative painter pairs with it
     expect(viewOnly("x")).toBe(`x ${VIEW_ONLY_CLASS}`);
   });
 
-  it("the bib cross-highlight adds and removes the marker with its own class", () => {
-    // Not a decoration, so the discovered population above cannot see it —
-    // pinned by source instead. Both halves: an add that forgot the marker
-    // prints a ring, a remove that forgot it leaves the marker on a citation
-    // for the rest of the session.
+  it("the bib cross-highlight composes the marker with its own class", () => {
+    // A `Decoration.node` built through `nodeClassTarget` (task 1803), whose
+    // class the discovered population above cannot resolve — pinned by source
+    // instead: the ring's class string is `viewOnly(...)`, and no imperative
+    // class write survives in the file (a raw add that forgot the marker
+    // prints a ring).
     const src = commentsStripped(
       readFileSync(join(REPO_ROOT, "src/components/editor-layout/bib-citation-highlight.ts"), "utf8"),
     );
-    for (const verb of ["add", "remove"]) {
-      const m = src.match(new RegExp(`classList\\.${verb}\\(([^)]*CITATION_HIGHLIGHT_BIB[^)]*)\\)`));
-      expect(m, `no classList.${verb} for the bib cross-highlight`).toBeTruthy();
-      expect(m![1]).toContain("VIEW_ONLY_CLASS");
-    }
+    expect(src).toMatch(/viewOnly\(\s*CITATION_HIGHLIGHT_BIB_CLASS\s*\)/);
+    expect(src).not.toMatch(/classList\./);
   });
 });

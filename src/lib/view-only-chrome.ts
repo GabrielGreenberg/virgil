@@ -33,8 +33,9 @@
  *    renders. ONE print rule covers every present and future member.
  *
  *    The bib cross-highlight is the one member whose class lands on a DOCUMENT
- *    element (the `.citation-node` pill itself, added imperatively rather than
- *    by a decoration). That is safe by a fact about the print block rather than
+ *    element (the `.citation-node` pill itself — a `Decoration.node` on the
+ *    transient engine's `bib-ring` channel since task 1803, which merges the
+ *    class onto the atom's own element rather than a wrapper). That is safe by a fact about the print block rather than
  *    by construction, and it is stated at the site: the block already flattens
  *    `.citation-node`'s background, border, padding and colour with
  *    `!important`, so the only thing the marker's zeroed properties can still

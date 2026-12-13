@@ -125,7 +125,12 @@ import { useEditorOps } from "./editor-layout/card-actions/editor-ops";
 import { useFocusActions } from "./editor-layout/card-actions/focus";
 import { useFileActions } from "./editor-layout/card-actions/files";
 import { useRefActions } from "./editor-layout/card-actions/ref";
-import type { ActiveRef } from "@/lib/tiptap/label";
+import { LABEL_REF_ACTIVE_CLASS, type ActiveRef } from "@/lib/tiptap/label";
+import {
+  clearTransientHighlights,
+  nodeClassTarget,
+  setTransientHighlights,
+} from "@/lib/tiptap/transient-highlight";
 import { useLibraryBridge } from "./editor-layout/event-bridges/library";
 import { findOmniEntry } from "./editor-layout/event-bridges/open-for-card";
 import type { PaneScope } from "./editor-layout/pane-dom";
@@ -1957,25 +1962,24 @@ export default function EditorLayout() {
   useFootnoteSyncBridges({ deleteSnippet });
 
   // Highlight the active \ref chip with yellow while the popover is open —
-  // THE chip that was clicked, resolved through its owning editor's view,
-  // never every chip sharing its label.
+  // THE chip that was clicked, resolved through its owning editor's tracked
+  // position (identity, not a click-time pos), never every chip sharing its
+  // label. A DECORATION on the `ref-ring` channel (task 1803), not a class
+  // write on `view.nodeDOM(pos)`: PM owns the class, so a redraw of the chip
+  // while the popover is open keeps it, and typing elsewhere maps it.
   useEffect(() => {
     if (!activeRef) return;
     const { editor, at } = activeRef;
     if (editor.isDestroyed) return;
     const pos = at.get();
     if (pos === null) return;
-    let el: globalThis.Node | null = null;
-    try {
-      el = editor.view.nodeDOM(pos);
-    } catch {
-      el = null;
-    }
-    if (!(el instanceof HTMLElement)) return;
-    const chip = el;
-    chip.classList.add("label-ref-active");
+    const doc = editor.state.doc;
+    if (doc.nodeAt(pos)?.type.name !== "labelRef") return;
+    const target = nodeClassTarget(doc, pos, LABEL_REF_ACTIVE_CLASS);
+    if (!target) return;
+    setTransientHighlights(editor.view, [target], "ref-ring");
     return () => {
-      chip.classList.remove("label-ref-active");
+      if (!editor.isDestroyed) clearTransientHighlights(editor.view, "ref-ring");
     };
   }, [activeRef]);
 

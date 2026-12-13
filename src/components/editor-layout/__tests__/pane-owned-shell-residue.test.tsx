@@ -6,8 +6,9 @@
  *
  *   1. the recently-added pin releases when the selection moves off it
  *      (`RecentlyAddedAutoClear` under the pane's tracker + selections);
- *   2. the Bibliography → citation ring paints in THIS pane's editor only
- *      (`useBibCitationHighlight`);
+ *   2. (the Bibliography → citation ring, `useBibCitationHighlight`, moved to
+ *      `src/lib/tiptap/__tests__/view-only-rings.test.tsx` when it became a
+ *      decoration — task 1803 — since it now needs a real editor);
  *   3. the toolbar-override editor releases on main-editor focus and on the
  *      override's destroy (`useToolbarOverrideEditor`).
  */
@@ -19,8 +20,6 @@ import { SelectionsProvider } from "../contexts/selections";
 import { RecentlyAddedProvider, useRecentlyAddedId } from "../contexts/recently-added";
 import { RecentlyAddedAutoClear } from "../recently-added-auto-clear";
 import { useRecentlyAddedTracker, type RecentlyAddedTracker } from "@/hooks/useRecentlyAddedTracker";
-import { CITATION_HIGHLIGHT_BIB_CLASS, useBibCitationHighlight } from "../bib-citation-highlight";
-import { linkIdSelector, linkKindSelector } from "@/links/link-dom-contract";
 import { useToolbarOverrideEditor } from "@/hooks/useToolbarOverrideEditor";
 
 describe("recently-added pin (pane-owned auto-clear)", () => {
@@ -62,47 +61,6 @@ describe("recently-added pin (pane-owned auto-clear)", () => {
 
     act(() => { store.select({ kind: "note", id: "n2" }); });
     expect(pin).toBeNull();
-  });
-});
-
-describe("bib → citation ring (pane-scoped)", () => {
-  function citationEl(id: string): HTMLElement {
-    const host = document.createElement("div");
-    host.innerHTML = `<span></span>`;
-    const el = host.firstElementChild as HTMLElement;
-    // Build the attributes from the ONE selector contract rather than spelling them.
-    const probe = `${linkKindSelector("citation")}${linkIdSelector(id)}`;
-    for (const m of probe.matchAll(/\[([\w-]+)="([^"]*)"\]/g)) el.setAttribute(m[1], m[2]);
-    expect(el.matches(probe)).toBe(true);
-    return el;
-  }
-
-  it("rings the selected entry's citations in THIS pane only, and clears on deselect", () => {
-    const paneA = document.createElement("div");
-    const paneB = document.createElement("div");
-    const a1 = citationEl("c1");
-    const a2 = citationEl("c2");
-    const b1 = citationEl("c1"); // same short id in another open doc
-    paneA.append(a1, a2);
-    paneB.append(b1);
-    document.body.append(paneB, paneA); // the hidden pane comes FIRST in the document
-
-    const cits = [
-      { citationId: "c1", keys: ["smith2020"] },
-      { citationId: "c2", keys: ["jones2019"] },
-    ];
-    const { rerender } = renderHook(
-      ({ key }: { key: string | null }) => useBibCitationHighlight(paneA, cits, key),
-      { initialProps: { key: "smith2020" as string | null } },
-    );
-    expect(a1.classList.contains(CITATION_HIGHLIGHT_BIB_CLASS)).toBe(true);
-    expect(a2.classList.contains(CITATION_HIGHLIGHT_BIB_CLASS)).toBe(false);
-    expect(b1.classList.contains(CITATION_HIGHLIGHT_BIB_CLASS)).toBe(false);
-
-    rerender({ key: null });
-    expect(a1.classList.contains(CITATION_HIGHLIGHT_BIB_CLASS)).toBe(false);
-    paneA.remove();
-    paneB.remove();
   });
 });
 

@@ -84,3 +84,22 @@ left to exempt); and
 [request-wash-reentry.test.tsx](../../../src/links/_shared/__tests__/request-wash-reentry.test.tsx)
 — delete+undo restores the band (Mode-A and Mode-B), typing leaves `emitCount` flat and dispatches
 no repaint.
+
+## The ring half (task 1803)
+
+A view-only signal can dodge the law without a mark: look up an atom's live element
+(`view.nodeDOM(pos)`, `view.dom.querySelector(…)`, a `linkIdSelector(…)` query) and `classList.add`
+onto it. PM does not own that class, so any redraw of the node drops it and nothing re-applies it.
+The Bibliography-selection ring (`citation-highlight-bib`) and the active `\ref` chip ring
+(`label-ref-active`) both lived this way. They now ride two NODE channels of the engine —
+`bib-ring` and `ref-ring`, one per owner so neither's clear erases the other — built through the ONE
+ring builder `nodeClassTarget(doc, pos, className)` in
+[transient-highlight.ts](../../../src/lib/tiptap/transient-highlight.ts), with `pos` resolved by
+identity at paint time (citation id; the popover's tracked position).
+
+CI: `transient-highlight-guardrail.test.ts` → "no raw paint on PM-owned DOM" — a local-flow census
+that flags `classList.add|toggle` / `setAttribute` through any binding initialised from one of those
+lookups; the reconciler's Mode-B `.linked-anchor` stamps are the one allowlisted painter (a mark
+span, re-applied per run). Behaviour: `src/lib/tiptap/__tests__/view-only-rings.test.tsx`. The
+par-title row hover (`.hovered` on `.par-title-wrapper`) is NodeView chrome, not a PM node, and stays
+a class write — but its effect cleanup now clears the lit row (it used to leak on an editor swap).
