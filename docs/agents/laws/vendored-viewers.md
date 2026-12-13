@@ -152,3 +152,32 @@ colour the viewer paints around its pages. `PdfPaneOverlay` moved under the tool
 Pinned by [`pdf-viewer-compiled.test.tsx`](../../../src/components/__tests__/pdf-viewer-compiled.test.tsx)
 (the behaviour, on a faked viewer) and the census's "compiled role" legs (the
 vendored surface it stands on).
+
+### The engine-patch half (task 1806)
+
+The same law covers the OTHER vendored tree: `patches/`, the patch-package hand
+edits to the editor engine in `node_modules` (`@tiptap/core` — task 578's matcher
+alignment; `@tiptap/react` — `ReactRenderer` never `flushSync`s inside a commit,
+which `EditorPane` now depends on: it deleted its one-tick mount deferral). They
+are re-applied by `postinstall: patch-package`, which exits 0 on a failed apply
+outside CI, and our `@tiptap/*` ranges are carets — so a local install that moves a
+version or fails a hunk prints a warning and the app runs UNPATCHED, invisibly.
+
+One census owns every patch:
+[`vendored-patch-census.test.ts`](../../../src/__tests__/vendored-patch-census.test.ts).
+Membership is DERIVED (`readdirSync(patches/)`; a patch added later is covered with
+no edit). For each patch: the filename's version equals the installed package's,
+and for every hunk the NEW side (context + added lines) is present contiguously in
+the installed file and the OLD side is absent. Until 1806 only the core patch was
+pinned, by a hand leg inside `input-rule-atom-census`; that leg is folded into the
+census (one owner), and the react patch had no guard at all. Measured: removing one
+added line from the installed `@tiptap/react/dist/index.js` turns the census red
+naming the file and hunk.
+
+Deliberately NOT done: pinning `@tiptap/*` to exact versions in `package.json`.
+`@tiptap/core` is transitive (not a direct dep), the six direct `@tiptap/*` deps
+must move together, and a hand-edited lockfile is its own hazard — the census
+already turns drift into a loud red in `npm run test:guards`, which is the
+property the pin would have bought.
+
+CI: `PdfView.viewerDefaults.test.ts`, `vendored-patch-census.test.ts`.
