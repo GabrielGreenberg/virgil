@@ -56,7 +56,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/p
 import type { EditorView } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { ReplaceStep } from "@tiptap/pm/transform";
-import { isHistoryTransaction } from "@tiptap/pm/history";
+import { isHistoryTr } from "./history-replay";
 import type { RefObject } from "react";
 import { CARD_FATE_META, LIFECYCLE_DELETE_META } from "@/lib/tiptap/linked-anchor";
 import { resolveTouchedAnchor } from "@/lib/tiptap/doc-structure/observer-plugin";
@@ -355,7 +355,7 @@ export function isExemptFromCardFate(tr: Transaction): boolean {
   if (tr.getMeta(LIFECYCLE_DELETE_META)) return true;
   if (tr.getMeta("appendedTransaction")) return true;
   if (tr.getMeta("addToHistory") === false) return true;
-  if (isHistoryTransaction(tr)) return true;
+  if (isHistoryTr(tr)) return true;
   const ui = tr.getMeta("uiEvent");
   if (ui === "cut" || ui === "drop") return true;
   return false;

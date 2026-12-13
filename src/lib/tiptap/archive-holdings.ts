@@ -19,7 +19,8 @@
 
 import type { JSONContent } from "@tiptap/react";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
-import { isHistoryTransaction, redoDepth, undoDepth } from "@tiptap/pm/history";
+import { redoDepth, undoDepth } from "@tiptap/pm/history";
+import { historyDirection } from "./history-replay";
 import type { ArchivedSnippet } from "@/lib/types";
 import { archiveOriginOf } from "@/lib/archive-origin";
 
@@ -265,21 +266,6 @@ function carryKindOf(tr: Transaction): CarryKind | null {
   if (tr.docChanged && typeof restored === "string" && restored) return "restore";
   if (tr.getMeta(CLIPBOARD_LANDING_META) === true) return "landing";
   if (tr.docChanged && tr.getMeta("uiEvent") === "cut") return "cut";
-  return null;
-}
-
-/** "undo" / "redo" for a prosemirror-history transaction, else null. Its meta
- *  is `{ redo, historyState }` under the history plugin's key, which the
- *  package does not export — so it is read through the plugin. O(plugins),
- *  history transactions only. */
-function historyDirection(tr: Transaction, state: EditorState): "undo" | "redo" | null {
-  if (!isHistoryTransaction(tr)) return null;
-  for (const p of state.plugins) {
-    const m = tr.getMeta(p) as { redo?: unknown; historyState?: unknown } | undefined;
-    if (m && typeof m === "object" && typeof m.redo === "boolean" && "historyState" in m) {
-      return m.redo ? "redo" : "undo";
-    }
-  }
   return null;
 }
 

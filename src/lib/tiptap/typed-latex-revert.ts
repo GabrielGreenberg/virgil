@@ -3,6 +3,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import type { Slice } from "@tiptap/pm/model";
 import { ReplaceStep, type Step } from "@tiptap/pm/transform";
 import { collabReadOnly } from "./collab-read-only-gate";
+import { isHistoryTr } from "./history-replay";
 import type { TypedLatexActionId, TypedSubject } from "./typed-latex-input-rules";
 import { isImeComposing } from "@/lib/key-intent";
 
@@ -188,7 +189,7 @@ function applyTypedRun(tr: Transaction, prev: TypedRun | null): TypedRun | null 
   let run = prev;
   if (tr.docChanged) {
     const step = tr.steps.length === 1 ? tr.steps[0] : null;
-    if (tr.getMeta("uiEvent") || tr.getMeta("history$") || isTypedLatexRevert(tr)) {
+    if (tr.getMeta("uiEvent") || isHistoryTr(tr) || isTypedLatexRevert(tr)) {
       run = null;
     } else if (step instanceof ReplaceStep && isTextSlice(step.slice)) {
       const size = step.slice.size;

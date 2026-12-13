@@ -2,6 +2,7 @@ import { Node, Extension, mergeAttributes, type Editor } from "@tiptap/react";
 import type { RefCommand } from "@/lib/ref-display";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { readDiffFor, touchedBlockPositions } from "./doc-structure";
+import { isHistoryReplay } from "./history-replay";
 import { setDataIfChanged, setTextIfChanged } from "./idempotent-dom";
 // Task 232: structural DOM facets (`data-type` / `class`) come from the atom
 // SSOT rather than hardcoded literals, so a NodeView rename can't drift from
@@ -172,6 +173,10 @@ export const LabelHandler = Extension.create({
         key: new PluginKey("labelHandler"),
         appendTransaction(transactions, _oldState, newState) {
           if (!transactions.some((tr) => tr.docChanged)) return null;
+          // Task 1802: absorption is a REPAIR. On an Undo/Redo the state was
+          // already reached (and its absorption recorded) once — re-absorbing
+          // here rewrites the user's past and folds into the other stack.
+          if (isHistoryReplay(transactions)) return null;
 
           const pending = readDiffFor(transactions, newState);
           if (!pending) return null;

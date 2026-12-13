@@ -1,3 +1,4 @@
+import { isHistoryReplay } from "./history-replay";
 import { Node, mergeAttributes } from "@tiptap/react";
 import { FONT_MONO } from "@/lib/font-stacks";
 import { NodeSelection, TextSelection, Plugin, PluginKey } from "@tiptap/pm/state";
@@ -285,6 +286,9 @@ export const LatexComment = Node.create<LatexCommentOptions>({
           // Task 991: a Backspace-revert of the typed `%` deliberately leaves
           // a literal `%` paragraph — re-commenting it would undo the undo.
           if (transactions.some(isTypedLatexRevert)) return null;
+          // Task 1802: and a REDO of that revert carries no revert meta — the
+          // door asks the batch, so a replay of any past state stands down.
+          if (isHistoryReplay(transactions)) return null;
           const pending = readDiffFor(transactions, newState);
           if (!pending) return null;
 
