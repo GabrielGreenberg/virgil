@@ -22,6 +22,7 @@ import {
   type ParsedCiteKey,
 } from "@/lib/bib-parser";
 import { parseRawCitekeys } from "@/lib/bib-entry-head";
+import { canCapitalizeCite } from "@/lib/cite-commands";
 import {
   bibKeyIndex,
   citekeyEq,
@@ -552,7 +553,12 @@ export function CitationCard({
       const nextRows = overrides.rows ?? rows;
       const nextType = overrides.type ?? type;
       const nextStarred = overrides.starred ?? starred;
-      const nextCapitalized = overrides.capitalized ?? capitalized;
+      // A capital the document's package does not define is never WRITTEN
+      // (the serializer's door), so local state never CLAIMS one either — a
+      // type switch to `citeyear` or a natbib flip clears it (task 1804).
+      const nextCapitalized =
+        (overrides.capitalized ?? capitalized) &&
+        canCapitalizeCite(nextType, bibPackage);
 
       // The local UI state moves WITH the write, inside the guarded commit.
       const apply = () => {
@@ -560,7 +566,7 @@ export function CitationCard({
         if (overrides.type !== undefined && overrides.type !== type)
           setType(overrides.type);
         if (overrides.starred !== undefined) setStarred(overrides.starred);
-        if (overrides.capitalized !== undefined) setCapitalized(overrides.capitalized);
+        if (nextCapitalized !== capitalized) setCapitalized(nextCapitalized);
       };
 
       const validRows = nextRows.filter((r) => r.key.trim());
@@ -604,8 +610,12 @@ export function CitationCard({
     if (lastBibPackageRef.current === bibPackage) return;
     lastBibPackageRef.current = bibPackage;
     const nextType = derivePlural(type, rows, bibPackage);
-    if (nextType !== type) persist({ type: nextType });
-  }, [bibPackage, type, rows, persist]);
+    // A capital the NEW package does not define must be re-written lowercase
+    // even when the type survives (biblatex `\Cite` → natbib `\cite`).
+    const capitalStranded =
+      capitalized && !canCapitalizeCite(nextType, bibPackage);
+    if (nextType !== type || capitalStranded) persist({ type: nextType });
+  }, [bibPackage, type, rows, capitalized, persist]);
 
   /* ── Row mutations ───────────────────────────────────────────────── */
 
@@ -1098,6 +1108,8 @@ export function CitationCard({
   // against. See `themedCardStyle` / `CARD_DROP_TARGET_RING`.
 
   const types = bibPackage === "natbib" ? NATBIB_TYPES : BIBLATEX_TYPES;
+  // The Sentence-start row reads the writer's own door (task 1804).
+  const canCapitalize = canCapitalizeCite(type, bibPackage);
 
   /* ── Preview (rendered HTML) ─────────────────────────────────────── */
 
@@ -1299,7 +1311,13 @@ export function CitationCard({
                   id="capitalized"
                   label="Sentence start"
                   leading={<span className="card-mono" aria-hidden="true">Aa</span>}
-                  checked={capitalized}
+                  checked={capitalized && canCapitalize}
+                  disabled={!canCapitalize}
+                  hint={
+                    canCapitalize
+                      ? undefined
+                      : `${bibPackage} has no capitalized \\${type}`
+                  }
                   onToggle={() => {
                     persist({ capitalized: !capitalized });
                   }}

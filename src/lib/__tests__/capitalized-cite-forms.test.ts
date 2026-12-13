@@ -19,6 +19,7 @@ import {
   NATBIB_CAPITALIZED_CITE_FORMS,
   NATBIB_ONLY_CITE_SPELLINGS,
   SHARED_NON_KERNEL_CITE_SPELLINGS,
+  canCapitalizeCite,
   capitalizedCiteSpelling,
   citeBaseName,
   matchCiteCommandAt,
@@ -133,8 +134,8 @@ describe("capitalized cite forms — behaviour", () => {
   });
 
   it("the writer emits a capital only where a family defines one", () => {
-    expect(capitalizedCiteSpelling("citet")).toBe("Citet");
-    expect(capitalizedCiteSpelling("citenum")).toBe("citenum");
+    expect(capitalizedCiteSpelling("citet", "natbib")).toBe("Citet");
+    expect(capitalizedCiteSpelling("citenum", "natbib")).toBe("citenum");
     const out = serializeCiteCommand({
       type: "citenum",
       starred: false,
@@ -143,5 +144,66 @@ describe("capitalized cite forms — behaviour", () => {
       entries: [{ key: "k" }],
     } as Parameters<typeof serializeCiteCommand>[0]);
     expect(out).toBe("\\citenum{k}");
+  });
+});
+
+/** Task 1804 — the writer's door asks the DOCUMENT'S package, not the union. */
+describe("capitalization is package-aware (task 1804)", () => {
+  const ser = (
+    type: string,
+    pkg: string,
+    keys: string[] = ["k"],
+  ) =>
+    serializeCiteCommand(
+      {
+        type,
+        starred: false,
+        capitalized: true,
+        noteScope: "per-key",
+        entries: keys.map((key) => ({ key })),
+      } as Parameters<typeof serializeCiteCommand>[0],
+      pkg,
+    );
+
+  it("natbib \\cite never writes biblatex's \\Cite", () => {
+    expect(ser("cite", "natbib")).toBe("\\cite{k}");
+    expect(ser("cite", "biblatex")).toBe("\\Cite{k}");
+  });
+
+  it("each family writes only its own capitals", () => {
+    expect(ser("citet", "natbib")).toBe("\\Citet{k}");
+    expect(ser("citeyear", "natbib")).toBe("\\citeyear{k}");
+    expect(ser("citeyearpar", "natbib")).toBe("\\citeyearpar{k}");
+    expect(ser("citeauthor", "natbib")).toBe("\\Citeauthor{k}");
+    expect(ser("citeauthor", "biblatex")).toBe("\\Citeauthor{k}");
+    expect(ser("parencite", "biblatex")).toBe("\\Parencite{k}");
+  });
+
+  it("the biblatex plural arm capitalizes through the same door", () => {
+    expect(ser("cites", "biblatex", ["a", "b"])).toMatch(/^\\Cites/);
+    expect(ser("textcite", "biblatex", ["a", "b"])).toMatch(/^\\Textcites/);
+  });
+
+  it("canCapitalizeCite is the writer's door, per package", () => {
+    for (const pkg of ["natbib", "biblatex"]) {
+      for (const t of KNOWN_CITE_COMMANDS) {
+        const capital = t[0].toUpperCase() + t.slice(1);
+        const table =
+          pkg === "natbib" ? NATBIB_CAPITALIZED_CITE_FORMS : BIBLATEX_CAPITALIZED_CITE_FORMS;
+        expect(canCapitalizeCite(t, pkg)).toBe(table.has(capital));
+      }
+    }
+    expect(canCapitalizeCite("cite", "natbib")).toBe(false);
+    expect(canCapitalizeCite("citeyear", "natbib")).toBe(false);
+    expect(canCapitalizeCite("cite", "biblatex")).toBe(true);
+  });
+
+  it("no capital a package writes pins the OTHER family", () => {
+    for (const t of KNOWN_CITE_COMMANDS) {
+      const nat = capitalizedCiteSpelling(t, "natbib");
+      const bib = capitalizedCiteSpelling(t, "biblatex");
+      if (nat !== t) expect(BIBLATEX_ONLY_CITE_SPELLINGS.has(nat)).toBe(false);
+      if (bib !== t) expect(NATBIB_ONLY_CITE_SPELLINGS.has(bib)).toBe(false);
+    }
   });
 });

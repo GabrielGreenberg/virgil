@@ -195,13 +195,31 @@ export function citeBaseName(spelling: string): string {
   return spelling[0].toLowerCase() + spelling.slice(1);
 }
 
-/** The sentence-start spelling of `base` when a family defines one, else
- *  `base` itself — THE writer-side door (task 1717). A capitalized card whose
- *  type is switched to `citenum` writes `\citenum`, never the undefined
- *  `\Citenum`. */
-export function capitalizedCiteSpelling(base: string): string {
+/** The capitalized forms the document's bib package defines. Anything but
+ *  `"natbib"` is biblatex — the serializer's own reading of `bibPackage`. */
+function capitalizedFormsFor(bibPackage: string): ReadonlySet<string> {
+  return bibPackage === "natbib"
+    ? NATBIB_CAPITALIZED_CITE_FORMS
+    : BIBLATEX_CAPITALIZED_CITE_FORMS;
+}
+
+/** The sentence-start spelling of `base` when the DOCUMENT'S package defines
+ *  one, else `base` itself — THE writer-side door (task 1717; package-aware
+ *  since task 1804). A capitalized card whose type is switched to `citenum`
+ *  writes `\citenum`, never the undefined `\Citenum`; a natbib paper's `\cite`
+ *  writes `\cite`, never biblatex's `\Cite` (which natbib does not define and
+ *  which pins the other family). Asking the UNION of both tables here is what
+ *  wrote a cross-family capital. */
+export function capitalizedCiteSpelling(base: string, bibPackage: string): string {
   const cap = base[0].toUpperCase() + base.slice(1);
-  return CAPITALIZED_CITE_FORMS.has(cap) ? cap : base;
+  return capitalizedFormsFor(bibPackage).has(cap) ? cap : base;
+}
+
+/** Whether `type` has a sentence-start capital under `bibPackage` — the SAME
+ *  door the writer goes through, so a control derived from it can never show
+ *  a capital the write did not land (task 1804). */
+export function canCapitalizeCite(type: string, bibPackage: string): boolean {
+  return type !== "" && capitalizedCiteSpelling(type, bibPackage) !== type;
 }
 
 // Spelling-level family buckets — what a SPELLING pins, keyed by exact case.

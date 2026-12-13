@@ -330,8 +330,8 @@ export function serializeCiteCommand(
   const { type, starred, capitalized, entries } = parsed;
   if (entries.length === 0) return "";
 
-  // Only a capital a family DEFINES is written (task 1717).
-  const cmdBase = capitalized ? capitalizedCiteSpelling(type) : type;
+  // Only a capital the DOCUMENT'S package defines is written (tasks 1717, 1804).
+  const cmdBase = capitalized ? capitalizedCiteSpelling(type, bibPackage) : type;
   const star = starred ? "*" : "";
 
   // ── WHOLE scope ─────────────────────────────────────────────────────
@@ -383,7 +383,7 @@ export function serializeCiteCommand(
   }
 
   const pluralType = type.endsWith("s") ? type : type + "s";
-  const pluralBase = capitalized ? capitalizedCiteSpelling(pluralType) : pluralType;
+  const pluralBase = capitalized ? capitalizedCiteSpelling(pluralType, bibPackage) : pluralType;
   // One `[pre][post]{…}` unit per READ group: consecutive keys that came from
   // the same group (a comma list, `\cites[p. 1]{a,b}`) are re-joined, so the
   // bytes survive a round trip (task 1141). The join is only taken where it is
