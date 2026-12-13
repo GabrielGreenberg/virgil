@@ -29,6 +29,7 @@ import type { MenuItemProps } from "./menu/types";
 import { menuRowRovingStyle } from "./menu/row-tone";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { iconHint } from "@/components/Hint";
+import { CloseIcon } from "@/components/icons/CloseIcon";
 import {
   RECENT_PAPERS_START_SCREEN_LIMIT,
   selectRecentDocs,
@@ -127,10 +128,7 @@ export function RecentPaperRow({
           hint: "Forgets the paper in Virgil. No files are deleted.",
         })}
       >
-        <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M3 3 L11 11" />
-          <path d="M11 3 L3 11" />
-        </svg>
+        <CloseIcon size={12} />
       </button>
     </div>
   );

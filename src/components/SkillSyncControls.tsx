@@ -4,6 +4,7 @@ import { memo } from "react";
 import type { SkillSyncError } from "@/hooks/useFiles";
 import { useBarStatusVisible } from "@/hooks/useBarStatusVisible";
 import { BarStatusAction, BarStatusPill } from "./status/BarStatusPill";
+import { CloseIcon } from "@/components/icons/CloseIcon";
 
 interface Props {
   error: SkillSyncError | null;
@@ -69,18 +70,7 @@ function SkillSyncControls({ error, onResync, onDismissError }: Props) {
             hint="Dismiss"
             ariaLabel="Dismiss skill-sync error"
           >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              aria-hidden
-            >
-              <path d="M4 4l8 8M12 4l-8 8" />
-            </svg>
+            <CloseIcon size={12} />
           </BarStatusAction>
         </>
       }

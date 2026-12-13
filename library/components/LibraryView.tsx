@@ -52,6 +52,7 @@ import { queueBibReview, queueDelete, queueImportBib, queuePaperReview } from "@
 import { refreshQueueState } from "@library/lib/queue-state-store";
 import { usePaneResizeHandle } from "@/lib/pane-resize";
 import { ERROR_INK } from "@/lib/error-ink";
+import { CloseIcon } from "@/components/icons/CloseIcon";
 import {
   LEFT_DEFAULT,
   LEFT_MIN,
@@ -952,9 +953,7 @@ export default function LibraryView({
               border: "none",
             }}
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <path d="M4 4l8 8M12 4l-8 8" />
-            </svg>
+            <CloseIcon size={14} />
           </button>
         </div>
       )}

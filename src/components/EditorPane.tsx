@@ -196,6 +196,8 @@ import { useEditorUIState, SETTLE_MS } from "@/hooks/useEditorUIState";
 import { useLatexCompile } from "@/hooks/useLatexCompile";
 import type { DocumentClassMismatchHandler } from "@/lib/compile/run-compile-for-doc";
 import { useLatexSource } from "@/hooks/useLatexSource";
+import { CloseIcon } from "@/components/icons/CloseIcon";
+import { CheckIcon } from "@/components/icons/CheckIcon";
 import {
   useDocProductsHost,
   docProductsEnabled,
@@ -8223,10 +8225,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
                             cursor: "pointer",
                           }}
                         >
-                          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M3 3 L11 11" />
-                            <path d="M11 3 L3 11" />
-                          </svg>
+                          <CloseIcon size={12} />
                         </button>
                         <button
                           data-iconbtn-exempt="22px bordered circle in the editor margin: its own round geometry"
@@ -8244,9 +8243,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
                             cursor: "pointer",
                           }}
                         >
-                          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M3 7.5 L6 10.5 L11 4.5" />
-                          </svg>
+                          <CheckIcon size={12} />
                         </button>
                       </div>
                     </div>

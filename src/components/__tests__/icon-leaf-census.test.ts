@@ -120,6 +120,121 @@ function kebabMark(src: string): boolean {
   return false;
 }
 
+/**
+ * An `<svg>`'s drawing as STROKES (task 1809): every `<line>`, `<polyline>` and
+ * straight-segment `<path>` subpath becomes one open polyline of points
+ * (absolute or relative, implicit-L after M, H/V). Anything it cannot reduce to
+ * straight polylines — a curve, an arc, a closed path, a `{…}` expression, a
+ * transform, any other drawn element — lands in `other`, so a shape detector
+ * can demand "nothing else drawn".
+ */
+type Pt = [number, number];
+function svgStrokes(svg: string): { strokes: Pt[][]; other: number } {
+  const strokes: Pt[][] = [];
+  let other = 0;
+  const attr = (tag: string, a: string) => {
+    const m = tag.match(new RegExp(`(?<![\\w-])${a}=\\{?["']?(-?\\d*\\.?\\d+)["']?\\}?`));
+    return m ? Number(m[1]) : NaN;
+  };
+  if (/\btransform=/.test(svg)) other++;
+  other += (svg.match(/<(?:circle|ellipse|rect|polygon|image|text|use)\b/g) ?? []).length;
+  for (const [tag] of svg.matchAll(/<line\b[^>]*>/g)) {
+    const p = ["x1", "y1", "x2", "y2"].map((a) => attr(tag, a));
+    if (p.some(Number.isNaN)) other++;
+    else strokes.push([[p[0], p[1]], [p[2], p[3]]]);
+  }
+  for (const [tag] of svg.matchAll(/<polyline\b[^>]*>/g)) {
+    const nums = tag.match(/\bpoints=["']([^"']+)["']/)?.[1].match(/-?\d*\.?\d+/g)?.map(Number);
+    if (!nums || nums.length < 4 || nums.length % 2) { other++; continue; }
+    const pts: Pt[] = [];
+    for (let i = 0; i < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
+    strokes.push(pts);
+  }
+  for (const [tag] of svg.matchAll(/<path\b[^>]*>/g)) {
+    const d = tag.match(/\bd=["']([^"']+)["']/)?.[1];
+    const subs = d ? straightSubpaths(d) : null;
+    if (!subs) other++;
+    else strokes.push(...subs);
+  }
+  return { strokes, other };
+}
+
+/** `d` → its subpaths as open polylines, or null if any is not straight + open. */
+function straightSubpaths(d: string): Pt[][] | null {
+  const toks = d.match(/[a-zA-Z]|-?\d*\.?\d+/g) ?? [];
+  const subs: Pt[][] = [];
+  let cur: Pt[] | null = null;
+  let x = 0, y = 0, cmd = "";
+  let k = 0;
+  const isNum = (t: string | undefined) => t !== undefined && !/[a-zA-Z]/.test(t);
+  while (k < toks.length) {
+    if (!isNum(toks[k])) cmd = toks[k++];
+    else if (cmd === "M") cmd = "L";
+    else if (cmd === "m") cmd = "l";
+    const n = () => (isNum(toks[k]) ? Number(toks[k++]) : NaN);
+    switch (cmd) {
+      case "M": case "m": {
+        const a = n(), b = n();
+        x = cmd === "m" ? x + a : a; y = cmd === "m" ? y + b : b;
+        cur = [[x, y]]; subs.push(cur);
+        break;
+      }
+      case "L": case "l": { const a = n(), b = n(); x = cmd === "l" ? x + a : a; y = cmd === "l" ? y + b : b; break; }
+      case "H": x = n(); break;
+      case "h": x += n(); break;
+      case "V": y = n(); break;
+      case "v": y += n(); break;
+      default: return null; // curve, arc or close: not a bare straight stroke
+    }
+    if (Number.isNaN(x) || Number.isNaN(y) || !cur) return null;
+    if (!/[Mm]/.test(cmd)) cur.push([x, y]);
+  }
+  return subs.length ? subs : null;
+}
+
+const near = (a: number, b: number, tol = 1e-3) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b));
+
+/**
+ * The close "×" as a SHAPE (task 1809), on any grid: an `<svg>` whose only
+ * drawing is two single-segment strokes that are the two diagonals of one
+ * axis-aligned square — 45°, equal length, perpendicular, crossing at a shared
+ * midpoint. The AI window's rotated starburst (4 lines, a transform) and the
+ * mirror badge's broken diagonals (4 segments) are not.
+ */
+function closeMark(src: string): boolean {
+  for (const [svg] of src.matchAll(/<svg\b[\s\S]*?<\/svg>/g)) {
+    const { strokes, other } = svgStrokes(svg);
+    if (other || strokes.length !== 2 || strokes.some((s) => s.length !== 2)) continue;
+    const [[a, b], [c, e]] = strokes;
+    const u = [b[0] - a[0], b[1] - a[1]], v = [e[0] - c[0], e[1] - c[1]];
+    const diag = (w: number[]) => w[0] !== 0 && near(Math.abs(w[0]), Math.abs(w[1]));
+    if (!diag(u) || !diag(v) || !near(Math.abs(u[0]), Math.abs(v[0]))) continue;
+    if (!near(u[0] * v[0] + u[1] * v[1], 0, 1e-6)) continue;
+    if (near(a[0] + b[0], c[0] + e[0]) && near(a[1] + b[1], c[1] + e[1])) return true;
+  }
+  return false;
+}
+
+/**
+ * The check "✓" as a SHAPE (task 1809), on any grid: an `<svg>` whose only
+ * drawing is ONE open 3-point stroke whose middle vertex is its lowest point,
+ * with one arm rising to the left and the other to the right, the right arm
+ * markedly the longer (≥1.5×). A chevron (`M2 4l3 3 3-3`, equal arms), a caret
+ * (`15 6 9 12 15 18`, an arm going down) and `CheckSquare` (box + tick) are not.
+ */
+function checkMark(src: string): boolean {
+  for (const [svg] of src.matchAll(/<svg\b[\s\S]*?<\/svg>/g)) {
+    const { strokes, other } = svgStrokes(svg);
+    if (other || strokes.length !== 1 || strokes[0].length !== 3) continue;
+    const [p, m, q] = strokes[0];
+    const [l, r] = p[0] < q[0] ? [p, q] : [q, p];
+    if (!(l[0] < m[0] && m[0] < r[0] && l[1] < m[1] && r[1] < m[1])) continue;
+    const len = (s: Pt) => Math.hypot(s[0] - m[0], s[1] - m[1]);
+    if (len(r) >= 1.5 * len(l)) return true;
+  }
+  return false;
+}
+
 const LEAVES: { name: string; door: string; signature: { test(src: string): boolean }; allowed?: Record<string, string> }[] = [
   {
     name: "ExternalLinkIcon",
@@ -139,8 +254,8 @@ const LEAVES: { name: string; door: string; signature: { test(src: string): bool
   {
     name: "CheckIcon",
     door: "src/components/icons/CheckIcon.tsx",
-    // a 24-grid tick, as a polyline or a path (task 1664)
-    signature: /points=["']20 6 9 17 4 12["']|d=["']M\s*5 12\s*l\s*5 5|d=["']M\s*20 6\s*L\s*9 17|d=["']M\s*4 12\s*l\s*5 5/,
+    // SHAPE, any grid and any spelling (task 1809): see `checkMark`.
+    signature: { test: (src: string) => checkMark(src) },
   },
   {
     name: "StepCaret",
@@ -164,8 +279,8 @@ const LEAVES: { name: string; door: string; signature: { test(src: string): bool
   {
     name: "CloseIcon",
     door: "src/components/icons/CloseIcon.tsx",
-    // the two diagonals of a 24-grid "×", as lines or as one path
-    signature: /x1=["']18["']\s+y1=["']6["']\s+x2=["']6["']\s+y2=["']18["']|x1=["']6["']\s+y1=["']6["']\s+x2=["']18["']\s+y2=["']18["']|M\s*6 6\s*l\s*12 12|M\s*18 6\s*L\s*6 18|M\s*18 6 6 18/,
+    // SHAPE, any grid and any spelling (task 1809): see `closeMark`.
+    signature: { test: (src: string) => closeMark(src) },
     allowed: {
       "src/components/panel-primitives.tsx":
         "the popout button's vanilla-DOM glyph: its × is the popped STATE of one morphing svg, built as a string",
@@ -194,7 +309,8 @@ const RUNG_LITERALS = new Set(["2"]);
 /**
  * Off-rung `strokeWidth` literals that predate the census, by file (task 1612
  * ratchet: 73 at landing, down from 87 once the members moved onto leaves;
- * 68 after task 1664 moved the bib + library-row check/copy/caret glyphs onto leaves).
+ * 68 after task 1664 moved the bib + library-row check/copy/caret glyphs onto leaves;
+ * 65 after task 1809 moved the hand-drawn ×/✓ on 14/16 grids onto CloseIcon/CheckIcon).
  * Moving a glyph onto a rung lowers its file's count — lower the number here.
  */
 const OFF_RUNG_BASELINE: Record<string, number> = {
@@ -210,7 +326,7 @@ const OFF_RUNG_BASELINE: Record<string, number> = {
   "src/components/DocumentInterruptionBanner.tsx": 3,
   "src/components/TexFilePickerModal.tsx": 1,
   "src/components/SourcePodNodeView.tsx": 2,
-  "src/components/SkillSyncControls.tsx": 2,
+  "src/components/SkillSyncControls.tsx": 1,
   "src/components/MenuBar.tsx": 2,
   "src/components/ExternalChangeBadge.tsx": 2,
   "src/components/AIWindow.tsx": 2,
@@ -228,9 +344,7 @@ const OFF_RUNG_BASELINE: Record<string, number> = {
   "src/components/CoworkPenBadge.tsx": 1,
   "src/components/CompileLogDisclosure.tsx": 1,
   "src/components/CheckSquare.tsx": 1,
-  "src/components/BugReportWindow.tsx": 1,
   "src/components/BarModeChips.tsx": 1,
-  "library/components/LibraryView.tsx": 1,
 };
 
 function offRung(src: string): number {
@@ -254,7 +368,7 @@ describe("ICON LEAF CENSUS", () => {
     // task 1612's members, as they were
     const listRow = `<svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>`;
     expect(LEAVES.find((l) => l.name === "ExternalLinkIcon")!.signature.test(listRow)).toBe(true);
-    expect(LEAVES.find((l) => l.name === "CloseIcon")!.signature.test(`<line x1="18" y1="6" x2="6" y2="18" />`)).toBe(true);
+    expect(LEAVES.find((l) => l.name === "CloseIcon")!.signature.test(`<svg width="14"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>`)).toBe(true);
     // task 1664's members: two copy marks the exact-path needle missed, the
     // second tick spelling, the stepper's left caret in both spellings
     const copy = LEAVES.find((l) => l.name === "CopyIcon")!.signature;
@@ -267,13 +381,29 @@ describe("ICON LEAF CENSUS", () => {
     expect(copy.test(`<svg width="14"><rect x="2" y="3" width="20" height="5" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" /></svg>`)).toBe(false);
     expect(copy.test(readFileSync(path.join(REPO_ROOT, "src/components/icons/CopyIcon.tsx"), "utf8"))).toBe(true);
     const check = LEAVES.find((l) => l.name === "CheckIcon")!.signature;
-    expect(check.test(`<path d="M5 12l5 5 9-10" />`)).toBe(true);
-    expect(check.test(`<polyline points="20 6 9 17 4 12" />`)).toBe(true);
+    expect(check.test(`<svg width="12"><path d="M5 12l5 5 9-10" /></svg>`)).toBe(true);
+    expect(check.test(`<svg width="12"><polyline points="20 6 9 17 4 12" /></svg>`)).toBe(true);
     const caret = LEAVES.find((l) => l.name === "StepCaret")!.signature;
     expect(caret.test(`<path d="M15 6l-6 6 6 6" />`)).toBe(true);
     expect(caret.test(`<polyline points="15 18 9 12 15 6" />`)).toBe(true);
     expect(caret.test(`<polyline points="9 6 15 12 9 18" />`)).toBe(false);
-    expect(LEAVES.find((l) => l.name === "CloseIcon")!.signature.test(`<path d="M6 6l12 12M18 6L6 18" />`)).toBe(true);
+    const close = LEAVES.find((l) => l.name === "CloseIcon")!.signature;
+    expect(close.test(`<svg width="14"><path d="M6 6l12 12M18 6L6 18" /></svg>`)).toBe(true);
+    // task 1809's members: the ×/✓ on 14/16 grids and the implicit-L tick the
+    // 24-grid spelling regexes missed — and the shapes that only resemble them
+    expect(close.test(`<svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5">\n<path d="M3 3l8 8M11 3l-8 8" />\n</svg>`)).toBe(true);
+    expect(close.test(`<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M4 4l8 8M12 4l-8 8" /></svg>`)).toBe(true);
+    expect(close.test(`<svg width="12"><path d="M18 6 6 18" /><path d="M6 6 18 18" /></svg>`)).toBe(true);
+    expect(close.test(`<svg width="16"><g transform="rotate(15 12 12)"><line x1="12" y1="2" x2="12" y2="22" /><line x1="2" y1="12" x2="22" y2="12" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /><line x1="19.07" y1="4.93" x2="4.93" y2="19.07" /></g></svg>`)).toBe(false);
+    expect(close.test(`<svg width="16"><path d="M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4" /></svg>`)).toBe(false);
+    expect(close.test(`<svg width="16"><path d="M12 5v14M5 12h14" /></svg>`)).toBe(false);
+    expect(close.test(`<svg width="16"><circle cx="12" cy="12" r="10" /><path d="M9 9l6 6M15 9l-6 6" /></svg>`)).toBe(false);
+    expect(close.test(readFileSync(path.join(REPO_ROOT, "src/components/icons/CloseIcon.tsx"), "utf8"))).toBe(true);
+    expect(check.test(`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--status-ok)"><path d="M20 6 9 17l-5-5" /></svg>`)).toBe(true);
+    expect(check.test(`<svg width="10" viewBox="0 0 10 10"><path d="M2 4l3 3 3-3" /></svg>`)).toBe(false);
+    expect(check.test(`<svg width="12"><polyline points="15 6 9 12 15 18" /></svg>`)).toBe(false);
+    expect(check.test(`<svg width="14"><rect x="1" y="1" width="12" height="12" rx="2" /><path d="M4 7l2 2 4-4" /></svg>`)).toBe(false);
+    expect(check.test(readFileSync(path.join(REPO_ROOT, "src/components/icons/CheckIcon.tsx"), "utf8"))).toBe(true);
     // task 1729's members: the "+" in one path and in two, the arrow that is
     // not one; the kebab at three radii in both orientations, and near-misses
     const plus = LEAVES.find((l) => l.name === "PlusIcon")!.signature;
