@@ -303,3 +303,20 @@ history holding and the reviver wakes it on Redo (task 1672).
 **CI:** `undo-card-census.test.ts` rows 6 + "titled empty paragraph" (the `[1673]`
 cells), `card-fate-host.test.ts` (Redo of a card-fate delete leaves no husk),
 `archive-carries-cards.test.tsx` (Undo of the paste under an archive).
+
+**Enforced, not prose (task 1802).** The rule had three callers and no census;
+`labelHandler` re-absorbed a `\label` paragraph on the Undo that restored it, and
+`latexCommentNormalize` re-commented a reverted literal `%` on Redo (task 991's
+revert meta rides only the ORIGINAL revert, never its Redo). Both now stand down.
+`history-replay-census.test.ts` asks the QUESTION — every `appendTransaction` in
+`src/` consults the door (`isHistoryReplay` / `isHistoryTr`) or sits on an EXACT
+declared list of non-repairs (derivers, own-meta, selection-only, events-only)
+with a reason — and forbids `history$` / `isHistoryTransaction` outside the door,
+which now also owns `historyDirection(tr, state)` (two local copies deleted).
+**The append-round hole:** ProseMirror hands a plugin, on every append round after
+the first, ONLY the transactions appended since it last ran — so a guard asked
+"is this batch a replay?" on round 2 saw just a deriver's appended transaction
+(section numbering re-stamping the restored heading), carrying no history meta.
+`isHistoryReplay` therefore follows `appendedTransaction` back to the root;
+`isHistoryTr` stays strict (per-tr stack trackers want the raw fact).
+**CI:** `history-replay-census.test.ts`, `history-replay-repairs.test.ts`.

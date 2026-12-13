@@ -40,7 +40,8 @@
 
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { isHistoryTransaction, redoDepth, undoDepth } from "@tiptap/pm/history";
+import { redoDepth, undoDepth } from "@tiptap/pm/history";
+import { historyDirection, isHistoryTr } from "./history-replay";
 
 /** The card-side half of a gesture, as its two replays. */
 export interface HistoryCompanion {
@@ -106,19 +107,6 @@ export function isHistoryCompanionArmed(editor: EditorLike): boolean {
   return ARMED.has(editor.state);
 }
 
-/** "undo" / "redo" for a prosemirror-history transaction, else null (read
- *  through the plugin, whose key the package does not export). */
-function historyDirection(tr: Transaction, state: EditorState): "undo" | "redo" | null {
-  if (!isHistoryTransaction(tr)) return null;
-  for (const p of state.plugins) {
-    const m = tr.getMeta(p) as { redo?: unknown; historyState?: unknown } | undefined;
-    if (m && typeof m === "object" && typeof m.redo === "boolean" && "historyState" in m) {
-      return m.redo ? "redo" : "undo";
-    }
-  }
-  return null;
-}
-
 /** The tracker. Mounted once per editor beside `archiveReplayTracker`. */
 export function historyCompanionTracker(): Plugin<readonly Slot[]> {
   // Replays found by `apply`, drained by the view (per editor: one plugin
@@ -135,7 +123,7 @@ export function historyCompanionTracker(): Plugin<readonly Slot[]> {
           armed !== undefined &&
           tr.docChanged &&
           tr.getMeta("addToHistory") !== false &&
-          !isHistoryTransaction(tr);
+          !isHistoryTr(tr);
         if (slots.length === 0 && !binds) return slots;
         const done = undoDepth(oldState);
         const undone = redoDepth(oldState);
