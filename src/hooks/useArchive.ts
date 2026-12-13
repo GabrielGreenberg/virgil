@@ -38,6 +38,7 @@ import {
 } from "@/lib/tiptap/card-history-event";
 import { usePersistentState } from "./usePersistentState";
 import { useReconcileModeAAnchors } from "./useReconcileModeAAnchors";
+import { useLinkRevival } from "./useDormantRevival";
 import {
   holdingsOf,
   publishArchiveHoldings,
@@ -319,15 +320,18 @@ export function useArchive(docId: string | null) {
   // snippet's Mode A links. For paragraph × Archive this is the
   // common case: the source paragraph is the snippet's anchor, gets
   // deleted, the link is now stale. See ACTION-MENU-DIAGNOSIS.md C3.
-  // Gated on `docId` by the door (task 598).
-  useTextObjectOrphaned(docId, ({ uuid }) => {
+  // Gated on `docId` by the door (task 598). Parked, not stripped (task
+  // 1672 → 1805): the dead uuid is kept dormant in the sweep's history
+  // holding, so an Undo that brings the paragraph back re-anchors the
+  // snippet (`useLinkRevival` below).
+  useTextObjectOrphaned(docId, ({ uuid, holding }) => {
     if (typeof uuid !== "string" || !uuid) return;
     update((prev) => {
       let changed = false;
       const next = prev.snippets.map((s) => {
         if (!getLinkedTextObjectIds(s).includes(uuid)) return s;
         changed = true;
-        return removeTextObjectLink(s, uuid);
+        return removeTextObjectLink(s, uuid, holding);
       });
       return changed ? { snippets: next } : prev;
     });
@@ -340,7 +344,7 @@ export function useArchive(docId: string | null) {
   // panel with neither the drop re-anchor's release nor the Mode-B orphan
   // sweep every sibling runs. Both share this, as in every sibling hook.
   const clearCardAnchor = useCallback(
-    (anchorId: string) => {
+    (anchorId: string, holding?: string | null) => {
       update((prev) => {
         if (!prev.snippets.some((s) => getTextAnchor(s)?.anchorId === anchorId)) {
           return prev;
@@ -348,7 +352,7 @@ export function useArchive(docId: string | null) {
         return {
           snippets: prev.snippets.map((s) =>
             getTextAnchor(s)?.anchorId === anchorId
-              ? clearTextAnchorLink(s, "archive")
+              ? clearTextAnchorLink(s, "archive", holding)
               : s,
           ),
         };
@@ -359,9 +363,11 @@ export function useArchive(docId: string | null) {
 
   // Mode-B orphan sweep — gated on `docId` by the door (task 598); no kind
   // gate (BUG1), `clearCardAnchor` self-filters by anchorId membership.
-  useAnchorOrphaned(docId, ({ anchorId }) => {
+  useAnchorOrphaned(docId, ({ anchorId, holding }) => {
     if (!anchorId) return;
-    clearCardAnchor(anchorId);
+    // Parked, not stripped (task 1672 → 1805): an Undo that brings the mark
+    // back revives the text-range link (`useLinkRevival` below).
+    clearCardAnchor(anchorId, holding);
   });
 
   // Undo / Redo of a Restore (task 1269, ruling (A)) — see `replayRestore`.
@@ -502,6 +508,20 @@ export function useArchive(docId: string | null) {
     (_s, snippets) => ({ snippets }),
   );
 
+  // The REVIVAL half of the dormant-link machinery (task 1805): wakes a link
+  // the orphan sweeps above parked when an Undo (or any re-insertion) brings
+  // its target back, and `settleDormancy` finalises one still parked at load
+  // (EditorPane's `settleDormantStores`). Only the revival half — the Archive
+  // is not a CARRYING store (its snippets never travel with a passage), and
+  // the carry doors would mark a snippet `archived`, i.e. retired.
+  const { settle: settleDormancy } = useLinkRevival<ArchiveState, ArchivedSnippet>(
+    docId,
+    update,
+    state,
+    (s) => s.snippets,
+    (prev, snippets) => ({ ...prev, snippets }),
+  );
+
   // The LIVE collection (task 1295) — the newest write, not the last render's
   // `snippets`. A lifecycle door (delete / morph / settle) that reads a record
   // after an `await`, or after a write it just issued, reads through this;
@@ -548,6 +568,7 @@ export function useArchive(docId: string | null) {
       deleteSnippet,
       setArchived,
       clearCardAnchor,
+      settleDormancy,
     }),
     [
       getSnippets,
@@ -568,6 +589,7 @@ export function useArchive(docId: string | null) {
       deleteSnippet,
       setArchived,
       clearCardAnchor,
+      settleDormancy,
     ],
   );
 }
