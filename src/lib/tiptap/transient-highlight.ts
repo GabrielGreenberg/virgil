@@ -128,8 +128,27 @@ export type TransientHighlightTarget = {
  *                   every open AI request (`src/links/_shared/request-wash.ts`).
  *   - `anchor`    — the card hover/selection attrs on in-editor node/atom
  *                   anchors (`useAnchorHighlightReconciler`), NODE-shaped.
+ *   - `bib-ring`  — the Bibliography-selection ring on every in-text citation
+ *                   that cites the selected entry (`useBibCitationHighlight`),
+ *                   NODE-shaped, one class per target.
+ *   - `ref-ring`  — the active-chip ring on the `\ref` whose popover is open
+ *                   (EditorLayout's label-ref effect), NODE-shaped.
+ *
+ * The two RING channels (task 1803) used to be raw `classList.add` writes on
+ * the atom's live DOM — found by `querySelector` / `view.nodeDOM(pos)`. PM did
+ * not own the class, so any redraw of the atom (a NodeView rebuilt by an
+ * attr change, a re-render after a remote edit) silently dropped it and
+ * nothing re-applied it. As a `Decoration.node` the class is part of what PM
+ * renders: a redraw re-applies it, and an edit elsewhere maps it. Each ring is
+ * its OWN channel because its owner sends the complete set: sharing one would
+ * make the bib panel's clear erase the open popover's ring.
  */
-export type TransientHighlightChannel = "search" | "ai-request" | "anchor";
+export type TransientHighlightChannel =
+  | "search"
+  | "ai-request"
+  | "anchor"
+  | "bib-ring"
+  | "ref-ring";
 
 /** What each channel paints: the band channels take inline ranges, the
  *  `anchor` channel node targets. Typing the setter through this keeps a node
@@ -138,6 +157,31 @@ interface TransientChannelTargets {
   search: TransientHighlightTarget;
   "ai-request": TransientHighlightTarget;
   anchor: AnchorHighlightTarget;
+  "bib-ring": NodeHighlightTarget;
+  "ref-ring": NodeHighlightTarget;
+}
+
+/** A NODE-shaped target on any node channel: one `Decoration.node` over
+ *  exactly one node, carrying the attrs it hands PM (a `class` for a ring).
+ *  The `anchor` channel's type is this shape; the name says it is not
+ *  anchor-specific. */
+export type NodeHighlightTarget = AnchorHighlightTarget;
+
+/**
+ * The ONE builder for a ring target: `className` on the element of the node
+ * at `pos`, or null when nothing is there. Callers resolve `pos` by IDENTITY
+ * at paint time (a citation id, a tracked position) — never a stale one held
+ * across an async gap. Pass `viewOnly(cls)` when the ring must not print.
+ */
+export function nodeClassTarget(
+  doc: EditorState["doc"],
+  pos: number,
+  className: string,
+): NodeHighlightTarget | null {
+  if (pos < 0 || pos >= doc.content.size) return null;
+  const node = doc.nodeAt(pos);
+  if (!node) return null;
+  return { shape: "node", from: pos, to: pos + node.nodeSize, attrs: { class: className } };
 }
 
 /** Any target the engine can paint. */
@@ -153,6 +197,8 @@ const TRANSIENT_CHANNELS: readonly TransientHighlightChannel[] = [
   "search",
   "ai-request",
   "anchor",
+  "bib-ring",
+  "ref-ring",
 ];
 
 const CHANNEL_KEYS: Record<
@@ -162,6 +208,8 @@ const CHANNEL_KEYS: Record<
   search: new PluginKey<DecorationSet>("transientHighlightDeco"),
   "ai-request": new PluginKey<DecorationSet>("transientHighlightDeco:aiRequest"),
   anchor: new PluginKey<DecorationSet>("anchorHighlightDeco"),
+  "bib-ring": new PluginKey<DecorationSet>("transientHighlightDeco:bibRing"),
+  "ref-ring": new PluginKey<DecorationSet>("transientHighlightDeco:refRing"),
 };
 
 /** Meta payload: the COMPLETE desired band list for this channel, this frame.

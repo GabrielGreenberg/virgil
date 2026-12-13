@@ -5316,7 +5316,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   }, [allEditorCitations]);
   // Bib entry → in-text citation ring, painted inside THIS pane's editor only.
   useBibCitationHighlight(
-    editor && !editor.isDestroyed ? ((editor.view?.dom as HTMLElement | undefined) ?? null) : null,
+    editor && !editor.isDestroyed ? editor : null,
     allEditorCitations,
     selectedBibKey,
   );
