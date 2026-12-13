@@ -121,7 +121,11 @@ vi.mock("@/lib/doc-index", () => ({
   ),
 }));
 
-import { createDocFromPicker, createDocInFolder } from "@/lib/storage-fsa";
+import {
+  createDocFromPicker,
+  createDocInFolder,
+  planCreateInFolder,
+} from "@/lib/storage-fsa";
 import {
   DOCUMENT_TEMPLATES,
   DEFAULT_TEMPLATE_ID,
@@ -196,7 +200,7 @@ describe("create-doc rollback — the IN-FOLDER door", () => {
     folder.failWrite.add(templateFiles[templateFiles.length - 1]!);
     const h = folder as unknown as FileSystemDirectoryHandle;
 
-    await expect(createDocInFolder(h, "My Paper", template.id)).rejects.toThrow(
+    await expect(createDocInFolder(h, "My Paper", template.id, undefined)).rejects.toThrow(
       /disk full/,
     );
     expect([...folder.files.keys()]).toEqual(["notes.txt"]);
@@ -205,7 +209,7 @@ describe("create-doc rollback — the IN-FOLDER door", () => {
     expect(handles.size).toBe(0);
 
     folder.failWrite.clear();
-    await createDocInFolder(h, "My Paper", template.id);
+    await createDocInFolder(h, "My Paper", template.id, undefined);
     for (const f of templateFiles) expect(folder.files.has(f)).toBe(true);
   });
 
@@ -217,6 +221,7 @@ describe("create-doc rollback — the IN-FOLDER door", () => {
         folder as unknown as FileSystemDirectoryHandle,
         "P",
         template.id,
+        undefined,
       ),
     ).rejects.toThrow("index transaction aborted");
     expect(folder.files.size).toBe(0);
@@ -245,7 +250,12 @@ describe("create-in-folder — the IDENTITY door (task 1776)", () => {
     });
     handles.set("paperX01", folder);
 
-    const meta = await createDocInFolder(h, "New paper", template.id);
+    const meta = await createDocInFolder(
+      h,
+      "New paper",
+      template.id,
+      indexDocs[0] as never,
+    );
 
     expect(meta.id).toBe("paperX01");
     expect(meta.name).toBe("New paper");
@@ -274,6 +284,7 @@ describe("create-in-folder — the IDENTITY door (task 1776)", () => {
       folder as unknown as FileSystemDirectoryHandle,
       "New paper",
       template.id,
+      undefined,
     );
     expect(meta.id).not.toBe("paperX01");
     expect(indexDocs).toHaveLength(2);
@@ -295,9 +306,97 @@ describe("create-in-folder — the IDENTITY door (task 1776)", () => {
         folder as unknown as FileSystemDirectoryHandle,
         "New paper",
         template.id,
+        indexDocs[0] as never,
       ),
     ).rejects.toThrow("index transaction aborted");
     expect(indexDocs.map((d) => d.id)).toEqual(["paperX01"]);
     for (const f of templateFiles) expect(folder.files.has(f)).toBe(false);
+  });
+});
+
+// Task 1800 — the in-folder create is PLANNED before any gate runs: a template
+// file already present refuses FIRST (no owner lookup, so the caller never
+// reaches its retire gate or closes a tab), and `createDocInFolder` acts only
+// on the owner the caller planned (and gated) — never a different one.
+describe("create-in-folder — the PRECONDITION door (task 1800)", () => {
+  const knownRow = () => ({
+    id: "paperX01",
+    name: "Old paper",
+    texFilename: template.mainTexFilename,
+    folderName: "Project",
+  });
+
+  it("a folder whose known paper's main .tex is PRESENT refuses — before the owner is even asked", async () => {
+    const { getDocHandle } = await import("@/lib/doc-index");
+    const folder = new FakeDirHandle("Project");
+    folder.files.set(template.mainTexFilename, "\\documentclass{article}");
+    indexDocs.push(knownRow());
+    handles.set("paperX01", folder);
+    vi.mocked(getDocHandle).mockClear();
+
+    const plan = await planCreateInFolder(
+      folder as unknown as FileSystemDirectoryHandle,
+      template.id,
+    );
+
+    expect(plan).toEqual({
+      kind: "refused",
+      message: expect.stringContaining(template.mainTexFilename),
+    });
+    // The identity question was never put: refusal precedes it.
+    expect(getDocHandle).not.toHaveBeenCalled();
+  });
+
+  it("an empty folder owned by a known paper plans that owner", async () => {
+    const folder = new FakeDirHandle("Project");
+    indexDocs.push(knownRow());
+    handles.set("paperX01", folder);
+    const plan = await planCreateInFolder(
+      folder as unknown as FileSystemDirectoryHandle,
+      template.id,
+    );
+    expect(plan).toMatchObject({ kind: "ready", owner: { id: "paperX01" } });
+  });
+
+  it("a planned owner of undefined never purges — a peer's registration meanwhile REFUSES instead", async () => {
+    const { purgeDoc } = await import("@/lib/doc-index");
+    vi.mocked(purgeDoc).mockClear();
+    const folder = new FakeDirHandle("Project");
+    // The plan saw no owner; a peer then registered this folder.
+    indexDocs.push(knownRow());
+    handles.set("paperX01", folder);
+
+    await expect(
+      createDocInFolder(
+        folder as unknown as FileSystemDirectoryHandle,
+        "New paper",
+        template.id,
+        undefined,
+      ),
+    ).rejects.toThrow(/Try again/);
+    expect(purgeDoc).not.toHaveBeenCalled();
+    expect(indexDocs.map((d) => d.id)).toEqual(["paperX01"]);
+    for (const f of templateFiles) expect(folder.files.has(f)).toBe(false);
+  });
+
+  it("a reuse that throws after the reset purge leaves the row its folder handle", async () => {
+    const { setDocHandle } = await import("@/lib/doc-index");
+    const folder = new FakeDirHandle("Project");
+    indexDocs.push(knownRow());
+    handles.set("paperX01", folder);
+    vi.mocked(setDocHandle).mockImplementationOnce(async () => {
+      throw new Error("idb write failed");
+    });
+
+    await expect(
+      createDocInFolder(
+        folder as unknown as FileSystemDirectoryHandle,
+        "New paper",
+        template.id,
+        indexDocs[0] as never,
+      ),
+    ).rejects.toThrow("idb write failed");
+    expect(handles.get("paperX01")).toBe(folder);
+    expect(indexDocs.map((d) => d.id)).toEqual(["paperX01"]);
   });
 });

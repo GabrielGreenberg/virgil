@@ -2376,6 +2376,9 @@ async function populateAndRegister(args: {
   const { docHandle, template, name, folderName, removeContainer, reuse } =
     args;
   const ledger: CreateLedger = { files: [], virgilDir: false, handleId: null };
+  // A reused row whose handle slot the reset purge emptied and the new one
+  // has not yet refilled (see the reuse branch).
+  let restoreHandleOf: string | null = null;
   try {
     await writeTemplateFiles(docHandle, template, ledger);
 
@@ -2392,10 +2395,15 @@ async function populateAndRegister(args: {
 
     if (reuse) {
       // Past this point the old identity's state is gone, so a later throw
-      // must not ALSO delete the handle slot: the row survives a failed
-      // create and keeps its folder (ledger.handleId stays null).
+      // must not ALSO delete the handle slot (ledger.handleId stays null).
+      // But the reset purge itself deletes `doc-handle/<id>` — so from here
+      // until the new handle lands, the row has NO folder. The catch below
+      // re-stores it (task 1800): the row survives a failed create and keeps
+      // its folder — `docHandle` IS that folder, `findKnownDoc` confirmed it.
+      restoreHandleOf = reuse.id;
       await purgeDoc(reuse.id, "reset");
       await setDocHandle(reuse.id, docHandle);
+      restoreHandleOf = null;
       return await mutateIndex((idx) => {
         const row = idx.docs.find((d) => d.id === reuse.id);
         // A peer forgot the row meanwhile: the identity is free, re-add it.
@@ -2417,6 +2425,14 @@ async function populateAndRegister(args: {
     });
     return meta;
   } catch (e) {
+    if (restoreHandleOf) {
+      const id = restoreHandleOf;
+      try {
+        await setDocHandle(id, docHandle);
+      } catch (err) {
+        console.warn(`[storage] create rollback: could not restore handle ${id}:`, err);
+      }
+    }
     await rollbackCreate(docHandle, ledger, removeContainer);
     throw e;
   }
@@ -2498,48 +2514,98 @@ export async function createDocFromPicker(
   });
 }
 
+/** The template file already present in `handle`, if any — the collision a
+ *  create into an existing folder refuses on (it never overwrites). */
+async function firstTakenTemplateFile(
+  handle: FileSystemDirectoryHandle,
+  template: DocumentTemplate,
+): Promise<string | undefined> {
+  for (const filename of Object.keys(template.files)) {
+    if (await hasEntry(handle, filename)) return filename;
+  }
+  return undefined;
+}
+
+function templateFileTakenMessage(
+  filename: string,
+  handle: FileSystemDirectoryHandle,
+): string {
+  return `A file named "${filename}" already exists in "${handle.name}".`;
+}
+
 /**
- * The paper that already owns the document "Create new document here" would
- * make in `handle` (task 1776) — the same identity question `registerDocInFolder`
- * asks (`findKnownDoc`), for the template's main filename. A paper whose `.tex`
- * was moved out still owns its folder; the UI asks this BEFORE creating, so it
- * can run the retire gate (peer window, unlanded work) over that identity.
+ * What "Create new document here" would do in `handle` — decided BEFORE any
+ * gate or UI half runs (task 1800). The ONE precondition door for the in-folder
+ * create, in its one honest order:
+ *
+ *   1. REFUSAL first: a template file already present means the create cannot
+ *      happen, so nothing else may be asked — not the owner lookup, not the
+ *      retire gate (its "was moved or deleted" confirm would be false), and
+ *      never the caller's tab close.
+ *   2. Only then the OWNER (task 1776): the paper that already owns this
+ *      folder + main filename (its `.tex` was moved out), found through the
+ *      same identity question opening asks (`findKnownDoc`). The caller runs
+ *      the retire gate over it, then hands it to `createDocInFolder`, which
+ *      takes the planned owner instead of re-asking.
  */
-export async function findFolderOwnerForCreate(
+export type CreateInFolderPlan =
+  | { kind: "refused"; message: string }
+  | { kind: "ready"; owner: FsaDocMeta | undefined };
+
+export async function planCreateInFolder(
   handle: FileSystemDirectoryHandle,
   templateId?: string,
-): Promise<FsaDocMeta | undefined> {
-  return findKnownDoc(handle, resolveTemplate(templateId).mainTexFilename);
+): Promise<CreateInFolderPlan> {
+  const template = resolveTemplate(templateId);
+  const taken = await firstTakenTemplateFile(handle, template);
+  if (taken) {
+    return { kind: "refused", message: templateFileTakenMessage(taken, handle) };
+  }
+  return {
+    kind: "ready",
+    owner: await findKnownDoc(handle, template.mainTexFilename),
+  };
 }
 
 /**
  * Create a new doc inside an already-picked folder handle. Used by the
  * "Create new document here" path in the folder-picker modal — the user
  * has already chosen the project folder, so we just write the template
- * files into it (no subfolder). If the template's main .tex already
- * exists in the folder, we fail rather than overwrite.
+ * files into it (no subfolder). If any template file already exists in the
+ * folder, we fail rather than overwrite.
  *
  * Identity goes through the same door as opening (task 1776): a paper that
  * already owns this folder + main filename is REUSED — same id, its stale
  * per-doc state reset — never shadowed by a second row addressing one file
  * under two ids and two cross-window locks.
+ *
+ * `owner` is the PLANNED owner — `planCreateInFolder`'s answer, which the
+ * caller has already run its retire gate over (task 1800). This door does not
+ * re-ask and act on a different answer: the identity is re-confirmed, and if
+ * it changed since the plan (a peer registered the folder meanwhile, or forgot
+ * the owner) the create REFUSES — it never purges an identity no gate saw, and
+ * never shadows one with a second row. `undefined` therefore never purges.
  */
 export async function createDocInFolder(
   handle: FileSystemDirectoryHandle,
   rawName: string,
-  templateId?: string,
+  templateId: string | undefined,
+  owner: FsaDocMeta | undefined,
 ): Promise<FsaDocMeta> {
   const name = rawName.trim();
   if (!name) throw new Error("Paper name is required");
 
   const template = resolveTemplate(templateId);
 
-  for (const filename of Object.keys(template.files)) {
-    if (await hasEntry(handle, filename)) {
-      throw new Error(
-        `A file named "${filename}" already exists in "${handle.name}".`,
-      );
-    }
+  // Re-checked here (the plan ran before the gates): never overwrite.
+  const taken = await firstTakenTemplateFile(handle, template);
+  if (taken) throw new Error(templateFileTakenMessage(taken, handle));
+
+  const current = await findKnownDoc(handle, template.mainTexFilename);
+  if (current?.id !== owner?.id) {
+    throw new Error(
+      `"${handle.name}" was just registered or forgotten in another window. Try again.`,
+    );
   }
 
   // The folder is the user's: a failure removes only the files this call
@@ -2549,7 +2615,7 @@ export async function createDocInFolder(
     template,
     name,
     folderName: handle.name,
-    reuse: await findKnownDoc(handle, template.mainTexFilename),
+    reuse: current,
   });
 }
 
