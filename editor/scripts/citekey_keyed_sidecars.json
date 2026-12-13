@@ -7,7 +7,9 @@
     "`rekey` ∪ `notCitekeyKeyed` must equal the app's sidecar SSOT (SIDECAR_VALUE in",
     "src/lib/sidecar-value.ts) — src/lib/identity/__tests__/citekey-keyed-sidecars-census.test.ts",
     "fails when a new sidecar is added without deciding which list it belongs to, and",
-    "editor/scripts/tests/test_rename_citekey_cascade.py fails when a rule has no Python re-keyer."
+    "editor/scripts/tests/test_rename_citekey_cascade.py fails when a rule has no Python re-keyer.",
+    "A notCitekeyKeyed verdict is not trusted: the census fails when an exempt sidecar's row type declares a",
+    "`citekey` field (task 2026-12-13-1801 — examples.json was revived with source.citekey while still listed RETIRED here)."
   ],
   "rekey": [
     {
@@ -24,6 +26,11 @@
       "file": "bib-review-requests.json",
       "rule": "bib-review",
       "shape": "{ requests: [{ bibKey, entryUid? }] } — bibKey is the identity when entryUid is absent, and the human-readable mirror when present"
+    },
+    {
+      "file": "examples.json",
+      "rule": "example-sources",
+      "shape": "{ examples: [{ id, source?: { citekey, locator } }] } — source.citekey is a CITED spelling (revived by task 1678), re-keyed through the key-equality door"
     }
   ],
   "notCitekeyKeyed": {
@@ -36,7 +43,6 @@
     "cutter.json": "panel cards, paragraph-anchored",
     "dictionary.json": "spelling words",
     "document-settings.json": "per-paper settings",
-    "examples.json": "RETIRED (task 726): read and written by nothing; holds no live citekey",
     "footnotes.json": "footnote cards keyed by footnote id; a \\cite inside a footnote body lives in the .tex, which the rename rewrites",
     "notes.json": "note/highlight cards, paragraph-anchored",
     "orphaned-footnotes.json": "footnote bodies keyed by footnote id. RESIDUAL (task 615): a body's TipTap JSON may hold a citation node whose command names a citekey; neither the app cascade nor this rename re-keys it yet",

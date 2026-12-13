@@ -28,6 +28,7 @@ import {
   type CiteSerializeInput,
 } from "@/lib/cite-command-model";
 import { walkJsonContentForCitations } from "@/lib/inline-content";
+import { citesRenamedEntry } from "@/lib/identity/bib-cite-rewrite";
 import { withSidecarEnvelope } from "@/lib/sidecar-migrate";
 
 /** The source of an example: a bibliography key and a free-text locator. */
@@ -147,6 +148,33 @@ export function withExampleSource(
   if (same) return state;
   const { source: _drop, ...rest } = prev ?? { id };
   return withExampleRow(state, id, clean ? { ...rest, id, source: clean } : { ...rest, id });
+}
+
+/**
+ * The RENAME rule (task 2026-12-13-1801): re-point every row whose source
+ * names the entry renamed `oldKey → newKey`. A source's citekey is a CITED
+ * spelling (it may have been read off a `\\cite{smith2020}` inside the example,
+ * `sourceFromCitationCommands`), so it follows the rename by the same
+ * key-equality door the `\\cite{}` rewrite uses (`citesRenamedEntry`, task
+ * 1511): a case-variant follows, an exact-case twin in `bibKeys` keeps its own.
+ * Without this, the example's "Cite source" button inserts a cite to a key the
+ * `.bib` no longer holds. Returns `state` itself when nothing names `oldKey`.
+ */
+export function renameExampleSourceCitekey(
+  state: ExampleSourcesState,
+  oldKey: string,
+  newKey: string,
+  bibKeys?: readonly string[],
+): ExampleSourcesState {
+  if (!oldKey || !newKey || oldKey === newKey) return state;
+  const names = citesRenamedEntry(oldKey, bibKeys);
+  let changed = false;
+  const examples = state.examples.map((row) => {
+    if (!row.source || !names(row.source.citekey)) return row;
+    changed = true;
+    return { ...row, source: { ...row.source, citekey: newKey } };
+  });
+  return changed ? { ...state, examples } : state;
 }
 
 /**

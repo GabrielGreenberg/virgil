@@ -12,10 +12,12 @@ card-hosting sidecars that are intentionally writeback-exempt (so they have no
 `PANEL_TO_SIDECAR` row — see tools/check-coherence.mjs Check 5):
 
   - `archive.json` · `snippets`  — `restore-card` reads it; `archive-card` lands here.
-  - `examples.json` · `examples` — RETIRED (task 726): the app neither reads nor
-    writes it, so a row here can only be residue a pre-726 folder still holds.
-    Still searched, read-only, so a lookup of such an id reports what it finds
-    rather than "not found"; every mutation op refuses it.
+  - `examples.json` · `examples` — per-example SOURCE metadata (task 1678
+    revived it from task 726's retirement): rows `{ id, source?: { citekey,
+    locator } }` keyed by the example's `\vexid`. The example itself still lives
+    only in the .tex, so a row is not a card: searched, read-only, so a lookup
+    reports what it finds rather than "not found"; every mutation op refuses it.
+    A citekey rename re-keys `source.citekey` (citekey_keyed_sidecars.json).
 
 CLI:
   card_by_id.py <docPath> <cardId> [--panel <panel>]

@@ -6,6 +6,7 @@ import {
   EMPTY_EXAMPLE_SOURCES,
   migrateExampleSourcesFile,
   pruneExampleSources,
+  renameExampleSourceCitekey,
   withExampleRow,
   withExampleSource,
   type ExampleSource,
@@ -70,9 +71,21 @@ export function useExampleSources(docId: string | null) {
     [updateWhenLoaded],
   );
 
+  /** The citekey-rename re-key (task 2026-12-13-1801) — a `bibEntry` cascade
+   *  migrator's write. Through `updateWhenLoaded`, so a rename that lands
+   *  before the sidecar read resolves re-keys the file AS LOADED rather than
+   *  the empty default. (The held slot is latest-wins; the only other held
+   *  derivation is the mount-time liveness prune, which runs first and is
+   *  idempotent at the next load, so a rename displacing it loses nothing.) */
+  const renameSourceCitekey = useCallback(
+    (oldKey: string, newKey: string, bibKeys?: readonly string[]) =>
+      updateWhenLoaded((p) => renameExampleSourceCitekey(p, oldKey, newKey, bibKeys)),
+    [updateWhenLoaded],
+  );
+
   return useMemo(
-    () => ({ byId, readRow, putRow, setSource, reconcileLive }),
-    [byId, readRow, putRow, setSource, reconcileLive],
+    () => ({ byId, readRow, putRow, setSource, reconcileLive, renameSourceCitekey }),
+    [byId, readRow, putRow, setSource, reconcileLive, renameSourceCitekey],
   );
 }
 

@@ -484,8 +484,8 @@ MUTATION_PANEL_POLICY: dict[str, _PanelPolicy] = {
         },
     ),
     # archive — the anchored panel cards only. Atom-bearing cards would orphan
-    # their marker; an example lives only in the .tex (examples.json is retired,
-    # task 726); archive.json is the target.
+    # their marker; an example lives only in the .tex (examples.json holds only
+    # its source metadata, task 1678 — not a card); archive.json is the target.
     "archive": _PanelPolicy(
         allow=_ANCHORED_PANEL_CARDS,
         refuse={
@@ -540,10 +540,11 @@ MUTATION_PANEL_POLICY: dict[str, _PanelPolicy] = {
     # The examples reason got RESTATED twice, which is worth recording. The first
     # draft said a record there is "overwritten on the next re-derive"; that was
     # wrong, because the app's reconcile merged unknown fields. The second said
-    # the reason was ownership. Since task 726 the true reason is simpler and
-    # stronger than either: the app neither READS nor WRITES examples.json at all
-    # — the hook that owned it is deleted and the file is declared `legacy` in
-    # src/lib/sidecar-value.ts. A record written there would be read by nobody.
+    # the reason was ownership. Since task 726 the example lives ONLY in the
+    # .tex; task 1678 revived examples.json for per-example SOURCE metadata
+    # (`{ id, source }`, useExampleSources), which carries unknown fields but
+    # reads none — so a relationship record written there is still read by
+    # nobody.
     "link": _PanelPolicy(
         allow=frozenset(PANEL_TO_SIDECAR) - {"citations"},
         refuse={
@@ -559,11 +560,10 @@ MUTATION_PANEL_POLICY: dict[str, _PanelPolicy] = {
                         "snippet envelope is dropped when restore re-appends its originalCard, "
                         "leaving the other card pointing at nothing. Restore it first, then link."),
             "examples": ("link refuses an example ($cardId): an example exists ONLY as its "
-                         "\\ex…\\xe block in the .tex — the app neither reads nor writes "
-                         "examples.json (the file is retired; see sidecar-value.ts `legacy`), "
-                         "which is why examples is absent from PANEL_TO_SIDECAR. A record "
-                         "written there would be read by nobody. Link the paragraph's cards "
-                         "instead."),
+                         "\\ex…\\xe block in the .tex — examples.json holds only its source "
+                         "metadata (citekey + locator), which is why examples is absent from "
+                         "PANEL_TO_SIDECAR. A relationship record written there would be read "
+                         "by nobody. Link the paragraph's cards instead."),
         },
     ),
 }
