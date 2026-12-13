@@ -173,6 +173,9 @@ describe("active \\ref ring — a decoration on the `ref-ring` channel", () => {
     const pos = refPos(e);
     setTransientHighlights(e.view, [nodeClassTarget(e.state.doc, pos, LABEL_REF_ACTIVE_CLASS)!], "ref-ring");
     expect(domAt(e, pos).classList.contains(LABEL_REF_ACTIVE_CLASS)).toBe(true);
+    // View-only by construction (task 1807): the builder stamps the print
+    // marker, so the chip's amber ring never reaches paper.
+    expect(domAt(e, pos).classList.contains(VIEW_ONLY_CLASS)).toBe(true);
     const node = e.state.doc.nodeAt(pos)!;
     setAnchorHighlightTargets(e.view, [
       { shape: "node", from: pos, to: pos + node.nodeSize, attrs: { "data-card-hovered": "true" } },
@@ -181,6 +184,7 @@ describe("active \\ref ring — a decoration on the `ref-ring` channel", () => {
     expect(domAt(e, refPos(e)).classList.contains(LABEL_REF_ACTIVE_CLASS)).toBe(true);
     clearTransientHighlights(e.view, "ref-ring");
     expect(domAt(e, refPos(e)).classList.contains(LABEL_REF_ACTIVE_CLASS)).toBe(false);
+    expect(domAt(e, refPos(e)).classList.contains(VIEW_ONLY_CLASS)).toBe(false);
   });
 
   it("the two ring channels never clobber each other", () => {
