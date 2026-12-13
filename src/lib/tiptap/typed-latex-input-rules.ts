@@ -1,6 +1,6 @@
 import { CITE_RE_FULL } from "@/lib/cite-commands";
 import { FOOTNOTE_RE_FULL } from "@/lib/footnote-commands";
-import { isEscaped } from "@/lib/latex-lexer";
+import { findMatchingBrace, isEscaped } from "@/lib/latex-lexer";
 
 /**
  * THE typed-LaTeX input-rule census — the LIVE VOCABULARY of Virgil's FOURTH
@@ -110,9 +110,15 @@ export const TYPED_LATEX_ACTION_IDS = Object.keys(
  * be a REAL delimiter (an even backslash run before it, `isEscaped` false), or
  * the parser would not read the typed characters as this construct.
  *
- *   - `citation` / `footnote` — the subject INCLUDES the typed `}`; the one
- *     delimiter that can be escaped is the command's leading `\` (`\\cite{k}`
- *     is a line break followed by the text `cite{k}`).
+ *   - `citation` — the subject INCLUDES the typed `}`; the one delimiter that
+ *     can be escaped is the command's leading `\` (`\\cite{k}` is a line break
+ *     followed by the text `cite{k}`). A cite key holds no `\`, so its closer
+ *     cannot be escaped.
+ *   - `footnote` — the leading `\` AND the typed closing `}`, the subject's last
+ *     character: the body is free prose, so `\footnote{a \}` ends on a
+ *     literal brace, not the argument's closer (task 1811). Whether that
+ *     closer brings the group back to depth zero is {@link ARGUMENT_CLOSES}'s
+ *     question.
  *   - `inline-math` — the subject EXCLUDES the typed closing `$`, which would
  *     land at `subject.length`: the opener and that pending closer.
  *   - `display-math` — the subject EXCLUDES the typed final `$`: the opener's
@@ -126,10 +132,35 @@ const DELIMITER_INDICES: Record<
   (subject: string, match: RegExpMatchArray) => readonly number[]
 > = {
   citation: (_s, m) => [m.index!],
-  footnote: (_s, m) => [m.index!],
+  footnote: (s, m) => [m.index!, s.length - 1],
   "inline-math": (s, m) => [m.index!, s.length],
   "display-math": (s, m) => [m.index!, s.length - 1],
   "latex-comment": (_s, m) => [m.index!],
+};
+
+/**
+ * Rules whose closer ends a BRACED ARGUMENT that may itself hold groups (task
+ * 1811): the match stands only if the typed `}` is the one LaTeX closes the
+ * argument on — the parser's own `findMatchingBrace` from the opener `{`, so
+ * the typed surface and the parser agree on where `\footnote{see \emph{x}}`
+ * ends. Without it, the regex's first `}` won: the one closing `\emph{x`
+ * minted the atom with the unbalanced body `see \emph{x` and stranded the real
+ * closer in the prose.
+ *
+ * The scan is the comment-BLIND (`verbatim`) form: the subject is MODEL text,
+ * where a typed `%` is the prose percent sign, not a comment opener — the
+ * same reading the pre-1811 rule gave it. Cost: one O(subject) scan, on the
+ * trigger key only; the subject is the textblock before the caret (bounded by
+ * `typedSubjectBefore`), never the document.
+ *
+ * Rules absent here close on a delimiter with no nesting (a cite key, `$`).
+ */
+const ARGUMENT_CLOSES: Partial<
+  Record<TypedLatexActionId, (subject: string, match: RegExpMatchArray) => boolean>
+> = {
+  footnote: (s, m) =>
+    findMatchingBrace(s, m.index! + "\\footnote".length, { verbatim: true }) ===
+    s.length - 1,
 };
 
 /**
@@ -156,6 +187,8 @@ export interface TypedSubject {
  *     `(?<!\\)` lookbehind cannot do this: it cannot tell an odd backslash
  *     run (escaped) from an even one (`\\$x$` is a line break, then real
  *     math).
+ *   - CLOSING (task 1811) — for a rule whose argument may nest, the typed
+ *     closer is the one that ends the argument ({@link ARGUMENT_CLOSES}).
  *   - TYPED (task 1562) — inside the current typed run. The model text has
  *     already been UN-escaped by the parser, so a dollar the file holds as
  *     `\$` sits in the model as a bare `$` the escape check cannot see; only
@@ -170,9 +203,11 @@ export function matchTypedLatexRule(
 ): RegExpMatchArray | null {
   const match = subject.text.match(TYPED_LATEX_INPUT_RULES[id]);
   if (!match) return null;
-  return delimitersAreTypedSource(subject, DELIMITER_INDICES[id](subject.text, match))
-    ? match
-    : null;
+  if (!delimitersAreTypedSource(subject, DELIMITER_INDICES[id](subject.text, match))) {
+    return null;
+  }
+  const closes = ARGUMENT_CLOSES[id];
+  return !closes || closes(subject.text, match) ? match : null;
 }
 
 /** `true` when every index names a real (unescaped) delimiter the user typed
