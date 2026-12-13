@@ -1,4 +1,4 @@
-<!-- last-verified: 621f278b 2026-12-12 -->
+<!-- last-verified: 466b3c3c 2026-12-13 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#cowork-pattern -->
 <!-- covers-code: editor/skills/reflect.md, editor/AGENTS.md, library/scripts/skill-bundle-template/CLAUDE.md -->
 

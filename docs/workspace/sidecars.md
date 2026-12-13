@@ -1,4 +1,4 @@
-<!-- last-verified: 621f278b 2026-12-12 -->
+<!-- last-verified: 466b3c3c 2026-12-13 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#public-type-registry -->
 <!-- covers-code: src/lib/types.ts, src/lib/storage-fsa.ts, src/hooks/useOrphanedFootnotes.ts -->
 <!-- type-externals: JSONContent (TipTap's editor-document type — the one name below that no registry covers-code source exports) -->
@@ -258,7 +258,12 @@ revived file holds is metadata the `.tex` has no place for —
 (its `source` record) and persisted by `useExampleSources`. Its
 [src/lib/sidecar-value.ts](../../src/lib/sidecar-value.ts) row is `mount: true`,
 `tier: "content"`, and it is in the merge table; a pre-726 file's display-title
-rows are read as source-less rows with their old fields carried intact.
+rows are read as source-less rows with their old fields carried intact. Because
+rows carry a `source.citekey`, the file sits on the CITEKEY-KEYED side of the
+manifest (task 1801): a citekey rename re-keys it — app-side through a bibEntry
+cascade migrator in the example-sources host, skill-side through
+`citekey_sidecars.rekey_example_sources` — so "Cite source" never inserts a
+dangling cite.
 
 **`archive.json` — `ArchiveState { snippets: ArchivedSnippet[] }`:**
 
