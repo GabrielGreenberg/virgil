@@ -41,7 +41,11 @@ import { migrateDocumentSettings } from "@/lib/document-settings";
 import { asBibFamily, type BibFamily } from "@/lib/bib-family";
 import { declaredBibFiles, pickDeclaredBibFile } from "@/lib/bib-resources";
 import type { FsaDocMeta } from "@/lib/doc-index";
-import type { FolderPickResult, PickedFigureFile } from "@/lib/storage-fsa";
+import type {
+  CreateInFolderPlan,
+  FolderPickResult,
+  PickedFigureFile,
+} from "@/lib/storage-fsa";
 import type {
   ConflictArchive,
   DocWriteOptions,
@@ -1408,19 +1412,20 @@ export async function createDocFromPicker(
 export async function createDocInFolder(
   _handle: FileSystemDirectoryHandle,
   _rawName: string,
-  _templateId?: string,
+  _templateId: string | undefined,
+  _owner: FsaDocMeta | undefined,
 ): Promise<FsaDocMeta> {
   throw new Error(
     "createDocInFolder is not available in dev storage mode — use createDocFromPicker",
   );
 }
 
-export async function findFolderOwnerForCreate(
+export async function planCreateInFolder(
   _handle: FileSystemDirectoryHandle,
   _templateId?: string,
-): Promise<FsaDocMeta | undefined> {
+): Promise<CreateInFolderPlan> {
   // Dev storage has no in-folder create (createDocInFolder throws above).
-  return undefined;
+  return { kind: "ready", owner: undefined };
 }
 
 export async function pickProjectFolder(): Promise<FolderPickResult> {

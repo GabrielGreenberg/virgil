@@ -274,6 +274,7 @@ export const UNSYNTHESIZABLE_RETURNS: Readonly<Record<string, string>> = Object.
   detectBibPackage: "BibPackage",
   openExistingDocFromPicker: "Promise<FsaDocMeta>",
   pickProjectFolder: "Promise<FolderPickResult>",
+  planCreateInFolder: "Promise<CreateInFolderPlan>",
   readBib: "Promise<BibReadResult>",
   readDocBundle: "Promise<DocBundle>",
   registerDocInFolder: "Promise<FsaDocMeta>",

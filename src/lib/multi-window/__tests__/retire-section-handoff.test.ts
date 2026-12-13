@@ -259,7 +259,12 @@ describe("a create that reuses a moved paper's identity (task 1776)", () => {
     );
     const start = src.indexOf("const createFileInPendingFolder");
     const body = src.slice(start, src.indexOf("const deleteFile", start));
-    expect(body).toContain("findFolderOwnerForCreate");
+    expect(body).toContain("planCreateInFolder");
+    // Task 1800: the refusal is decided BEFORE any gate or UI half runs.
+    const refusal = body.indexOf('plan.kind === "refused"');
+    expect(refusal).toBeGreaterThan(-1);
+    expect(refusal).toBeLessThan(body.indexOf("drainDoc("));
+    expect(refusal).toBeLessThan(body.indexOf("closeTab("));
     expect(body).toContain("retireDocUnlessOpenElsewhere");
     expect(body).toContain("replaceUnlandedWorkConfirm");
   });

@@ -5,7 +5,7 @@ import {
   listDocs,
   createDocFromPicker,
   createDocInFolder,
-  findFolderOwnerForCreate,
+  planCreateInFolder,
   drainDoc,
   pickProjectFolder,
   registerDocInFolder,
@@ -1000,18 +1000,28 @@ export function useFiles() {
    * the pending TexFilePicker modal). Uses the folder handle the user
    * already granted, so no second directory prompt is needed.
    *
+   * The create is PLANNED first (task 1800): a template file already in the
+   * folder REFUSES before anything else runs — no owner lookup, no retire
+   * gate (whose "moved or deleted" confirm would be false), no tab closed.
+   * The refusal throws, and the New Document modal renders it inline with
+   * the typed name kept.
+   *
    * When a known paper already owns the folder (its `.tex` was moved out),
    * the create REUSES that identity (task 1776) — which resets its per-doc
    * state, so it runs through the same retire door as a forget: never under
    * a peer window's editor, never over its unlanded work without an answer,
    * and with this window's tab of it closed first so the editor re-reads.
+   * The planned owner is handed to `createDocInFolder`, which acts on that
+   * identity only — it refuses rather than purge one no gate saw.
    */
   const createFileInPendingFolder = useCallback(
     async (name: string, templateId?: string) => {
       if (!pendingFolderPick) return null;
       try {
         const { handle } = pendingFolderPick;
-        const owner = await findFolderOwnerForCreate(handle, templateId);
+        const plan = await planCreateInFolder(handle, templateId);
+        if (plan.kind === "refused") throw new Error(plan.message);
+        const { owner } = plan;
         let meta: FsaDocMeta | null = null;
         if (owner) {
           await drainDoc(owner.id);
@@ -1020,13 +1030,13 @@ export function useFiles() {
             dialog,
             async () => {
               closeTab(owner.id);
-              meta = await createDocInFolder(handle, name, templateId);
+              meta = await createDocInFolder(handle, name, templateId, owner);
             },
             { hasUnlandedWork, confirm: replaceUnlandedWorkConfirm },
           );
           if (!ran || !meta) return null;
         } else {
-          meta = await createDocInFolder(handle, name, templateId);
+          meta = await createDocInFolder(handle, name, templateId, undefined);
         }
         await activateDoc(meta);
         setPendingFolderPick(null);
