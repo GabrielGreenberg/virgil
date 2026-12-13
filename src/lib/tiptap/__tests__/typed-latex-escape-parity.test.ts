@@ -166,3 +166,75 @@ describe("typed-LaTeX rules are escape-aware (task 1368)", () => {
     }
   });
 });
+
+// Task 1811 — the typed `\footnote{…}` rule closes where LaTeX closes the
+// argument. The body is free prose, so a nested group (`\emph{x}`) or an
+// escaped `\}` must not end it: before the fix the FIRST `}` minted the atom
+// with a truncated body and stranded the real closer in the prose.
+/** Keep typing at the CURRENT caret (`typeSequentially` re-seats it at the
+ *  paragraph start first). */
+function typeAtCaret(editor: Editor, chars: string): void {
+  const view = editor.view;
+  for (const ch of chars) {
+    const { from, to } = view.state.selection;
+    const deflt = () => view.state.tr.insertText(ch, from, to);
+    const handled = view.someProp("handleTextInput", (f) => f(view, from, to, ch, deflt));
+    if (!handled) view.dispatch(deflt());
+  }
+}
+
+describe("typed \\footnote{…} closes on the BALANCED, unescaped brace (task 1811)", () => {
+  function footnoteNodes(editor: Editor): PMNode[] {
+    const out: PMNode[] = [];
+    editor.state.doc.descendants((node: PMNode) => {
+      if (node.type.name === "footnote") out.push(node);
+      return true;
+    });
+    return out;
+  }
+
+  it("a nested group's `}` does not fire; the balancing `}` does, with the whole body", () => {
+    const editor = mountEmptyParagraph();
+    typeSequentially(editor, "a \\footnote{see \\emph{x}");
+    expect(atomCounts(editor)).toEqual(NONE);
+    expect(editor.state.doc.firstChild!.textContent).toBe("a \\footnote{see \\emph{x}");
+    typeAtCaret(editor, "}");
+    const fns = footnoteNodes(editor);
+    expect(fns).toHaveLength(1);
+    // No stray closer left in the prose.
+    expect(editor.state.doc.firstChild!.textContent).toBe("a ");
+    // The card body carries the WHOLE balanced argument — not the truncated
+    // `see \emph{x`. (The typed body is read as plain text by
+    // `normalizeRichContent`, unchanged by task 1811.)
+    expect(fns[0].attrs.content.content[0].content[0].text).toBe("see \\emph{x}");
+    editor.destroy();
+  });
+
+  it("an escaped `\\}` does not close the argument; the real closer does", () => {
+    const editor = mountEmptyParagraph();
+    typeSequentially(editor, "a \\footnote{a \\}");
+    expect(atomCounts(editor)).toEqual(NONE);
+    typeAtCaret(editor, " b}");
+    const fns = footnoteNodes(editor);
+    expect(fns).toHaveLength(1);
+    expect(fns[0].attrs.content.content[0].content[0].text).toBe("a \\} b");
+    expect(editor.state.doc.firstChild!.textContent).toBe("a ");
+    editor.destroy();
+  });
+
+  it("deeper nesting closes only at depth zero", () => {
+    const editor = mountEmptyParagraph();
+    typeSequentially(editor, "\\footnote{a {b {c}} d}");
+    expect(footnoteNodes(editor)).toHaveLength(1);
+    expect(editor.state.doc.firstChild!.textContent).toBe("");
+    editor.destroy();
+  });
+
+  it("a plain `\\footnote{plain}` still fires on its `}`", () => {
+    const editor = mountEmptyParagraph();
+    typeSequentially(editor, "x \\footnote{plain}");
+    expect(footnoteNodes(editor)).toHaveLength(1);
+    expect(editor.state.doc.firstChild!.textContent).toBe("x ");
+    editor.destroy();
+  });
+});
