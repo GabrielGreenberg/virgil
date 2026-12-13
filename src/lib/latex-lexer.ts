@@ -1278,6 +1278,14 @@ export function blockMarkerPrefixLength(text: string): number {
 }
 
 /**
+ * The bytes a modelled `hardBreak` (Shift+Enter) is written as — the WRITER
+ * half of {@link matchLineBreakAt}'s `plain` reading. Owned once (task 1810):
+ * the footnote-body emitter used to write a hard break as a space, so a break
+ * typed in a footnote card vanished from the PDF and from the card on reload.
+ */
+export const HARD_BREAK_LATEX = "\\\\\n";
+
+/**
  * A `\\` LINE BREAK and its own argument run at `start`, or null.
  *
  * `\\` is a control SYMBOL that takes an optional `*` (no page break here) and

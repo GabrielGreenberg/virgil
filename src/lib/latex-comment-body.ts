@@ -55,3 +55,18 @@ export function commentBodyFromProse(text: string): string {
 export function commentBodyForEmit(body: string): string {
   return body.startsWith("!v") ? ` ${body}` : body;
 }
+
+/**
+ * A whole-line comment BLOCK as source bytes: `%`, the body, an optional
+ * trailing anchor, and the LINE END that closes it (task 1810).
+ *
+ * The line end is part of the comment, not of whatever follows it: a `%`
+ * comments out everything to the end of its line, so a comment emitted without
+ * one swallows the next byte written — the closing `}` of a `\footnote{…}`
+ * whose body ENDS in a comment, or the next sibling of a list item. Before
+ * 1810 the main serializer wrote the newline and the footnote-body emitter did
+ * not; both now spell the block here.
+ */
+export function emitLatexCommentBlock(body: string, anchor = ""): string {
+  return `${COMMENT_MARKER}${commentBodyForEmit(body)}${anchor}\n`;
+}

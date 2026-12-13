@@ -16,7 +16,7 @@ import {
 import type { JSONContent } from "@tiptap/react";
 import type { CardBodyBlockAtom } from "@/lib/node-attr-sets";
 import { mintParseId, withDeclaredIds } from "@/lib/parse-id-scope";
-import { commentBodyForEmit } from "@/lib/latex-comment-body";
+import { commentBodyForEmit, emitLatexCommentBlock } from "@/lib/latex-comment-body";
 import {
   emitMarker,
   markerArgStart,
@@ -65,6 +65,7 @@ import {
   matchCommentTailAt,
   matchInlineVerbAt,
   matchLineBreakAt,
+  HARD_BREAK_LATEX,
   splitTopLevelParagraphs,
   verbatimMark,
 } from "@/lib/latex-lexer";
@@ -440,7 +441,10 @@ function serializeInlineNode(node: JSONContent, next?: JSONContent): string {
   // `\today` (task 1335) — the twin of the main serializer's arm, with the
   // same neighbour rule (`emitDynamicCommand`).
   if (node.type === LATEX_DYNAMIC_NODE) return emitDynamicCommand(node, next);
-  if (node.type === "hardBreak") return " ";
+  // Shift+Enter — the main serializer's own spelling (task 1810). It was a
+  // space, so a break typed in a footnote card vanished on save; the reader
+  // below models a bare `\\` back as `hardBreak`, as the main parser does.
+  if (node.type === "hardBreak") return HARD_BREAK_LATEX;
   return "";
 }
 
@@ -501,7 +505,7 @@ export function richJsonToLatex(
     }
     if (node.type === "bulletList" || node.type === "orderedList") {
       const items = (node.content || []).map((li) => {
-        const inner = (li.content || []).map(walk).join("").trim();
+        const inner = trimKeepingCommentLineEnd((li.content || []).map(walk).join(""));
         return `\u00b7 ${inner}`;
       });
       return items.join("; ");
@@ -584,7 +588,14 @@ function normalizeBodyWhitespace(s: string): string {
       if (tail) {
         let j = tail.end;
         while (j < s.length && isWs(s[j])) j++;
-        out += s.slice(i, j);
+        const run = s.slice(tail.end, j);
+        out += tail.raw;
+        // The line end (and the next line's indentation) is kept as written —
+        // except a BLANK line, which is `\par` and is normalized to exactly
+        // one, as everywhere else below (task 1810: a comment block between
+        // two paragraphs supplied its own line end AND the doc's blank-line
+        // join, and the third newline was kept).
+        out += j < s.length && /\n[ \t\r\f]*\n/.test(run) ? "\n\n" : run;
         i = j;
         continue;
       }
@@ -607,7 +618,48 @@ function normalizeBodyWhitespace(s: string): string {
     out += c;
     i++;
   }
-  return out;
+  // The body is spliced into a `{…}` argument: if it still ENDS inside a
+  // comment, the closing brace would be commented out (task 1810). Every arm
+  // above supplies its own line end; this is the floor under all of them.
+  return endsInCommentTail(out) ? `${out}\n` : out;
+}
+
+/**
+ * Does `s` end inside a `%` comment — is a tail still open at its last byte?
+ * Read the way {@link normalizeBodyWhitespace} reads: through the lexer's own
+ * matchers, stepping over control symbols (an escaped `\%` is not a comment)
+ * and inline verbatim runs (the `%` in `\verb|a % b|` or
+ * `\mintinline{py}{a % b}` is payload, not a comment).
+ */
+function endsInCommentTail(s: string): boolean {
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === "\\") {
+      const verbEnd = matchInlineVerbAt(s, i);
+      i = verbEnd !== -1 ? verbEnd : i + 2;
+      continue;
+    }
+    if (s[i] === "%") {
+      const tail = matchCommentTailAt(s, i);
+      if (tail) {
+        if (tail.end === s.length) return true;
+        i = tail.end;
+        continue;
+      }
+    }
+    i++;
+  }
+  return false;
+}
+
+/**
+ * `trim()`, except that a run ending in a `%` comment keeps ONE line end
+ * (task 1810). A flattened list item is followed by `; · ` and the next item;
+ * trimming the comment's newline put them on the comment's line.
+ */
+function trimKeepingCommentLineEnd(s: string): string {
+  const trimmed = s.trim();
+  return endsInCommentTail(trimmed) ? `${trimmed}\n` : trimmed;
 }
 
 /** Walk callback a container-shaped block atom uses for its own children. */
@@ -634,9 +686,12 @@ const BLOCK_ATOM_TO_LATEX: Record<
   // `texBlock` gives one line up.
   forestBlock: (node) => (node.attrs?.source as string) || "",
   latexComment: (node) => {
-    // The body is the bytes after `%`, verbatim (task 990).
+    // The body is the bytes after `%`, verbatim (task 990) — and the block
+    // ENDS ITS LINE, through the main serializer's own emitter (task 1810).
+    // Without the line end a body whose LAST block is a comment came out
+    // `\footnote{before\n\n%note}`: the closing `}` commented out.
     const text = (node.content ?? []).map((c) => c.text ?? "").join("");
-    return `%${commentBodyForEmit(text)}`;
+    return emitLatexCommentBlock(text);
   },
   figureBlock: (node) => {
     // Bare-bones rebuild — the structured caption + sources we'd
@@ -996,15 +1051,30 @@ function parseInlineLatex(
       // The break's own argument run comes from the lexer's `matchLineBreakAt`,
       // the same door the main parser reads (the task-341 twin rule), so a
       // `\\[2pt]` in a card body keeps its spacing instead of printing it.
+      //
+      // A BARE `\\` is the modelled `hardBreak` (task 1810), as in the main
+      // parser — what Shift+Enter in a card produces and the emitter above
+      // writes back. The whitespace after it is consumed (up to one line end):
+      // LaTeX's `\\` skips it while looking for `*`/`[`, and the emitter
+      // supplies its own line end, so keeping it would grow a leading space on
+      // the next line at every reload. A break carrying `*` or `[<len>]` stays
+      // on the carrier, byte-literal — Virgil does not model break spacing.
       const cardLineBreak = matchLineBreakAt(text, i);
       if (cardLineBreak) {
         flush();
-        nodes.push({
-          type: "text",
-          text: cardLineBreak.raw,
-          marks: [{ type: "latexCommand" }],
-        });
         i = cardLineBreak.end;
+        if (cardLineBreak.plain) {
+          nodes.push({ type: "hardBreak" });
+          const ws = /[ \t]*\n?[ \t]*/y;
+          ws.lastIndex = i;
+          if (ws.exec(text)) i = ws.lastIndex;
+        } else {
+          nodes.push({
+            type: "text",
+            text: cardLineBreak.raw,
+            marks: [{ type: "latexCommand" }],
+          });
+        }
         continue;
       }
 
