@@ -1,8 +1,9 @@
 {
-  "_comment": "Single source of truth for the personal-prefs promotion pipeline. Read by src/lib/dev-prefs-mirror.ts + dev-prefs-snapshot.ts (browser / dev route), tools/promote-defaults.mjs, tools/check-prefs-coverage.mjs and tools/sync-defaults.sh (Node), which look rows up by their `id` — never by a restated key or path. Each row's storageKey is PINNED to its runtime owner's exported constant by src/lib/__tests__/dev-prefs-registry-keys-census.test.ts (task 1654). Edit here when adding a promotable pref — never duplicate the list elsewhere.",
+  "_comment": "Single source of truth for the personal-prefs promotion pipeline. Read by src/lib/dev-prefs-mirror.ts + dev-prefs-snapshot.ts (browser / dev route), tools/promote-defaults.mjs, tools/check-prefs-coverage.mjs and tools/sync-defaults.sh (Node), which look rows up by their `id` — never by a restated key or path. Each row's storageKey is PINNED to its runtime owner's exported constant by src/lib/__tests__/dev-prefs-registry-keys-census.test.ts (task 1654). Edit here when adding a promotable pref — never duplicate the list elsewhere. Every row declares `absentMeans` (task 1808): \"empty\" when its store is SPARSE and an absent localStorage key IS the empty blob (the owner customised nothing — the mirror posts null and the snapshot stores {}), \"unknown\" when absence only means the store was never written (the snapshot keeps its last blob). Rows sharing a storageKey must agree.",
   "promotable": [
     {
       "id": "view-prefs",
+      "absentMeans": "unknown",
       "storageKey": "virgil-view-prefs/global",
       "defaultsFile": "src/hooks/useViewPrefs.defaults.json",
       "strategy": "whitelist",
@@ -31,6 +32,7 @@
     },
     {
       "id": "editor-prefs",
+      "absentMeans": "empty",
       "storageKey": "virgil-editor-prefs",
       "defaultsFile": "src/hooks/usePreferences.defaults.json",
       "strategy": "replace-all"
@@ -38,6 +40,7 @@
     {
       "_comment": "Must follow the virgil-editor-prefs entry: bakes the user's global colour transforms into the colour rows it just promoted, computed from the RAW colours in that blob (task 902).",
       "id": "editor-transforms",
+      "absentMeans": "empty",
       "storageKey": "virgil-editor-transforms",
       "defaultsFile": "src/hooks/usePreferences.defaults.json",
       "strategy": "bake-transforms",
@@ -45,12 +48,14 @@
     },
     {
       "id": "panel-colors",
+      "absentMeans": "empty",
       "storageKey": "virgil-panel-colors",
       "defaultsFile": "src/lib/panel-theme.defaults.json",
       "strategy": "replace-all"
     },
     {
       "id": "print-options",
+      "absentMeans": "unknown",
       "storageKey": "virgil-view-prefs/global",
       "subPath": "printOptions",
       "defaultsFile": "src/lib/print.defaults.json",
@@ -58,6 +63,7 @@
     },
     {
       "id": "library-columns",
+      "absentMeans": "unknown",
       "storageKey": "virgil-library-view-session",
       "subPath": "layout",
       "defaultsFile": "library/lib/list-columns.defaults.json",

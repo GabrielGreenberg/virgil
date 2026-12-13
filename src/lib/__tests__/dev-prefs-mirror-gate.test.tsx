@@ -44,4 +44,19 @@ describe("useDevPrefsMirror — one declared writer (task 1487)", () => {
     expect(body.blobs[EDITOR]).toEqual({ fontSize: 17 });
     unmount();
   });
+
+  it("an absent SPARSE blob posts null; a corrupt blob and an absent whole store are omitted (task 1808)", async () => {
+    setFlagOverride("virgil:prefs-mirror-source", true);
+    localStorage.removeItem(EDITOR); // the sparse write removed an all-default blob
+    localStorage.setItem("virgil-panel-colors", "{not json");
+    const { unmount } = renderHook(() => useDevPrefsMirror());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    const body = JSON.parse(String(init.body));
+    expect(body.blobs).toHaveProperty(EDITOR, null);
+    expect(body.blobs).toHaveProperty("virgil-editor-transforms", null);
+    expect(body.blobs).not.toHaveProperty("virgil-panel-colors");
+    expect(body.blobs).not.toHaveProperty("virgil-view-prefs/global");
+    unmount();
+  });
 });
