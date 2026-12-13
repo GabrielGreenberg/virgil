@@ -180,6 +180,22 @@ export function useDocument() {
   // it pointing at a stale editor.
   const editorRef = useRef<Editor | null>(null);
   /**
+   * **THE RELOAD EDGE** (task 1799). A reload is ONE synchronous edge, not a
+   * replacement published in pieces across the disk read: at the very top of
+   * `refetch`, before any await, the outgoing editor's write path is retired
+   * (debounce cancelled, refs nulled, the editor remembered HERE so its late
+   * `onUpdate`s are ignored rather than re-pointing the ref at it) and the
+   * WRITE GENERATION is bumped. `save` captures the generation it started in
+   * and a landing from an older generation touches nothing — no baseline, no
+   * channel report, no mirror drop — so a write the reload overtook can never
+   * clobber the baseline the reload just read. `refetch` also DRAINS the
+   * writes already in flight before it reads, so what it shows is what disk
+   * actually holds.
+   */
+  const writeGenRef = useRef(0);
+  const retiredEditorRef = useRef<Editor | null>(null);
+  const inFlightWritesRef = useRef(new Set<Promise<unknown>>());
+  /**
    * **THE PREAMBLE STASH** — the code pane's delimiters (preamble +
    * postamble), which live in the bridge closure and never in the TipTap
    * doc. The bridge clears its own `pendingPersist` BEFORE invoking the
@@ -325,6 +341,19 @@ export function useDocument() {
       const writeOpts: DocWriteOptions | undefined = delimiters
         ? { ...opts, delimiters }
         : opts;
+      // Task 1799 — the generation this write belongs to. A reload that starts
+      // while it is in flight bumps the generation; this write's landing (or
+      // refusal, or throw) is then a fact about a document the user has already
+      // replaced, and it may not move this document's baseline or channel.
+      const gen = writeGenRef.current;
+      const overtaken = () => gen !== writeGenRef.current;
+      // …and it is IN FLIGHT until it settles, so a reload can drain it before
+      // reading (the read then shows what disk actually holds).
+      let settle!: () => void;
+      const inFlight = new Promise<void>((r) => {
+        settle = r;
+      });
+      inFlightWritesRef.current.add(inFlight);
       try {
         // A REFUSED write returns normally — the gate leaves the `.tex` and the
         // sidecar byte-identical rather than throwing (task 357 hole 4). So the
@@ -339,6 +368,10 @@ export function useDocument() {
         // and DELETING the emergency mirror, which at that point is the only
         // copy of the work.
         const receipt = await writeDocBundle(handle, doc, writeOpts);
+        // save-silent-ok: overtaken by a reload (task 1799) — the user chose the
+        // disk copy and the reload's own read is the baseline now; the reload
+        // door owns the channel and the mirror from its edge onward.
+        if (overtaken()) return receipt;
         if (!receipt.landed) {
           if (receipt.reason === "read-only") {
             // This document does not persist its BUNDLE (a `library-paper:`
@@ -389,6 +422,13 @@ export function useDocument() {
         }
         return receipt;
       } catch (err) {
+        // Task 1799 — an overtaken write's failure is not this document's news
+        // either: the reload's outcome (landed read, or its own failure report)
+        // is what the channel says.
+        if (overtaken()) {
+          console.warn("[useDocument] write overtaken by a reload failed:", err);
+          return { landed: false, reason: "error" };
+        }
         if (isStalePipelineError(err)) {
           if (err.reason === "superseded") {
             // A newer pipeline took over for the same docId before our
@@ -417,6 +457,9 @@ export function useDocument() {
         console.error("Failed to save document:", err);
         noteSaveBlocked(handle.docId, "error");
         return { landed: false, reason: "error" };
+      } finally {
+        inFlightWritesRef.current.delete(inFlight);
+        settle();
       }
     },
     [handle],
@@ -936,6 +979,11 @@ export function useDocument() {
   // before this gate existed).
   const onUpdate = useCallback(
     (editor: Editor, tx?: Transaction) => {
+      // Task 1799 — the editor a reload RETIRED may still be mounted (until the
+      // generation key bumps) and may still emit. Its text is what the user
+      // just chose to replace: it may neither re-point the write path at
+      // itself nor arm a write of the retired document. O(1) — one compare.
+      if (editor === retiredEditorRef.current) return;
       editorRef.current = editor;
       // Task 357: the write-side gate steps aside once the user has GENUINELY
       // edited — the 350-D rationale ("their typing is their document") applied
@@ -957,6 +1005,19 @@ export function useDocument() {
     [debouncedSave, flushNow, docId],
   );
 
+  /**
+   * Task 1799 (d) — the host hands us its editor the moment it is READY, not
+   * at its first `onUpdate`. Until 1799 the ref was set only by an update, so
+   * a freshly opened (or freshly reloaded) document had no write path at all
+   * until the user typed: an anchor commit or a preamble flush on a clean doc
+   * reported `noteSaveBlocked("error")` and persisted nothing. Sets a ref —
+   * arms nothing, so a warm (hidden) pane gains no write by being attached.
+   */
+  const attachEditor = useCallback((editor: Editor) => {
+    if (editor === retiredEditorRef.current || editor.isDestroyed) return;
+    editorRef.current = editor;
+  }, []);
+
   // Returns the load promise so the external-change Reload path can await
   // the refetch settling (it dispatches the code pane's delimiters-changed
   // event only AFTER the reload completes — see disk-watcher.tsx).
@@ -967,21 +1028,36 @@ export function useDocument() {
     // out-of-band clears (task 568); the other is the delimiters-changed
     // listener below.
     pendingDelimitersRef.current = null;
-    return readDocBundle(docId)
+    // Task 1676 + 1799 — RETIRE the outgoing editor's write path, on ONE
+    // synchronous edge, BEFORE anything is awaited. The user chose the disk, so
+    // nothing the old editor holds may reach disk any more: an armed debounce (a
+    // conflict's paused autosave re-arms itself and is always pending here), a
+    // maxWait fire, an anchor-mint flush or a keystroke into the still-mounted
+    // old editor would otherwise write the pre-reload text over the change the
+    // user just accepted. Until 1799 these three lines ran inside `.then`, after
+    // the read — while the caller's `clearChanges()` had already lifted the
+    // autosave pause — so the whole read was a window for exactly that write.
+    // The retired editor is kept (a) so its late `onUpdate`s are ignored and
+    // (b) so a FAILED read can hand the write path back (task 392's contract:
+    // a reload that did not happen must not strand the work).
+    const wasArmed = saveCoalescer.pending;
+    saveCoalescer.cancel();
+    const retired = editorRef.current;
+    const retiredSnapshot = latestContentRef.current;
+    retiredEditorRef.current = retired;
+    editorRef.current = null;
+    latestContentRef.current = null;
+    writeGenRef.current += 1;
+    // Drain the writes already in flight BEFORE reading: they began before the
+    // edge, so they may land; reading after them is what makes the reloaded
+    // model equal to what disk actually holds (never "screen shows disk, disk
+    // holds the old write"). Their landings are fenced off by the generation.
+    const inFlight = [...inFlightWritesRef.current];
+    const drained =
+      inFlight.length > 0 ? Promise.allSettled(inFlight) : Promise.resolve();
+    return drained
+      .then(() => readDocBundle(docId))
       .then((bundle) => {
-        // Task 1676 — RETIRE the outgoing editor's write path BEFORE the new
-        // model is published. The disk has answered and the user chose it, so
-        // nothing the old editor holds may reach disk any more: an armed
-        // debounce (a conflict's paused autosave re-arms itself and is still
-        // pending here) would otherwise fire on the old editor and write the
-        // pre-reload text straight back over the change the user just
-        // accepted — or, once that editor is destroyed by the remount below,
-        // report a false "save blocked" on a document that is clean. Dropping
-        // the editor ref leaves `currentModel()` honestly null until the new
-        // editor's first update re-points it.
-        saveCoalescer.cancel();
-        latestContentRef.current = null;
-        editorRef.current = null;
         setContent(bundle.content);
         setContentGeneration((g) => g + 1);
         lastSavedRef.current = bundle.content;
@@ -1008,6 +1084,17 @@ export function useDocument() {
       .catch((err) => {
         console.error("Failed to reload document:", err);
         setLoading(false);
+        // Task 1799 — the reload did not happen, so the old editor is still the
+        // document: hand its write path back (unless something newer already
+        // claimed it), and re-arm the autosave it had armed.
+        if (retiredEditorRef.current === retired) retiredEditorRef.current = null;
+        if (editorRef.current === null && retired && !retired.isDestroyed) {
+          editorRef.current = retired;
+        }
+        if (latestContentRef.current === null) {
+          latestContentRef.current = retiredSnapshot;
+        }
+        if (wasArmed) saveCoalescer.arm();
         // The reload did not happen, so whatever was unlanded still is — and
         // the surfaces must keep saying so rather than going quiet on a read
         // nobody heard fail.
@@ -1259,6 +1346,8 @@ export function useDocument() {
     contentGeneration,
     loading,
     onUpdate,
+    // Task 1799 (d): the host's editor-ready hook — see `attachEditor`.
+    attachEditor,
     refetch,
     // CHIP-C: commit-flush entry for the drop-mode re-anchor mouseup. Routes
     // through the same `flushNow` → `save` → `writeDocBundle` path the
