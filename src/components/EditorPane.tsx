@@ -1347,6 +1347,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     getCitationDisplayText: citationsHook.getDisplayText,
     addCitation: citationsHook.addCitation,
     writable: isCardMutationAllowed(chrome, "example"),
+    identityCascade: citationsHook.identityCascade,
   });
   // Only consult the library's master.bib once the doc actually
   // references at least one citation key. Parsing master.bib (citation-

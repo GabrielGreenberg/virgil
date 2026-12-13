@@ -15,6 +15,7 @@ import {
   type ExampleSourceRow,
 } from "@/lib/example-sources";
 import { useExampleSources } from "@/hooks/useExampleSources";
+import { isRenameCitekey, type IdentityCascade } from "@/lib/identity/identity-cascade";
 import type { ExampleSourcesContextValue } from "./contexts/example-sources";
 
 /**
@@ -36,6 +37,9 @@ export function useExampleSourcesHost(deps: {
   getCitationDisplayText: (command: string) => string;
   addCitation: (command: string, existingId?: string) => CitationRef;
   writable: boolean;
+  /** The pane's rename owner (`useCitations().identityCascade`). A citekey
+   *  rename re-keys every example source that names the renamed entry. */
+  identityCascade?: IdentityCascade | null;
 }): ExampleSourcesContextValue {
   const {
     docId,
@@ -46,9 +50,25 @@ export function useExampleSourcesHost(deps: {
     getCitationDisplayText,
     addCitation,
     writable,
+    identityCascade,
   } = deps;
   const hook = useExampleSources(docId);
-  const { byId, readRow, putRow, setSource: writeSource, reconcileLive } = hook;
+  const { byId, readRow, putRow, setSource: writeSource, reconcileLive, renameSourceCitekey } = hook;
+
+  // RENAME — a `bibEntry` cascade migrator (task 2026-12-13-1801), beside the
+  // annotation / bib-review re-keys EditorPane registers. `examples.json` is a
+  // citekey-keyed sidecar (`source.citekey`, `citekey_keyed_sidecars.json`), so
+  // a rename that skipped it left the example's "Cite source" button inserting
+  // a cite to a key the `.bib` no longer holds.
+  useEffect(() => {
+    if (!identityCascade) return;
+    return identityCascade.registerMigrator("bibEntry", (change) => {
+      if (!isRenameCitekey(change)) return;
+      const { oldKey, newKey, bibKeys } = change.renameCitekey;
+      if (oldKey === newKey) return;
+      renameSourceCitekey(oldKey, newKey, bibKeys);
+    });
+  }, [identityCascade, renameSourceCitekey]);
 
   // LIVENESS — once per editor mount, over the structure snapshot (no doc
   // walk). Held by `updateWhenLoaded` until the sidecar read resolves. An

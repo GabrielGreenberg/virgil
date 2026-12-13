@@ -15,9 +15,10 @@
  *     python-suites census, `scripts/__tests__/python-suites.test.ts`).
  */
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { ALL_VIRGIL_SIDECAR_FILENAMES } from "@/lib/sidecar-value";
+import ts from "typescript";
+import { ALL_VIRGIL_SIDECAR_FILENAMES, SIDECAR_VALUE } from "@/lib/sidecar-value";
 
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
 const MANIFEST = path.join(REPO_ROOT, "editor/scripts/citekey_keyed_sidecars.json");
@@ -55,6 +56,110 @@ describe("citekey_keyed_sidecars.json ↔ SIDECAR_VALUE", () => {
       expect(why.trim().length, file).toBeGreaterThan(0);
     }
   });
+
+  it("calls a sidecar RETIRED exactly when SIDECAR_VALUE declares it legacy", () => {
+    // Task 2026-12-13-1801: task 1678 revived `examples.json` (un-`legacy` in
+    // SIDECAR_VALUE) while this manifest still exempted it as "RETIRED … holds
+    // no live citekey" — and the revived rows carry `source.citekey`. A
+    // retirement is a DECLARED state in the SSOT; the manifest may not assert
+    // one the SSOT has withdrawn.
+    for (const [file, why] of Object.entries(manifest.notCitekeyKeyed)) {
+      const saysRetired = /\bRETIRED\b/.test(why);
+      const isLegacy = SIDECAR_VALUE[file]?.legacy === true;
+      expect(saysRetired, `${file}: manifest says ${saysRetired ? "" : "not "}RETIRED, SSOT legacy=${isLegacy}`).toBe(isLegacy);
+    }
+  });
+});
+
+/**
+ * DERIVE, don't trust (task 2026-12-13-1801). The checks above hold the
+ * manifest's two lists TOTAL, but take its classification as data: a stale
+ * "holds no citekey" verdict passed them. So the classification is checked
+ * against the TYPES: for every sidecar whose owning hook names its state type
+ * (`usePersistentState<T>(docId, "<file>", …)`), the TypeScript checker walks T
+ * and finds any field named `citekey` / `citeKey` / `bibKey` — a sidecar whose
+ * rows carry one may not sit in `notCitekeyKeyed`.
+ */
+const CITEKEY_FIELD = /^(citekey|citeKey|bibKey)$/;
+
+function citekeyPathsBySidecar(): Map<string, string | null> {
+  const hooksDir = path.join(REPO_ROOT, "src/hooks");
+  const roots = readdirSync(hooksDir)
+    .filter((f) => /\.tsx?$/.test(f))
+    .map((f) => path.join(hooksDir, f))
+    .filter((p) => /usePersistentState</.test(readFileSync(p, "utf8")));
+  const parsed = ts.getParsedCommandLineOfConfigFile(path.join(REPO_ROOT, "tsconfig.json"), {}, {
+    ...ts.sys,
+    onUnRecoverableConfigFileDiagnostic: () => {},
+  });
+  const program = ts.createProgram(roots, { ...parsed?.options, noEmit: true, skipLibCheck: true });
+  const checker = program.getTypeChecker();
+
+  const find = (type: ts.Type, depth: number, seen: Set<ts.Type>): string | null => {
+    if (depth > 5 || seen.has(type)) return null;
+    seen.add(type);
+    if (type.isUnionOrIntersection()) {
+      for (const t of type.types) {
+        const hit = find(t, depth, seen);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    for (const kind of [ts.IndexKind.Number, ts.IndexKind.String]) {
+      const inner = checker.getIndexTypeOfType(type, kind);
+      const hit = inner && find(inner, depth + 1, seen);
+      if (hit) return `[].${hit}`;
+    }
+    for (const prop of checker.getPropertiesOfType(type)) {
+      if (CITEKEY_FIELD.test(prop.name)) return prop.name;
+      const pt = checker.getTypeOfSymbol(prop);
+      if (!(pt.flags & (ts.TypeFlags.Object | ts.TypeFlags.UnionOrIntersection))) continue;
+      const hit = find(pt, depth + 1, seen);
+      if (hit) return `${prop.name}.${hit}`;
+    }
+    return null;
+  };
+
+  const out = new Map<string, string | null>();
+  for (const root of roots) {
+    const sf = program.getSourceFile(root);
+    if (!sf) continue;
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isCallExpression(node) &&
+        node.expression.getText(sf) === "usePersistentState" &&
+        node.typeArguments?.length === 1 &&
+        node.arguments[1] &&
+        ts.isStringLiteral(node.arguments[1])
+      ) {
+        const type = checker.getTypeFromTypeNode(node.typeArguments[0]);
+        // A generic family hook (`usePersistentState<S>`) names no concrete
+        // type here; its concrete callers are not this probe's to resolve.
+        if (!(type.flags & ts.TypeFlags.TypeParameter)) {
+          out.set(node.arguments[1].text, find(type, 0, new Set()));
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  return out;
+}
+
+describe("citekey_keyed_sidecars.json ↔ the sidecars' own TYPES", () => {
+  const derived = citekeyPathsBySidecar();
+
+  it("the probe is not vacuous: it resolves the example sources' citekey", () => {
+    expect(derived.get("examples.json")).toBe("examples.[].source.citekey");
+    expect(derived.size).toBeGreaterThan(5);
+  });
+
+  it("exempts no sidecar whose rows declare a citekey field", () => {
+    const misfiled = [...derived]
+      .filter(([file, hit]) => hit && file in manifest.notCitekeyKeyed)
+      .map(([file, hit]) => `${file} (${hit})`);
+    expect(misfiled, "these hold a citekey — move them to `rekey` with a re-keyer on both sides").toEqual([]);
+  });
 });
 
 /**
@@ -82,6 +187,12 @@ const APP_REKEYERS: Record<string, { door: RegExp; wiredIn: string }> = {
   "citations.json": { door: /rewriteCitationRefs\(oldKey, newKey\b/, wiredIn: "src/hooks/useCitations.ts" },
   "annotations.json": { door: /renameAnnotationKey\(oldKey, newKey\)/, wiredIn: "src/components/EditorPane.tsx" },
   "bib-review-requests.json": { door: /renameBibReviewKey\(oldKey, newKey\)/, wiredIn: "src/components/EditorPane.tsx" },
+  // The examples hook lives in the pane's example-sources host, which
+  // registers its own `bibEntry` migrator (task 2026-12-13-1801).
+  "examples.json": {
+    door: /renameSourceCitekey\(oldKey, newKey, bibKeys\)/,
+    wiredIn: "src/components/editor-layout/example-sources-host.ts",
+  },
 };
 
 describe("citekey_keyed_sidecars.json ↔ the APP's re-keyers", () => {
@@ -106,6 +217,15 @@ describe("citekey_keyed_sidecars.json ↔ the APP's re-keyers", () => {
       (body) => /renameAnnotationKey\(/.test(body) && /renameBibReviewKey\(/.test(body),
     );
     expect(sidecarMigrator, "no bibEntry migrator re-keys BOTH bib sidecars").toBeDefined();
+  });
+
+  it("every re-keyer is reached from a bibEntry migrator in the file it is wired in", () => {
+    for (const [file, { door, wiredIn }] of Object.entries(APP_REKEYERS)) {
+      if (file === "citations.json") continue; // the rename door itself, before the fan-out
+      const src = readFileSync(path.join(REPO_ROOT, wiredIn), "utf8");
+      const migrators = src.split(/registerMigrator\(\s*"bibEntry"/).slice(1);
+      expect(migrators.some((body) => door.test(body)), `${file}: ${door} is not inside a bibEntry migrator in ${wiredIn}`).toBe(true);
+    }
   });
 
   it("the rename door is not gated on the identity-cascade flag", () => {

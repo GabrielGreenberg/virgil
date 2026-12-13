@@ -198,6 +198,32 @@ def rekey_bib_review(state: Any, old: str, new: str, bib_keys: list[str] | None 
 
 
 # ---------------------------------------------------------------------------
+# examples.json (task 1678's example sources; re-keyed since task 2026-12-13-1801)
+# ---------------------------------------------------------------------------
+
+
+def rekey_example_sources(state: Any, old: str, new: str, bib_keys: list[str] | None = None) -> int:
+    """Re-point every example row whose `source.citekey` names the renamed
+    entry. A source's citekey is a CITED spelling (it may be read off a
+    `\\cite{smith2020}` inside the example), so it matches through the
+    key-equality door, as citation cards do — port of the app's
+    `renameExampleSourceCitekey` (src/lib/example-sources.ts)."""
+    import rename_citekey as RC  # lazy: RC owns the key-equality door
+
+    rows = state.get("examples") if isinstance(state, dict) else None
+    if not isinstance(rows, list) or not old or not new or old == new:
+        return 0
+    names = RC.cites_renamed_entry(old, bib_keys)
+    n = 0
+    for row in rows:
+        source = row.get("source") if isinstance(row, dict) else None
+        if isinstance(source, dict) and isinstance(source.get("citekey"), str) and names(source["citekey"]):
+            source["citekey"] = new
+            n += 1
+    return n
+
+
+# ---------------------------------------------------------------------------
 # The registry the manifest's rules resolve against
 # ---------------------------------------------------------------------------
 
@@ -215,12 +241,13 @@ def _rekey_citation_refs(state: Any, old: str, new: str, bib_keys: list[str] | N
 #: `bib_keys` (the bib's keys BEFORE the rename) feeds the key-equality door
 #: `rename_citekey.cites_renamed_entry` (task 1634) where a rule matches CITED
 #: spellings (citation cards: `\cite{smith2020}` follows a rename of
-#: `Smith2020`). The annotation and bib-review rules key the ENTRY'S own
+#: `Smith2020`), and example sources likewise. The annotation and bib-review rules key the ENTRY'S own
 #: spelling, which is `old` exactly, so they accept and ignore it.
 REKEYERS: dict[str, Callable[..., int]] = {
     "citation-refs": _rekey_citation_refs,
     "annotations": rekey_annotations,
     "bib-review": rekey_bib_review,
+    "example-sources": rekey_example_sources,
 }
 
 #: The empty state a missing file loads as (never written unless marked dirty).
@@ -228,6 +255,7 @@ EMPTY_STATE: dict[str, Callable[[], Any]] = {
     "citation-refs": lambda: {"citations": []},
     "annotations": dict,
     "bib-review": lambda: {"requests": []},
+    "example-sources": lambda: {"examples": []},
 }
 
 

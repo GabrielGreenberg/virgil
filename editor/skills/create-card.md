@@ -308,8 +308,8 @@ just decides the inputs and invokes it.
   by drafting a **new** `report`, never by overwriting the request.
 - **`example`** is **tex-only**: the example *is* a TextObject in the `.tex`
   (`\vexid{}\ex…\xe`, or `\pex` with `\vxid{}\a` rows) and exists ONLY there —
-  there is no example sidecar (`examples.json` is retired, task 726: the app
-  neither reads nor writes it). So the skill writes only the `.tex` — no sidecar
+  `examples.json` holds only per-example source metadata (task 1678), never the
+  example itself. So the skill writes only the `.tex` — no sidecar
   append, no Task (its lifecycle is "none"). It is a direct create; a `<requestId>` doesn't apply.
 
 ## Safety

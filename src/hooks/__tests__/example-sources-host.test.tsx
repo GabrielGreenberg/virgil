@@ -25,6 +25,7 @@ import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-ex
 import { useExampleSourcesHost } from "@/components/editor-layout/example-sources-host";
 import { beginDocPipeline, __resetForTests } from "@/lib/multi-window/doc-pipeline";
 import type { CitationRef } from "@/lib/types";
+import { IdentityCascade } from "@/lib/identity/identity-cascade";
 
 const editors: Editor[] = [];
 beforeEach(() => {
@@ -68,7 +69,7 @@ function mountMain(): Editor {
   return ed;
 }
 
-function host(editor: Editor | null) {
+function host(editor: Editor | null, identityCascade?: IdentityCascade) {
   return renderHook(() =>
     useExampleSourcesHost({
       docId: "doc-1678",
@@ -79,6 +80,7 @@ function host(editor: Editor | null) {
       getCitationDisplayText: (c) => c,
       addCitation: (command, id) => ({ id: id ?? "x", command, keys: [], createdAt: "" }) as CitationRef,
       writable: true,
+      identityCascade,
     }),
   );
 }
@@ -118,5 +120,38 @@ describe("example sources — the pane host", () => {
     const { result } = host(ed);
     await waitFor(() => expect(result.current.rowFor("ex01")?.source?.citekey).toBe("a"));
     await waitFor(() => expect(result.current.rowFor("gone")).toBeUndefined());
+  });
+
+  it("a citekey rename re-keys the sources that name the entry (task 2026-12-13-1801)", async () => {
+    stored = {
+      examples: [
+        { id: "ex01", source: { citekey: "kehler2002", locator: "ex.~38" } },
+      ],
+    };
+    beginDocPipeline("doc-1678");
+    const ed = mountMain();
+    const cascade = new IdentityCascade();
+    const { result } = host(ed, cascade);
+    await waitFor(() => expect(result.current.rowFor("ex01")?.source?.citekey).toBe("kehler2002"));
+    await act(async () => {
+      await cascade.runIdentityChange({
+        kind: "bibEntry",
+        renameCitekey: { oldKey: "kehler2002", newKey: "kehler2002coherence" },
+      });
+    });
+    await waitFor(() =>
+      expect(result.current.rowFor("ex01")?.source).toEqual({ citekey: "kehler2002coherence", locator: "ex.~38" }),
+    );
+    // …and the cite the card would insert names the new key, not a dangling one.
+    expect(result.current.citeCommandFor(result.current.rowFor("ex01")!.source!)).toContain("{kehler2002coherence}");
+    await waitFor(() =>
+      expect(
+        writes.some(
+          (w) =>
+            w.filename === "examples.json" &&
+            JSON.stringify(w.value).includes("kehler2002coherence"),
+        ),
+      ).toBe(true),
+    );
   });
 });

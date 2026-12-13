@@ -29,6 +29,7 @@ import {
   migrateExampleSources,
   migrateExampleSourcesFile,
   pruneExampleSources,
+  renameExampleSourceCitekey,
   sourceFromCitationCommands,
   withExampleRow,
   withExampleSource,
@@ -89,6 +90,21 @@ describe("examples.json model", () => {
     expect(pruneExampleSources(s, new Set(["b2", "a1"]))).toBe(s);
     // delete: b2 left the text.
     expect(pruneExampleSources(s, new Set(["a1"])).examples.map((r) => r.id)).toEqual(["a1"]);
+  });
+
+  it("rename (task 2026-12-13-1801): sources naming the entry follow; others and twins stay", () => {
+    let s = withExampleSource(EMPTY_EXAMPLE_SOURCES, "a1", K);
+    s = withExampleSource(s, "b2", { citekey: "Kehler2002", locator: "" }); // a case-variant cite
+    s = withExampleSource(s, "c3", { citekey: "x", locator: "" });
+    const r = renameExampleSourceCitekey(s, "kehler2002", "kehler2002c");
+    expect(r.examples.map((row) => row.source?.citekey)).toEqual(["kehler2002c", "kehler2002c", "x"]);
+    expect(exampleRowOf(r, "a1")?.source?.locator).toBe("ex.~38");
+    // An exact-case twin in the bib keeps its own source.
+    const twin = renameExampleSourceCitekey(s, "kehler2002", "k", ["kehler2002", "Kehler2002"]);
+    expect(twin.examples.map((row) => row.source?.citekey)).toEqual(["k", "Kehler2002", "x"]);
+    // No row names the key → the same state (the hook skips the write).
+    expect(renameExampleSourceCitekey(s, "nobody", "n")).toBe(s);
+    expect(renameExampleSourceCitekey(s, "x", "x")).toBe(s);
   });
 });
 

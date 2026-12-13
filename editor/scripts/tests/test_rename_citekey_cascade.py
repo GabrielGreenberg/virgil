@@ -113,6 +113,21 @@ check([r["bibKey"] for r in br["requests"]] == ["new", "new", "other"], "bibKey 
 check(br["requests"][1]["entryUid"] == "u1", "entryUid kept")
 check(CS.rekey_bib_review({}, "old", "new") == 0, "malformed state: no-op")
 
+print("\n=== example sources (task 2026-12-13-1801) ===")
+ex = {"examples": [{"id": "e1", "source": {"citekey": "old", "locator": "ex.~3"}, "note": "n"},
+                   {"id": "e2", "source": {"citekey": "OLD", "locator": ""}},
+                   {"id": "e3", "source": {"citekey": "other", "locator": ""}},
+                   {"id": "e4", "title": "pre-726 row, no source"}]}
+check(CS.rekey_example_sources(ex, "old", "new") == 2, "the exact and the case-variant source follow")
+check([r.get("source", {}).get("citekey") for r in ex["examples"]] == ["new", "new", "other", None],
+      "other sources and source-less rows untouched")
+check(ex["examples"][0] == {"id": "e1", "source": {"citekey": "new", "locator": "ex.~3"}, "note": "n"},
+      "locator and other row fields kept")
+twin = {"examples": [{"id": "e1", "source": {"citekey": "smith2020", "locator": ""}}]}
+check(CS.rekey_example_sources(twin, "Smith2020", "smith2020a", ["Smith2020", "smith2020"]) == 0,
+      "an exact-case twin in the bib keeps its own source")
+check(CS.rekey_example_sources({}, "old", "new") == 0, "malformed state: no-op")
+
 print("\n=== \\vbid binder (port of orderedVbidBindings) ===")
 bib = ("\\vbid{a1b2}\n@article{first,\n title={T}}\n\n"
        "@book{nomarker,\n title={U}}\n\n"
@@ -215,6 +230,14 @@ check(ann.get("genette1997", "").startswith("The foundational"), "annotations.js
 rows = load(sb, "bib-review-requests.json")["requests"]
 check(not any(r["bibKey"] == "grafton1997" for r in rows), "bib-review: no row left on the retired key")
 check(any(r["bibKey"] == "graftonAnthony1997" for r in rows), "bib-review: the row follows the rename")
+
+print("\n=== e2e: an example's source follows the library-sync swap (task 2026-12-13-1801) ===")
+sb = sandbox()
+dump(sb, "examples.json", {"examples": [{"id": "ex-g", "source": {"citekey": "grafton1997", "locator": "p.~5"}}]})
+r = run(APPLY, str(sb), "complete-only", json.dumps(SWAP))
+check(r.returncode == 0, f"swap exited 0 (stderr={r.stderr.strip()[:200]})")
+check(load(sb, "examples.json")["examples"][0]["source"] == {"citekey": "graftonAnthony1997", "locator": "p.~5"},
+      "examples.json: the source names the new key")
 
 print("\n=== e2e: a case-variant cite + card follow the library-sync swap (task 1634) ===")
 sb = sandbox()
