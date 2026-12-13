@@ -2525,7 +2525,8 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // ReactRenderer's initialized case through the same `queueMicrotask` path every
   // NodeView already uses on initial load — so the gate is dead weight (it also
   // never covered the warm StrictMode-reappear re-show). Mount the editor
-  // immediately; no extra frame.
+  // immediately; no extra frame. That the patch ships against the installed
+  // version AND is applied is pinned by src/__tests__/vendored-patch-census.test.ts.
   useEffect(() => {
     if (uiRestoredRef.current) return;
     if (!editor || !docHook.content || !uiStateHook.loaded) return;

@@ -15,7 +15,10 @@
 //
 // Stated limit: a handler that DELEGATES to an UPSTREAM rule (wrapper-gate's
 // `rule.handler(props)`) spells no replace verb and so is not a member — the
-// rules it wraps are covered by the core matcher patch, pinned below.
+// rules it wraps are covered by the core matcher patch
+// (`patches/@tiptap+core+3.20.5.patch`), whose "ships against the installed
+// version and is applied" pin lives in ONE owner for every patch:
+// src/__tests__/vendored-patch-census.test.ts (task 1806).
 //
 // ── DELEGATION TO A VIRGIL CREATOR (task 639) ─────────────────────────────
 // A handler may also hand the replace to a NAMED SHARED CREATOR — which is
@@ -28,7 +31,7 @@
 // door, and the handler must actually call it. The obligation moves; it is
 // never dropped.
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
   REPO_ROOT,
@@ -161,17 +164,5 @@ describe("every replacing input-rule handler asks the atom door", () => {
       .filter(({ src }) => /export function rangeHoldsOnlyText\b/.test(src))
       .map((s) => s.file);
     expect([...new Set(decls)]).toEqual(["src/lib/tiptap/typed-prose-gate.ts"]);
-  });
-
-  it("the core matcher patch ships and is applied", () => {
-    const patch = path.join(REPO_ROOT, "patches/@tiptap+core+3.20.5.patch");
-    expect(existsSync(patch)).toBe(true);
-    expect(readFileSync(patch, "utf8")).toContain("task 578");
-    const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "node_modules/@tiptap/core/package.json"), "utf8"));
-    expect(pkg.version).toBe("3.20.5");
-    for (const dist of ["dist/index.js", "dist/index.cjs"]) {
-      const src = readFileSync(path.join(REPO_ROOT, "node_modules/@tiptap/core", dist), "utf8");
-      expect(src, dist).not.toContain('node.isAtom && !node.isText ? chunk');
-    }
   });
 });

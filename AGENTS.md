@@ -251,7 +251,7 @@ CI: `compile-convergence.test.ts`, `worker-kpse-contract.test.ts`, `compile-pane
 > together by prose telling a human to re-apply them after the next `unzip -o`.
 
 Doc: [docs/agents/laws/vendored-viewers.md](docs/agents/laws/vendored-viewers.md).
-CI: `PdfView.viewerDefaults.test.ts`.
+CI: `PdfView.viewerDefaults.test.ts`, `vendored-patch-census.test.ts`.
 
 ## Style
 
