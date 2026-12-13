@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { viewOnly } from "@/lib/view-only-chrome";
 import { cardAtomEntityId } from "@/lib/tiptap/atom-registry";
 import {
   clearTransientHighlights,
@@ -13,15 +12,11 @@ import {
 } from "@/lib/tiptap/transient-highlight";
 
 /** The bib-panel cross-highlight ring on an in-editor citation. VIEW state
- *  (which entry is selected in a panel), never document content — so it is
- *  always composed with the view-only marker ({@link BIB_RING_CLASSES}). */
+ *  (which entry is selected in a panel), never document content — the ring
+ *  builder (`nodeClassTarget`) stamps the view-only marker beside it, so the
+ *  2px ring the print block's `.citation-node` flatten leaves standing does
+ *  not print (tasks 523, 1807). */
 export const CITATION_HIGHLIGHT_BIB_CLASS = "citation-highlight-bib";
-
-/** What the ring decoration stamps: its own class + the view-only marker.
- *  Needed even though the print block already flattens `.citation-node`'s
- *  background with `!important`: that flatten leaves the 2px ring standing,
- *  so the view-only marker carries it (task 523). */
-export const BIB_RING_CLASSES = viewOnly(CITATION_HIGHLIGHT_BIB_CLASS);
 
 /** The slice of a pane citation this needs: its id and the cite keys it names. */
 export interface BibHighlightCitation {
@@ -44,7 +39,7 @@ export function citationRingTargets(
   doc.descendants((node, pos) => {
     if (node.type.name !== "citation") return !node.isLeaf;
     if (ids.has(cardAtomEntityId(node))) {
-      const t = nodeClassTarget(doc, pos, BIB_RING_CLASSES);
+      const t = nodeClassTarget(doc, pos, CITATION_HIGHLIGHT_BIB_CLASS);
       if (t) out.push(t);
     }
     return false;

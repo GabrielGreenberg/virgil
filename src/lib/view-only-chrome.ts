@@ -32,16 +32,20 @@
  *    `VIEW_ONLY_ZEROED_PROPERTIES` there cannot reach anything the document
  *    renders. ONE print rule covers every present and future member.
  *
- *    The bib cross-highlight is the one member whose class lands on a DOCUMENT
- *    element (the `.citation-node` pill itself — a `Decoration.node` on the
- *    transient engine's `bib-ring` channel since task 1803, which merges the
- *    class onto the atom's own element rather than a wrapper). That is safe by a fact about the print block rather than
- *    by construction, and it is stated at the site: the block already flattens
- *    `.citation-node`'s background, border, padding and colour with
+ *    The RINGS are the members whose class lands on a DOCUMENT element: the
+ *    bib cross-highlight on the `.citation-node` pill and the active `\ref`
+ *    ring on the `.label-ref-node` chip — `Decoration.node`s on the transient
+ *    engine's `bib-ring` / `ref-ring` channels since task 1803, which merge the
+ *    class onto the atom's own element rather than a wrapper. They take the
+ *    marker from their ONE builder (`nodeClassTarget`, which stamps it itself
+ *    since task 1807 — the `\ref` ring, left to its caller, had printed). That
+ *    is safe by a fact about the print block rather than by construction,
+ *    stated once for the builder: the block already flattens `.citation-node`
+ *    and `.label-ref-node`'s background, border, padding and colour with
  *    `!important`, so the only thing the marker's zeroed properties can still
- *    reach there is the 2px ring that flatten leaves standing — which is
- *    exactly the view state being removed. A future marker on a document
- *    element owes the same argument.
+ *    reach on a ringed atom is the 2px ring that flatten leaves standing —
+ *    which is exactly the view state being removed. A future marker on a
+ *    document element owes the same argument.
  *
  *  - **PAINT ON A DOCUMENT ELEMENT** (the hover/selection/active attention
  *    chrome) → `VIEW_ONLY_ATTENTION_ATTRS`. These attributes land on the

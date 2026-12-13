@@ -171,7 +171,16 @@ export type NodeHighlightTarget = AnchorHighlightTarget;
  * The ONE builder for a ring target: `className` on the element of the node
  * at `pos`, or null when nothing is there. Callers resolve `pos` by IDENTITY
  * at paint time (a citation id, a tracked position) — never a stale one held
- * across an async gap. Pass `viewOnly(cls)` when the ring must not print.
+ * across an async gap.
+ *
+ * VIEW-ONLY BY CONSTRUCTION (task 1807): a ring is transient state, which by
+ * law never prints, so the builder stamps the view-only marker ITSELF
+ * (`viewOnly(className)`) — callers pass their bare class. It used to leave the
+ * marker to each caller, and the two callers diverged: the bib ring composed
+ * it, the active `\ref` ring did not, and printed an amber ring. Every node
+ * ring sits on an atom the print block already flattens, so the only property
+ * the marker can still reach there is the ring itself (`view-only-chrome.ts`).
+ * Pinned by `print-view-only-posture.test.ts`.
  */
 export function nodeClassTarget(
   doc: EditorState["doc"],
@@ -181,7 +190,12 @@ export function nodeClassTarget(
   if (pos < 0 || pos >= doc.content.size) return null;
   const node = doc.nodeAt(pos);
   if (!node) return null;
-  return { shape: "node", from: pos, to: pos + node.nodeSize, attrs: { class: className } };
+  return {
+    shape: "node",
+    from: pos,
+    to: pos + node.nodeSize,
+    attrs: { class: viewOnly(className) },
+  };
 }
 
 /** Any target the engine can paint. */

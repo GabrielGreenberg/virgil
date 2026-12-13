@@ -47,6 +47,8 @@
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { Schema } from "@tiptap/pm/model";
+import { nodeClassTarget } from "@/lib/tiptap/transient-highlight";
 import { join } from "node:path";
 import { cssCommentsStripped, commentsStripped, strip, trackedFiles, REPO_ROOT } from "./_source-scan";
 import {
@@ -522,7 +524,7 @@ describe("the mechanism is path-independent", () => {
   });
 });
 
-describe("the vocabulary is a leaf, and the bib ring pairs with it", () => {
+describe("the vocabulary is a leaf, and every ring pairs with it", () => {
   it("`view-only-chrome.ts` imports nothing", () => {
     // CSS cannot import TS, so the binding is this census — which means the
     // vocabulary must be reachable from every layer that paints, including the
@@ -536,16 +538,49 @@ describe("the vocabulary is a leaf, and the bib ring pairs with it", () => {
     expect(viewOnly("x")).toBe(`x ${VIEW_ONLY_CLASS}`);
   });
 
-  it("the bib cross-highlight composes the marker with its own class", () => {
-    // A `Decoration.node` built through `nodeClassTarget` (task 1803), whose
-    // class the discovered population above cannot resolve — pinned by source
-    // instead: the ring's class string is `viewOnly(...)`, and no imperative
-    // class write survives in the file (a raw add that forgot the marker
-    // prints a ring).
-    const src = commentsStripped(
+  it("the ring builder stamps the marker itself — no ring can print by a caller forgetting it", () => {
+    // Every `Decoration.node` RING is built through `nodeClassTarget` (task
+    // 1803), whose class the discovered population above cannot resolve. Task
+    // 1807: the builder used to leave the marker to each caller, and the active
+    // `\ref` ring forgot it (an amber ring on paper). Now the BUILDER composes
+    // it, so the pin is ONE assertion over the builder, not one regex per
+    // caller — and a future ring channel is covered on arrival.
+    const schema = new Schema({
+      nodes: {
+        doc: { content: "inline*" },
+        text: { group: "inline" },
+        chip: { group: "inline", inline: true, atom: true },
+      },
+    });
+    const doc = schema.node("doc", null, [schema.text("a"), schema.node("chip"), schema.text("b")]);
+    for (const cls of ["citation-highlight-bib", "label-ref-active", "any-future-ring"]) {
+      const t = nodeClassTarget(doc, 1, cls);
+      expect(t, cls).not.toBeNull();
+      const classes = String(t!.attrs.class).split(/\s+/);
+      expect(classes, cls).toContain(cls);
+      expect(classes, cls).toContain(VIEW_ONLY_CLASS);
+    }
+  });
+
+  it("no ring caller writes a class imperatively, and none double-stamps the marker", () => {
+    // A raw `classList` add on a ring file bypasses the builder (and its
+    // marker); a caller wrapping its class in `viewOnly()` is a sign it does
+    // not know the builder stamps it — harmless, but the per-caller habit this
+    // census retired. Population: every source file calling the builder.
+    const callers = trackedFiles("src", /\.tsx?$/).filter(
+      (f) =>
+        !f.includes("__tests__") &&
+        !f.endsWith("src/lib/tiptap/transient-highlight.ts") &&
+        /\bnodeClassTarget\(/.test(commentsStripped(readFileSync(f, "utf8"))),
+    );
+    expect(callers.length).toBeGreaterThanOrEqual(2);
+    for (const f of callers) {
+      const src = commentsStripped(readFileSync(f, "utf8"));
+      expect(src, f).not.toMatch(/nodeClassTarget\([^)]*viewOnly\(/);
+    }
+    const bib = commentsStripped(
       readFileSync(join(REPO_ROOT, "src/components/editor-layout/bib-citation-highlight.ts"), "utf8"),
     );
-    expect(src).toMatch(/viewOnly\(\s*CITATION_HIGHLIGHT_BIB_CLASS\s*\)/);
-    expect(src).not.toMatch(/classList\./);
+    expect(bib).not.toMatch(/classList\./);
   });
 });

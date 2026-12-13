@@ -95,7 +95,10 @@ The Bibliography-selection ring (`citation-highlight-bib`) and the active `\ref`
 `bib-ring` and `ref-ring`, one per owner so neither's clear erases the other — built through the ONE
 ring builder `nodeClassTarget(doc, pos, className)` in
 [transient-highlight.ts](../../../src/lib/tiptap/transient-highlight.ts), with `pos` resolved by
-identity at paint time (citation id; the popover's tracked position).
+identity at paint time (citation id; the popover's tracked position). The builder stamps the
+print marker itself (`viewOnly(className)`, task 1807) — a ring is transient state, so it is
+view-only BY CONSTRUCTION; left to each caller, the `\ref` ring forgot it and printed. Pinned by
+`print-view-only-posture.test.ts` → "the ring builder stamps the marker itself".
 
 CI: `transient-highlight-guardrail.test.ts` → "no raw paint on PM-owned DOM" — a local-flow census
 that flags `classList.add|toggle` / `setAttribute` through any binding initialised from one of those
