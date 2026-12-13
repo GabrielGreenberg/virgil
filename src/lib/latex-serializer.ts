@@ -16,7 +16,7 @@ import {
 } from "@/lib/node-attr-sets";
 import { emitMarker, VIRGIL_MARKERS } from "@/lib/latex-markers";
 import { buildFigureEnvBody } from "@/lib/figures/env-body";
-import { commentBodyForEmit } from "@/lib/latex-comment-body";
+import { emitLatexCommentBlock } from "@/lib/latex-comment-body";
 import { graphicsCommandEnd } from "@/lib/figures/parse-attrs";
 import {
   CARD_ATOMS,
@@ -59,6 +59,7 @@ import {
   emitDisplayMath,
   wrapVerbatimEnvBody,
   TEX_BLOCK_END_ESCAPE,
+  HARD_BREAK_LATEX,
 } from "@/lib/latex-lexer";
 import type { BibFamily } from "@/lib/bib-family";
 import { classifyCiteFamily, foldFamilies } from "@/lib/bib-family";
@@ -954,7 +955,7 @@ function serializeNode(node: JSONContent, suppressChildUuids = false, listDepth 
       const text = serializeMarklessTextBody(node.content);
       // The body is the BYTES AFTER `%`, verbatim (task 990) — no injected
       // space, so `%%%% Banner`, `%TODO` and `%   indented` leave as they came.
-      return `%${commentBodyForEmit(text)}${anchor}\n`;
+      return emitLatexCommentBlock(text, anchor);
     }
 
     case "citation": {
@@ -994,7 +995,7 @@ function serializeNode(node: JSONContent, suppressChildUuids = false, listDepth 
       return "";
 
     case "hardBreak":
-      return "\\\\\n";
+      return HARD_BREAK_LATEX;
 
     case "text":
       // A text node reaching the BLOCK walk is a malformed model — text lives
