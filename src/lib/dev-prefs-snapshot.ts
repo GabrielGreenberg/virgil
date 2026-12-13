@@ -18,6 +18,13 @@
  *    key and is stamped in `blobSavedAt`; a blob absent from the POST is KEPT
  *    with its older stamp. A claim starts fresh: a legacy file's blobs have no
  *    provenance, so none of them survive into the owner's snapshot.
+ *  - **Absent ≡ empty for a sparse store (task 1808).** A blob posted as
+ *    `null` — the mirror's word for "the owner's storage holds nothing" for a
+ *    row declaring `absentMeans: "empty"` — is stored as `{}` and re-stamped.
+ *    Keeping the old blob instead (the rule above, applied to a key the sparse
+ *    write REMOVED on reset) let every promote tick revert a source default to
+ *    the owner's pre-reset value. `null` for any other key is ignored (kept),
+ *    and a key the POST does not mention at all is still KEPT (older mirrors).
  *  - Only registry keys (`MIRRORABLE_STORAGE_KEYS`) are accepted.
  *
  * File shape: the blobs stay at the TOP level keyed by storage key (what the
@@ -25,7 +32,7 @@
  * `blobSavedAt`.
  */
 
-import { MIRRORABLE_STORAGE_KEYS } from "./dev-prefs-registry";
+import { ABSENT_MEANS_EMPTY_KEYS, MIRRORABLE_STORAGE_KEYS } from "./dev-prefs-registry";
 
 /** The body the mirror POSTs. */
 export interface SnapshotPost {
@@ -84,7 +91,14 @@ export function applySnapshotPost(
     !claimed && isPlainObject(base.blobSavedAt) ? { ...base.blobSavedAt } : {};
   for (const key of MIRRORABLE_STORAGE_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(blobs, key)) continue;
-    base[key] = blobs[key];
+    const posted = blobs[key];
+    if (posted === null) {
+      if (!ABSENT_MEANS_EMPTY_KEYS.has(key)) continue;
+      base[key] = {};
+      stamps[key] = now;
+      continue;
+    }
+    base[key] = posted;
     stamps[key] = now;
   }
   return {

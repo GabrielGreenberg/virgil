@@ -72,6 +72,89 @@ describe("per-blob merge, never replace (task 1487)", () => {
   });
 });
 
+describe("absent ≡ empty for a sparse store (task 1808)", () => {
+  const TRANSFORMS = "virgil-editor-transforms";
+
+  it("a null editor blob is stored as {} and re-stamped", () => {
+    const file = written(
+      applySnapshotPost(null, { source: "A", blobs: { [EDITOR]: { fontSize: 17 }, [TRANSFORMS]: { hue: 40 } } }, T1),
+    );
+    const next = written(applySnapshotPost(file, { source: "A", blobs: { [EDITOR]: null, [TRANSFORMS]: null } }, T2));
+    expect(next[EDITOR]).toEqual({});
+    expect(next[TRANSFORMS]).toEqual({});
+    expect(next.blobSavedAt).toMatchObject({ [EDITOR]: T2, [TRANSFORMS]: T2 });
+  });
+
+  it("a POST that omits the key still keeps the old blob (older mirrors — the 1487 leg)", () => {
+    const file = written(applySnapshotPost(null, { source: "A", blobs: { [EDITOR]: { fontSize: 17 } } }, T1));
+    const next = written(applySnapshotPost(file, { source: "A", blobs: { [VIEW]: {} } }, T2));
+    expect(next[EDITOR]).toEqual({ fontSize: 17 });
+    expect(next.blobSavedAt).toMatchObject({ [EDITOR]: T1 });
+  });
+
+  it("null for a store whose absence means 'never written' keeps the old blob", () => {
+    const file = written(applySnapshotPost(null, { source: "A", blobs: { [VIEW]: { x: 1 } } }, T1));
+    const next = written(applySnapshotPost(file, { source: "A", blobs: { [VIEW]: null } }, T2));
+    expect(next[VIEW]).toEqual({ x: 1 });
+    expect(next.blobSavedAt).toMatchObject({ [VIEW]: T1 });
+  });
+
+  it("every registry row declares what absence means, and rows sharing a key agree", () => {
+    const byKey = new Map<string, string>();
+    for (const row of devPrefsRegistry.promotable as Array<{ id: string; storageKey: string; absentMeans?: string }>) {
+      expect(["empty", "unknown"], row.id).toContain(row.absentMeans);
+      const prior = byKey.get(row.storageKey);
+      if (prior) expect(row.absentMeans, row.id).toBe(prior);
+      byKey.set(row.storageKey, row.absentMeans!);
+    }
+  });
+
+  it("an emptied editor + transforms snapshot promotes NO change, even where a source default moved", () => {
+    const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "virgil-promote-1808-"));
+    try {
+      const files = new Set<string>([
+        "src/lib/dev-prefs-registry.json",
+        "src/app/globals.css",
+        ...devPrefsRegistry.promotable.map((e) => e.defaultsFile),
+      ]);
+      for (const rel of files) {
+        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        fs.copyFileSync(path.join(REPO, rel), path.join(root, rel));
+      }
+      // Model the incident: the owner's LAST non-empty blob held an old value
+      // and a tint; the source default has since moved. After his reset the
+      // mirror posts null → the snapshot holds {} — and nothing may revert.
+      const rel = "src/hooks/usePreferences.defaults.json";
+      const stale = written(
+        applySnapshotPost(null, { source: "A", blobs: { [EDITOR]: { editorFontSize: 1.4 }, [TRANSFORMS]: { hue: 90 } } }, T1),
+      );
+      const emptied = written(applySnapshotPost(stale, { source: "A", blobs: { [EDITOR]: null, [TRANSFORMS]: null } }, T2));
+      const snap = path.join(root, "snapshot.json");
+      // Non-vacuity: the pre-reset blob WOULD revert the file.
+      fs.writeFileSync(snap, JSON.stringify(stale));
+      const dry = spawnSync(
+        process.execPath,
+        [path.join(REPO, "tools/promote-defaults.mjs"), "--root", root, "--snapshot", snap, "--dry-run"],
+        { encoding: "utf8" },
+      );
+      expect(dry.stdout).toMatch(/Would update src\/hooks\/usePreferences\.defaults\.json/);
+      fs.writeFileSync(snap, JSON.stringify(emptied));
+      const before = fs.readFileSync(path.join(root, rel), "utf8");
+      const run = spawnSync(
+        process.execPath,
+        [path.join(REPO, "tools/promote-defaults.mjs"), "--root", root, "--snapshot", snap],
+        { encoding: "utf8" },
+      );
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).not.toMatch(/snapshot has no virgil-editor/);
+      expect(fs.readFileSync(path.join(root, rel), "utf8")).toBe(before);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("promoter reports a missing blob by name (task 1487)", () => {
   const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 

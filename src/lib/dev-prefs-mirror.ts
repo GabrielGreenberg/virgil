@@ -23,7 +23,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { MIRRORABLE_STORAGE_KEYS } from "./dev-prefs-registry";
+import { ABSENT_MEANS_EMPTY_KEYS, MIRRORABLE_STORAGE_KEYS } from "./dev-prefs-registry";
 import { readFlag } from "./feature-flags";
 import type { SnapshotPost } from "./dev-prefs-snapshot";
 import {
@@ -49,10 +49,24 @@ function sourceId(): string | null {
   }
 }
 
+/**
+ * The blobs this profile POSTs. An ABSENT key is reported by its registry
+ * row's `absentMeans` (task 1808): a SPARSE store (`"empty"` — task 1308
+ * removes an all-default blob) posts `null`, "the owner's storage holds
+ * nothing", which the snapshot stores as `{}`; omitting it instead would let
+ * the snapshot keep the pre-reset blob and every promote tick revert a source
+ * default to it. A store whose absence means only "never written" is omitted.
+ * A CORRUPT blob is always omitted, never nulled — a parse failure must not
+ * wipe the snapshot.
+ */
 function snapshot(): Record<string, unknown> | null {
   const out: Record<string, unknown> = {};
   for (const key of MIRRORABLE_STORAGE_KEYS) {
     const raw = localStorage.getItem(key);
+    if (raw === null) {
+      if (ABSENT_MEANS_EMPTY_KEYS.has(key)) out[key] = null;
+      continue;
+    }
     if (!raw) continue;
     try {
       const parsed: unknown = JSON.parse(raw);
