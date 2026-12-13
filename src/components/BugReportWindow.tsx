@@ -47,6 +47,8 @@ import { imagesFromClipboard } from "@/lib/transfer-files";
 import { useBugReportFolder } from "@/hooks/useBugReportFolder";
 import { ensureReadWritePermission } from "@library/lib/library-folder";
 import { useMirroredDraft } from "@/lib/cross-window-storage";
+import { CloseIcon } from "@/components/icons/CloseIcon";
+import { CheckIcon } from "@/components/icons/CheckIcon";
 
 const DRAFT_KEY = "virgil:bug-report-draft";
 const MACHINE_KEY = "virgil:bug-report-machine";
@@ -92,9 +94,7 @@ function BugReportHeader({ onClose }: { onClose: () => void }) {
         className="iconbtn-md"
         {...iconHint({ label: "Close" })}
       >
-        <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <path d="M3 3l8 8M11 3l-8 8" />
-        </svg>
+        <CloseIcon size={16} />
       </button>
     </div>
   );
@@ -391,9 +391,7 @@ export default function BugReportWindow({
                       className="focus-ring absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-[var(--surface)] border border-edge-subtle text-ink-muted hover:text-ink-body flex items-center justify-center"
                       {...iconHint({ label: `Remove screenshot ${i + 1}` })}
                     >
-                      <svg width="8" height="8" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M3 3l8 8M11 3l-8 8" />
-                      </svg>
+                      <CloseIcon size={10} />
                     </button>
                   </div>
                 ))}
@@ -448,9 +446,7 @@ export default function BugReportWindow({
       {state.kind === "ready" && phase === "sent" && (
         <div className="px-5 py-6 space-y-3">
           <div className="flex items-center gap-2 text-sm text-ink-body">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--status-ok)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
+            <CheckIcon size={16} className="text-[var(--status-ok)]" />
             <span className="font-medium">Report written</span>
           </div>
           <p className="text-xs text-ink-subtle">
