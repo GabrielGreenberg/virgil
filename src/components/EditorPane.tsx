@@ -2454,6 +2454,17 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // isn't supplied; the Reader supplies its own (UUID-tagged +
   // sidecar-aware parse) so that path stays unchanged.
   const docHook = useDocument();
+  // Task 1799 (d): the document's write path is attached when the editor is
+  // READY, not at its first update — a clean, just-opened (or just-reloaded)
+  // doc can then persist an anchor commit / preamble flush without a keystroke.
+  const attachDocEditor = docHook.attachEditor;
+  const handleEditorReadyForDoc = useCallback(
+    (ed: Editor) => {
+      attachDocEditor(ed);
+      handleEditorReady(ed);
+    },
+    [attachDocEditor, handleEditorReady],
+  );
 
   // Keep-alive inertness (multi-doc): a warm/hidden pane must not arm its
   // background autosave. The pane stays mounted while hidden (display:none), so
@@ -8267,7 +8278,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
                     }}
                     highlightRange={effectiveHighlightRange}
                     editable={editable}
-                    onEditorReady={handleEditorReady}
+                    onEditorReady={handleEditorReadyForDoc}
                     onCitationDrop={handleCitationDrop}
                     anchoredUuidsRef={anchoredUuidsRef}
                     onBlockAbsorbedRef={onBlockAbsorbedRef}

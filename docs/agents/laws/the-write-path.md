@@ -2757,3 +2757,20 @@ the same document, and stays undoable.
 
 CI: `useDocument.reload-replaces.test.ts` (behaviour legs + a source pin that
 the host keys the editor on the generation).
+
+### The reload edge (task 1799)
+
+A reload is ONE synchronous edge, not a replacement published across the disk
+read. `useDocument.refetch` retires the outgoing editor's write path BEFORE any
+await (debounce cancelled, `editorRef`/`latestContentRef` nulled, the retired
+editor remembered so its late `onUpdate`s are ignored), bumps a WRITE
+GENERATION that fences every in-flight `save` (an overtaken landing moves no
+baseline, channel or mirror), and DRAINS in-flight writes before it reads. A
+failed read hands the write path back and re-arms what was armed. "Is anything
+unsaved?" is decided at CLICK time: `reloadFromDisk` reads the live
+unsaved-work getter and, if dirty, takes the conflict's take-disk door (both
+sides archived first), never the last poll's severity. The editor is attached
+on READY (`attachEditor`), not on its first update. Pinned by
+`useDocument.reload-replaces.test.ts` and
+`disk-watcher-reload-click-time.test.tsx`. Residual: the banner's copy still
+flips change→conflict only on the next poll (the click is now safe either way).

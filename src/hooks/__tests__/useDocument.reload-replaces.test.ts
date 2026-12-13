@@ -316,3 +316,210 @@ describe("useDocument reload = document replacement (task 1676)", () => {
     expect(tag).toMatch(/key=\{docHook\.contentGeneration\}/);
   });
 });
+
+// TASK 1799 — the reload is ONE synchronous edge plus a generation fence. Until
+// 1799 the old editor's write path was retired only after the disk read
+// resolved, while the caller's `clearChanges()` had already lifted the
+// autosave pause — so the whole read was a window in which the armed debounce
+// wrote the pre-reload text over the disk version the user had just chosen.
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("the reload is one synchronous edge (task 1799)", () => {
+  it("an armed debounce + a keystroke into the old editor DURING the read write nothing", async () => {
+    vi.useFakeTimers();
+    try {
+      mockRead.mockResolvedValueOnce({ content: SAMPLE_CONTENT, editorState: {} });
+      const { result } = renderHook(() => useDocument(), {
+        wrapper: withPipeline("doc-1"),
+      });
+      await act(async () => {
+        await vi.runOnlyPendingTimersAsync();
+      });
+      // Conflict posture: the paused autosave re-arms itself.
+      unresolved = true;
+      const old = destroyable(SAMPLE_CONTENT);
+      act(() => {
+        result.current.onUpdate(old.editor);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(mockWrite).not.toHaveBeenCalled();
+
+      // The user takes the disk side; the read is slow.
+      const read = deferred<{ content: JSONContent; editorState: object }>();
+      mockRead.mockReturnValueOnce(read.promise);
+      let reloading!: Promise<void>;
+      act(() => {
+        reloading = docActions!.reload() as Promise<void>;
+      });
+      // `clearChanges()` already lifted the pause (the provider runs it before
+      // the reload) — and the user keeps typing into the still-mounted editor.
+      unresolved = false;
+      act(() => {
+        result.current.onUpdate(old.editor);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(mockWrite).not.toHaveBeenCalled();
+
+      await act(async () => {
+        read.resolve({ content: DISK_CONTENT, editorState: {} });
+        await reloading;
+      });
+      expect(result.current.contentGeneration).toBe(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(mockWrite).not.toHaveBeenCalled();
+      expect(docsWithUnlandedWork()).not.toContain("doc-1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a write already in flight is DRAINED before the read, and its landing does not move the reload's baseline", async () => {
+    vi.useFakeTimers();
+    try {
+      mockRead.mockResolvedValueOnce({ content: SAMPLE_CONTENT, editorState: {} });
+      const { result } = renderHook(() => useDocument(), {
+        wrapper: withPipeline("doc-1"),
+      });
+      await act(async () => {
+        await vi.runOnlyPendingTimersAsync();
+      });
+      const old = destroyable(SAMPLE_CONTENT);
+      const write = deferred<{ landed: true }>();
+      mockWrite.mockReturnValueOnce(write.promise);
+      act(() => {
+        result.current.onUpdate(old.editor);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(mockWrite).toHaveBeenCalledTimes(1);
+
+      mockRead.mockResolvedValueOnce({ content: DISK_CONTENT, editorState: {} });
+      let reloading!: Promise<void>;
+      act(() => {
+        reloading = docActions!.reload() as Promise<void>;
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      // The read waits for the write the edge overtook.
+      expect(mockRead).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        write.resolve({ landed: true });
+        await reloading;
+      });
+      expect(mockRead).toHaveBeenCalledTimes(2);
+      expect(result.current.content).toEqual(DISK_CONTENT);
+
+      // The baseline is the READ: an anchor commit on the new editor holding
+      // exactly the disk model is a duplicate and writes nothing.
+      const fresh = destroyable(DISK_CONTENT);
+      act(() => {
+        result.current.attachEditor(fresh.editor);
+      });
+      act(() => {
+        result.current.flushAnchorCommit();
+      });
+      expect(mockWrite).toHaveBeenCalledTimes(1);
+      expect(docsWithUnlandedWork()).not.toContain("doc-1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a FAILED read hands the write path back: an anchor commit still writes", async () => {
+    vi.useFakeTimers();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mockRead.mockResolvedValueOnce({ content: SAMPLE_CONTENT, editorState: {} });
+      const { result } = renderHook(() => useDocument(), {
+        wrapper: withPipeline("doc-1"),
+      });
+      await act(async () => {
+        await vi.runOnlyPendingTimersAsync();
+      });
+      const live = destroyable(AFTER_RELOAD_EDIT);
+      act(() => {
+        result.current.attachEditor(live.editor);
+      });
+      mockRead.mockRejectedValueOnce(new Error("permission lapsed"));
+      await act(async () => {
+        await docActions!.reload();
+      });
+      expect(result.current.contentGeneration).toBe(0);
+      act(() => {
+        result.current.flushAnchorCommit();
+      });
+      expect(mockWrite).toHaveBeenCalledTimes(1);
+      expect(mockWrite.mock.calls[0][1]).toEqual(AFTER_RELOAD_EDIT);
+      // …and a keystroke from it is honoured again (no longer "retired").
+      act(() => {
+        result.current.onUpdate(live.editor);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(mockWrite).toHaveBeenCalledTimes(2);
+    } finally {
+      err.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("post-reload, an anchor commit before any edit WRITES (editor attached on ready, not first update)", async () => {
+    vi.useFakeTimers();
+    try {
+      mockRead.mockResolvedValueOnce({ content: SAMPLE_CONTENT, editorState: {} });
+      const { result } = renderHook(() => useDocument(), {
+        wrapper: withPipeline("doc-1"),
+      });
+      await act(async () => {
+        await vi.runOnlyPendingTimersAsync();
+      });
+      mockRead.mockResolvedValueOnce({ content: DISK_CONTENT, editorState: {} });
+      await act(async () => {
+        await docActions!.reload();
+      });
+      // The new editor mounts; a re-anchor lands on a paragraph whose UUID
+      // the disk model lacks (the RC3 gap) — the live model differs from disk.
+      const fresh = destroyable(AFTER_RELOAD_EDIT);
+      act(() => {
+        result.current.attachEditor(fresh.editor);
+      });
+      act(() => {
+        result.current.flushAnchorCommit();
+      });
+      expect(mockWrite).toHaveBeenCalledTimes(1);
+      expect(mockWrite.mock.calls[0][1]).toEqual(AFTER_RELOAD_EDIT);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(docsWithUnlandedWork()).not.toContain("doc-1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the pane attaches the document's editor from its ready callback (source pin)", () => {
+    const pane = readFileSync(
+      resolve(__dirname, "../../components/EditorPane.tsx"),
+      "utf8",
+    );
+    expect(pane).toMatch(/attachDocEditor\(ed\)/);
+    expect(pane).toMatch(/onEditorReady=\{handleEditorReadyForDoc\}/);
+  });
+});

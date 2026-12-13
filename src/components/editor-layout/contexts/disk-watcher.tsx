@@ -92,7 +92,9 @@ export interface DiskWatcherContextValue {
    * "Reload from disk": optimistically clear the watcher's change ledger, THEN
    * run the registered `refetch()`. The load path re-baselines the disk ledger
    * so the next poll reads clean. Resolves once `refetch()` settles. No-op (just
-   * the optimistic clear) if no doc has registered a reload yet.
+   * the optimistic clear) if no doc has registered a reload yet. If the doc
+   * holds unsaved work AT CLICK TIME (task 1799), it takes the conflict's
+   * take-disk door instead — both sides archived first.
    */
   reloadFromDisk: () => Promise<void>;
   /**
@@ -318,50 +320,69 @@ export function DiskWatcherProvider({
     };
   }, []);
 
-  const value = useMemo<DiskWatcherContextValue>(
-    () => ({
+  const value = useMemo<DiskWatcherContextValue>(() => {
+    // The disk side of a resolution — ONE body for both severities, so the
+    // 'change' Reload and the conflict's "take disk" can never come to
+    // disagree about what "load the disk version" does: optimistic clear,
+    // refetch (which retires the old editor's write path on its own first,
+    // synchronous edge — task 1799), then the delimiters event.
+    const takeDisk = async (actions: DocConflictActions | undefined) => {
+      watcher.clearChanges();
+      await (actions?.reload ?? (() => {}))();
+      // The reload replaced in-memory content from disk; an open code
+      // pane's delimiter closure is now stale — tell it to re-read the
+      // disk preamble/postamble and resync (no code pane → free no-op).
+      dispatchTexDelimitersChanged(docId);
+    };
+    // The CONFLICT doors (task 364). Both sides are archived first and the
+    // ORDER lives in the resolution SSOT, never here — this closure only
+    // supplies the ports, resolved for the ACTIVE doc. A doc with no
+    // registered actions declines (`null`) rather than reporting a resolution
+    // that never happened.
+    const resolveConflict = async (
+      choice: ConflictChoice,
+    ): Promise<ConflictOutcome | null> => {
+      const actions = docActions.current.get(docId);
+      if (!actions) return null;
+      return resolveExternalConflict(choice, {
+        archive: actions.archiveSides,
+        acknowledge: () => watcher.acknowledge(),
+        keepMine: actions.keepMine,
+        takeDisk: () => takeDisk(actions),
+      });
+    };
+    return {
       watcher,
       activeDocId: docId,
       registerUnsavedGetter,
       registerDocActions,
-      // Optimistic clear THEN the ACTIVE doc's registered refetch: clearing
-      // first hides the badge immediately; the refetch re-baselines the disk
-      // ledger on load so the next poll reads clean. `watcher.clearChanges()` is
-      // sync; we await the refetch so callers can disable UI until the reload
-      // settles. Reading `get(docId)` (not last-writer-wins) guarantees the
-      // badge's Reload drives the active doc, never a warm one.
+      // Reading `get(docId)` (not last-writer-wins) guarantees the badge's
+      // Reload drives the active doc, never a warm one.
+      //
+      // TASK 1799 — "is anything unsaved?" is decided at CLICK time, on the
+      // live unsaved-work getter, never on the severity the last poll (up to
+      // `DEFAULT_POLL_MS` old) computed. The 'change' tier's copy promises
+      // nothing here is unsaved; text typed since that poll makes the promise
+      // false, and a bare reload would discard it with no `.history` copy. A
+      // dirty doc therefore takes the CONFLICT's disk door — both sides
+      // archived first — which is the same reload with its net.
       reloadFromDisk: async () => {
-        watcher.clearChanges();
-        await (docActions.current.get(docId)?.reload ?? (() => {}))();
-        // The reload replaced in-memory content from disk; an open code
-        // pane's delimiter closure is now stale — tell it to re-read the
-        // disk preamble/postamble and resync (no code pane → free no-op).
-        dispatchTexDelimitersChanged(docId);
-      },
-      // The CONFLICT doors (task 364). Both sides are archived first and the
-      // ORDER lives in the resolution SSOT, never here — this closure only
-      // supplies the ports, resolved for the ACTIVE doc exactly as
-      // `reloadFromDisk` does. A doc with no registered actions declines
-      // (`null`) rather than reporting a resolution that never happened.
-      resolveConflict: async (choice) => {
         const actions = docActions.current.get(docId);
-        if (!actions) return null;
-        return resolveExternalConflict(choice, {
-          archive: actions.archiveSides,
-          acknowledge: () => watcher.acknowledge(),
-          keepMine: actions.keepMine,
-          // The disk side reuses the SAME reload path the 'change' severity
-          // takes — optimistic clear, refetch, delimiters event — so the two
-          // severities can never come to disagree about what "load the disk
-          // version" does.
-          takeDisk: async () => {
-            watcher.clearChanges();
-            await actions.reload();
-            dispatchTexDelimitersChanged(docId);
-          },
-        });
+        const dirty = unsavedGetters.current.get(docId)?.() ?? false;
+        if (actions && dirty) {
+          const outcome = await resolveConflict("take-disk");
+          if (outcome && !outcome.archive) {
+            console.warn(
+              "[virgil] reload over unsaved edits: the archive net was not taken",
+            );
+          }
+          return;
+        }
+        await takeDisk(actions);
       },
-    }),
+      resolveConflict,
+    };
+  },
     [watcher, docId, registerUnsavedGetter, registerDocActions],
   );
 
