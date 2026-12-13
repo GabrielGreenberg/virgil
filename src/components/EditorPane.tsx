@@ -1689,12 +1689,19 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       isAnchorIdLive: (a) => !!state && hasLiveAnchor(state, a),
     };
   }, []);
+  // The Archive store is read here (task 1805), so it is mounted above the
+  // settle door: its orphan sweeps park links like every carrying store's.
+  const archiveHookRaw = useArchive(docId);
+  const archiveSettleDormancy = archiveHookRaw.settleDormancy;
   const settleDormantStores = useCallback(
     (restorable: IsPassageRestorable) => {
       const live = dormancyLiveness();
       for (const store of Object.values(dormantStores)) store.settle(restorable, live);
+      // The Archive is not a carrying store, but its orphan sweeps park links
+      // in history holdings too (task 1805) — finalise them on the same edge.
+      archiveSettleDormancy(restorable, live);
     },
-    [dormancyLiveness, dormantStores],
+    [dormancyLiveness, dormantStores, archiveSettleDormancy],
   );
   // Per-family deps bag for the shared `pending-change-actions` sequence. Built
   // fresh at ACTION time (a click) so it reads the live cards; its `useCallback`
@@ -2264,7 +2271,6 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     appendTodos: todosHook.appendItems,
     relinkRequests: aiRequestsHook.relinkRequests,
   });
-  const archiveHookRaw = useArchive(docId);
   // Archive's delete rides the SAME executor as the five siblings above (task
   // 974). `lifecycle.delete: false` on its registry row is R18 — archive does
   // not CASCADE when its anchor paragraph is deleted — and says nothing about a

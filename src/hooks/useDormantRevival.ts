@@ -77,13 +77,24 @@ export interface DormantDoors {
   putRecord: (id: string, image: CardImage | null) => void;
 }
 
-export function useDormantRevival<S, C extends DormantCardShape>(
+/**
+ * The REVIVAL half alone (task 1805): the insert-driven reviver plus the
+ * `settle` door, for a store that holds anchored cards but is NOT a carrying
+ * store — the Archive. Its snippets never travel with a passage (no `carry`,
+ * no `useAnchorsArchived`, no `useHoldingReleased`: those set the card-level
+ * "archived with its text", which on a snippet would read as RETIRED), yet
+ * its orphan sweeps park links in task 1672's `departed:` holdings exactly as
+ * every sibling's do — so it needs the half that wakes a parked link when an
+ * Undo brings its target back, and the half that finalises one at load.
+ * `useDormantRevival` composes this; nothing is duplicated.
+ */
+export function useLinkRevival<S, C extends DormantCardShape>(
   docId: string | null,
   update: (updater: (prev: S) => S) => void,
   state: S,
   selectCards: (state: S) => readonly C[],
   mapCards: (state: S, next: C[]) => S,
-): DormantDoors {
+): { settle: SettleDormancy } {
   // No refs: `useAnchorsRevived` already re-points its listener at the latest
   // handler every render, so this closure always reads the current state.
   useAnchorsRevived(docId, (detail) => {
@@ -105,6 +116,36 @@ export function useDormantRevival<S, C extends DormantCardShape>(
       return changed ? mapCards(prev, next) : prev;
     });
   });
+
+  const io = useRef({ update, selectCards, mapCards, state });
+  io.current = { update, selectCards, mapCards, state };
+  const settle = useCallback<SettleDormancy>((restorable, live) => {
+    // Loader invariant (`useReconcileModeAAnchors`): decide off the latest
+    // rendered cards and write only when something is stranded — a store
+    // with nothing dormant (or not loaded yet) sees no `update()` at all.
+    const { update: write, selectCards: select, mapCards: map, state: cur } = io.current;
+    if (!select(cur).some((c) => settleDormancy(c, restorable, live) !== c)) return;
+    write((prev) => {
+      let changed = false;
+      const next = select(prev).map((c) => {
+        const r = settleDormancy(c, restorable, live);
+        if (r !== c) changed = true;
+        return r;
+      });
+      return changed ? map(prev, next) : prev;
+    });
+  }, []);
+  return { settle };
+}
+
+export function useDormantRevival<S, C extends DormantCardShape>(
+  docId: string | null,
+  update: (updater: (prev: S) => S) => void,
+  state: S,
+  selectCards: (state: S) => readonly C[],
+  mapCards: (state: S, next: C[]) => S,
+): DormantDoors {
+  const { settle } = useLinkRevival(docId, update, state, selectCards, mapCards);
 
   // The WRITE half (task 1194) — the archive capture's door into this kind's
   // state. Same `update` / select / map the reviver uses, so making a link
@@ -165,17 +206,6 @@ export function useDormantRevival<S, C extends DormantCardShape>(
   );
   const release = useCallback<ReleaseSnippet>(
     (snippetId) => mapEach((c) => releaseFromSnippet(c, snippetId)),
-    [mapEach],
-  );
-  const settle = useCallback<SettleDormancy>(
-    (restorable, live) => {
-      // Loader invariant (`useReconcileModeAAnchors`): decide off the latest
-      // rendered cards and write only when something is stranded — a store
-      // with nothing dormant (or not loaded yet) sees no `update()` at all.
-      const { selectCards: select, state: cur } = io.current;
-      const stranded = select(cur).some((c) => settleDormancy(c, restorable, live) !== c);
-      if (stranded) mapEach((c) => settleDormancy(c, restorable, live));
-    },
     [mapEach],
   );
   return useMemo(
