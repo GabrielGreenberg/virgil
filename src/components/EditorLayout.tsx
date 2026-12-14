@@ -2847,7 +2847,9 @@ export default function EditorLayout() {
   }
 
   // Error badge count — read from the per-doc owner (EditorPane) via paneState.
-  const errorCount = paneState?.latexErrors.length ?? 0;
+  // The UNDISMISSED list (task 1817): a dismissed error is hidden everywhere,
+  // so the collapsed rail's red badge must not count it either.
+  const errorCount = paneState?.visibleLatexErrors.length ?? 0;
   // Render helpers (renderPanelWithChrome / renderPanelInner / renderPanelColumn)
   // moved into EditorPane along with the panel mount itself. The icon
   // strip (and its `leftStripItems` / `rightStripItems` derivation) also

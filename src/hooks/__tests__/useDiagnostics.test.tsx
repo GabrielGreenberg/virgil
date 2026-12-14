@@ -215,6 +215,43 @@ describe("useDiagnostics", () => {
     expect(result.current.dismissedErrorIds).toBe(before);
   });
 
+  it("visibleLatexErrors is the undismissed list, derived once (task 1817)", () => {
+    const e1 = lintErr(1, "one");
+    const e2 = lintErr(4, "two");
+    const e3 = lintErr(6, "three");
+    MOCK_LINT_ERRORS = [e1, e2, e3];
+    // Stable options: an unrelated re-render must not re-identify the inputs.
+    const opts = baseOptions();
+    const { result, rerender } = renderHook(() => useDiagnostics(opts));
+    // Nothing dismissed → the SAME array as allLatexErrors (no re-identify).
+    expect(result.current.visibleLatexErrors).toBe(result.current.allLatexErrors);
+    expect(result.current.visibleLatexErrors).toHaveLength(3);
+
+    act(() => {
+      result.current.dismissError(e2.id);
+    });
+    expect(result.current.visibleLatexErrors.map((e) => e.id)).toEqual([e1.id, e3.id]);
+    // Identity-stable across an unrelated re-render (inputs unchanged).
+    const allBefore = result.current.allLatexErrors;
+    const before = result.current.visibleLatexErrors;
+    rerender();
+    expect(result.current.allLatexErrors).toBe(allBefore);
+    expect(result.current.visibleLatexErrors).toBe(before);
+
+    act(() => {
+      result.current.dismissError(e1.id);
+      result.current.dismissError(e3.id);
+    });
+    expect(result.current.visibleLatexErrors).toHaveLength(0);
+    // allLatexErrors still carries the total (the panel's "N dismissed" line).
+    expect(result.current.allLatexErrors).toHaveLength(3);
+
+    act(() => {
+      result.current.restoreDismissedErrors();
+    });
+    expect(result.current.visibleLatexErrors).toHaveLength(3);
+  });
+
   it("dismissError does NOT clear a non-matching selection", () => {
     const e1 = lintErr(1, "one");
     const e2 = lintErr(4, "two");

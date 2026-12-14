@@ -160,10 +160,11 @@ export interface OmniHostProps {
      `PendingChangeController` context now, so no float needs the setter. */
   deleteRevisionCard: RevisionsHook["deleteCard"];
   // Errors
-  latexErrors: LatexError[];
+  /** The UNDISMISSED errors (task 1817) — `useDiagnostics` filters once; the
+   *  omni mirror never re-spells the dismissal filter. */
+  visibleLatexErrors: LatexError[];
   paragraphByErrorId: Map<string, string>;
   errorSnippets: Map<string, string>;
-  dismissedErrorIds: Set<string>;
   dismissError: (id: string) => void;
   /** The visual errors jump, as an `ErrorJump` capability (task 125) — mode +
    *  handler together, forwarded whole from `useDiagnostics`. */
@@ -584,13 +585,12 @@ export function OmniHost(p: OmniHostProps) {
       deleteCard: p.deleteRevisionCard,
     }),
     ...buildErrorOmniItems({
-      errors: p.latexErrors,
+      errors: p.visibleLatexErrors,
       selectedId: p.selectedErrorId,
       setSelectedId: p.setSelectedErrorId,
       paragraphByErrorId: p.paragraphByErrorId,
       snippets: p.errorSnippets,
       anchoredIds: new Set(p.paragraphByErrorId.keys()),
-      dismissedIds: p.dismissedErrorIds,
       onDismiss: p.dismissError,
       jump: p.errorJump,
       findParagraphPos,
@@ -637,7 +637,7 @@ export function OmniHost(p: OmniHostProps) {
     p.todoItems,
     p.examples,
     p.revisionCards,
-    p.latexErrors, p.paragraphByErrorId, p.errorSnippets, p.dismissedErrorIds,
+    p.visibleLatexErrors, p.paragraphByErrorId, p.errorSnippets,
     p.cutterCards,
     p.reportCards,
     p.archivedIds,

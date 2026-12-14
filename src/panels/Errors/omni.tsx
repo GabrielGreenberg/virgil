@@ -8,7 +8,10 @@ import { ErrorCard } from "./ErrorCard";
 import type { ErrorJump } from "./error-jump";
 
 interface BuildArgs {
-  errors: LatexError[];
+  /** The UNDISMISSED errors — `useDiagnostics.visibleLatexErrors` (task 1817).
+   *  The dismissal filter is spelled once, upstream; this builder shows what
+   *  it is given. */
+  errors: readonly LatexError[];
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
   /** Maps `err.id` → paragraph anchor uuid (when the error's source line
@@ -17,7 +20,6 @@ interface BuildArgs {
   /** Source-snippet preview, keyed by `err.id`. */
   snippets: Map<string, string>;
   anchoredIds: Set<string>;
-  dismissedIds: Set<string>;
   onDismiss: (id: string) => void;
   /** The omni mirror is a VISUAL mount, so it forwards the same `"anchor"`
    *  capability the docked panel does (task 125) — handler + semantics
@@ -33,13 +35,12 @@ interface BuildArgs {
 }
 
 /** Build OmniItems for LaTeX errors. Anchors errors whose source line
- *  resolved to a paragraph; surfaces the rest as unanchored. Dismissed
- *  errors are skipped (matches ErrorsPanel's visibility filter). */
+ *  resolved to a paragraph; surfaces the rest as unanchored. Takes the
+ *  already-undismissed list (task 1817), so it does no filtering of its own. */
 export function buildErrorOmniItems(a: BuildArgs): OmniItem[] {
   const items: OmniItem[] = [];
 
   for (const err of a.errors) {
-    if (a.dismissedIds.has(err.id)) continue;
     const isSelected = a.selectedId === err.id;
     const omniId = cardPopKey("error", err.id);
     const paraId = a.paragraphByErrorId.get(err.id) ?? null;

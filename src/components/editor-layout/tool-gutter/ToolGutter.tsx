@@ -168,7 +168,7 @@ export function ToolGutter(p: ToolGutterProps) {
       case "reports":
         return reportRows(p.reportCards, p.archivedIds);
       case "errors":
-        return errorRows(diagnostics.allLatexErrors, diagnostics.dismissedErrorIds);
+        return errorRows(diagnostics.visibleLatexErrors);
     }
   };
 

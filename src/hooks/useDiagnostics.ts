@@ -37,7 +37,7 @@ import { resolveErrorHighlightRange } from "@/lib/error-highlight-range";
 import { getBus } from "@/lib/tiptap/doc-structure";
 import { pruneExpanded } from "@/panels/Errors/expansion";
 import type { ErrorJump } from "@/panels/Errors";
-import { pruneDismissed } from "@/lib/diagnostics-store";
+import { pruneDismissed, undismissedErrors } from "@/lib/diagnostics-store";
 
 // Shared frozen empties so the derived maps + the merged-error array keep a
 // STABLE identity whenever they're semantically empty. `sourceText` re-serializes
@@ -104,7 +104,14 @@ export interface UseDiagnosticsOptions {
 }
 
 export interface UseDiagnostics {
+  /** Every live error (lint + compile), dismissed ones included — for the
+   *  surfaces that must know the total (the Errors panel's "N dismissed · Show"
+   *  line). */
   allLatexErrors: LatexError[];
+  /** The errors to SHOW/COUNT: `allLatexErrors` minus the session-dismissed
+   *  ones (task 1817). Derived ONCE here; every badge/marker/row/omni surface
+   *  reads it instead of re-spelling the dismissal filter. */
+  visibleLatexErrors: LatexError[];
   selectedErrorId: string | null;
   setSelectedErrorId: (id: string | null) => void;
   dismissedErrorIds: Set<string>;
@@ -168,6 +175,15 @@ export function useDiagnostics({
   const [dismissedErrorIds, setDismissedErrorIds] = useState<Set<string>>(
     () => new Set(),
   );
+  // The ONE derivation of "errors to show" (task 1817). Re-runs only when the
+  // merged list or the dismissal set changes — never per keystroke (lint runs on
+  // a typing pause). `undismissedErrors` returns `allLatexErrors` itself when
+  // nothing is dismissed, and the all-dismissed case collapses to the frozen
+  // EMPTY_ERRORS, so the steady states keep a stable identity.
+  const visibleLatexErrors = useMemo<LatexError[]>(() => {
+    const visible = undismissedErrors(allLatexErrors, dismissedErrorIds);
+    return visible.length === 0 ? EMPTY_ERRORS : visible;
+  }, [allLatexErrors, dismissedErrorIds]);
   const [errorHighlightRange, setErrorHighlightRange] = useState<Range | null>(
     null,
   );
@@ -370,6 +386,7 @@ export function useDiagnostics({
   return useMemo(
     () => ({
       allLatexErrors,
+      visibleLatexErrors,
       selectedErrorId,
       setSelectedErrorId,
       dismissedErrorIds,
@@ -388,6 +405,7 @@ export function useDiagnostics({
     }),
     [
       allLatexErrors,
+      visibleLatexErrors,
       selectedErrorId,
       setSelectedErrorId,
       dismissedErrorIds,
