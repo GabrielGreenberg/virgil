@@ -407,9 +407,8 @@ export interface MarginaliaMarker {
   title?: string;
   /** When true the marker renders at reduced opacity (e.g. done todos) */
   muted?: boolean;
-  // NOTE (task 939): no `anchorId` field. It claimed to drive range
-  // highlighting on hover/click, was written by four marker branches and read
-  // by nobody — the halo resolves the card's range through the card itself.
+  // History: task 939 deleted an older write-only `anchorId`; task 1334
+  // reintroduced it (above) with a real reader — the grid's `lineOf`.
   /**
    * CHIP-B: the card's anchor resolved to `source:'orphan'` (its stored
    * uuid + mark + text-snapshot are ALL dead in the live doc — see
@@ -1184,13 +1183,9 @@ function markerGridClearsProse(
  * edge at ANY column count (see {@link marginGridInset}) — losing col1 cannot
  * move the prose-clearance answer.
  *
- * KNOWN RESIDUAL, stated rather than implied: the orphan re-pin dock is NOT a
- * band. It is flow-positioned at `right: 2` inside the same column, so it
- * overlaps the scrollbar gutter in every regime and the tucked bolt in this
- * one. Pre-existing and independent of the bolt (it predates the tuck), and
- * moving it is a visible chrome relocation in the NORMAL regime — out of scope
- * here, and NOT covered by the disjointness sweep, which asks about cells and
- * the pill.
+ * (The pre-410 orphan re-pin dock, which overlapped the scrollbar gutter and
+ * the tucked bolt, is gone: unanchored cards surface in the pane header via
+ * `UnanchoredCardsChip`, so cells and the pill are the column's only chrome.)
  */
 export interface RightLaneResolution {
   /** Container-relative x of the bolt's LEFT edge at this margin. */
@@ -1344,7 +1339,7 @@ export function resolveLeftLane(available: number | null): LeftLaneResolution {
 /**
  * Effective marker columns on `side` at this `available` margin — THE answer
  * `computeMarkerPositions` consumes, so no call site re-derives it. `0` means
- * the side renders nothing (cells, "+K" pill and the re-pin dock together).
+ * the side renders nothing (cells and "+K" pill together).
  *
  * Each side is now its own full ordered resolution — the right negotiating with
  * the selection bolt, the left with the fold-chevron column.
