@@ -237,7 +237,6 @@ describe("omni builder anchorState classification", () => {
       ]),
       snippets: new Map(),
       anchoredIds: new Set(["e-anchored"]),
-      dismissedIds: new Set(),
       onDismiss: noop,
       jump: { mode: "anchor" as const, jump: noop },
       findParagraphPos: (uuid) => (uuid === "live-uuid" ? 99 : null),

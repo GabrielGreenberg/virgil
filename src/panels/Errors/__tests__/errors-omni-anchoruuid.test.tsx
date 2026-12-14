@@ -62,7 +62,6 @@ function build() {
     paragraphByErrorId: new Map([[ANCHORED_ERR.id, PARA_UUID]]),
     snippets: new Map(),
     anchoredIds: new Set([ANCHORED_ERR.id]),
-    dismissedIds: new Set(),
     onDismiss: () => {},
     jump: { mode: "anchor" as const, jump: () => {} },
     // Resolve the paragraph uuid to a live pos; the free error has none.

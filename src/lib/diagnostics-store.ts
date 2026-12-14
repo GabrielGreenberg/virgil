@@ -35,3 +35,33 @@ export function pruneDismissed(
   }
   return changed ? next : dismissed;
 }
+
+/**
+ * The errors a surface SHOWS: every live error the user has not dismissed
+ * (task 1817). This is the ONE spelling of the dismissal filter — `useDiagnostics`
+ * derives `visibleLatexErrors` through it and every "what to show/count" surface
+ * (code-view badge, margin markers, tool-gutter rows, omni, the Errors panel)
+ * reads that list rather than re-filtering by hand; the code-view badge was the
+ * surface that forgot, and counted dismissed errors.
+ *
+ * Identity-preserving: returns `errors` itself when nothing is filtered out, so
+ * an unrelated dismissal-set change (or an empty one) does not re-identify the
+ * list and re-fire downstream memos.
+ */
+export function undismissedErrors<A extends readonly { id: string }[]>(
+  errors: A,
+  dismissed: ReadonlySet<string>,
+): A {
+  if (dismissed.size === 0 || errors.length === 0) return errors;
+  let filtered: A[number][] | null = null;
+  for (let i = 0; i < errors.length; i++) {
+    const e = errors[i];
+    if (dismissed.has(e.id)) {
+      if (filtered === null) filtered = errors.slice(0, i);
+    } else if (filtered !== null) {
+      filtered.push(e);
+    }
+  }
+  // A filtered copy has the same element type as the input array.
+  return (filtered ?? errors) as A;
+}

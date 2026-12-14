@@ -6,6 +6,7 @@ import { Input } from "@/components/field-primitives";
 import { CardListPanel } from "@/panels/_shared/CardListPanel";
 import CompileLogDisclosure from "@/components/CompileLogDisclosure";
 import type { LatexError } from "@/lib/latex-errors";
+import { undismissedErrors } from "@/lib/diagnostics-store";
 import { ErrorCard } from "./ErrorCard";
 import { errorSearchText } from "./error-display";
 import { canJumpToError, type ErrorJump } from "./error-jump";
@@ -82,7 +83,7 @@ function ErrorsPanel({
   const [filter, setFilter] = useState("");
 
   const visible = useMemo(
-    () => errors.filter((e) => !dismissedIds.has(e.id)),
+    () => undismissedErrors(errors, dismissedIds),
     [errors, dismissedIds],
   );
 

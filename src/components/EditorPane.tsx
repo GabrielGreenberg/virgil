@@ -896,6 +896,9 @@ export interface PaneState {
   // `setSelectedErrorId`, and feeds `setSourceText` from the CodeEditor mirror
   // while the code view is open.
   latexErrors: LatexError[];
+  /** `latexErrors` minus the dismissed ones — the list every badge/count reads
+   *  (task 1817; derived once in `useDiagnostics`). */
+  visibleLatexErrors: LatexError[];
   selectedErrorId: string | null;
   setSelectedErrorId: (id: string | null) => void;
   // The pane's Bibliography selection (task 870). The shell's click-away
@@ -2832,6 +2835,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   });
   const {
     allLatexErrors,
+    visibleLatexErrors,
     selectedErrorId,
     setSelectedErrorId,
     dismissedErrorIds,
@@ -4161,9 +4165,9 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     pushSourceMarkers(result, reportsHook.cards, src.reports, markerCtx);
     pushSourceMarkers(result, todosHook.items, src.todos, markerCtx);
 
-    // Errors — only emitted when not dismissed, paragraph resolved
-    for (const err of allLatexErrors) {
-      if (dismissedErrorIds.has(err.id)) continue;
+    // Errors — the undismissed list (task 1817: filtered once, in
+    // useDiagnostics), and only those whose paragraph resolved
+    for (const err of visibleLatexErrors) {
       const pid = paragraphByErrorId.get(err.id);
       if (!pid) continue;
       result.push({
@@ -4194,8 +4198,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     mayDeleteCardKind,
     handleMarginMarkerClick,
     handleErrorMarkerClick,
-    allLatexErrors,
-    dismissedErrorIds,
+    visibleLatexErrors,
     paragraphByErrorId,
     rev.anchors,
     rev.blocks,
@@ -6365,6 +6368,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       withdrawRequest: aiRequestsHook.withdrawRequest,
       saveWithDelimiters: docHook.saveWithDelimiters,
       latexErrors: allLatexErrors,
+      visibleLatexErrors,
       selectedErrorId,
       setSelectedErrorId,
       setSelectedBibKey,
@@ -6409,6 +6413,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
     aiRequestsHook.withdrawRequest,
     docHook.saveWithDelimiters,
     allLatexErrors,
+    visibleLatexErrors,
     selectedErrorId,
     setSelectedErrorId,
     setSelectedBibKey,
@@ -9044,10 +9049,9 @@ function PaneRail({
           setRevisionCommentAiRequest={revisionsHook.setCommentAiRequest}
           updateRevisionSuggestionField={revisionsHook.updateSuggestionField}
           deleteRevisionCard={revisionsHook.deleteCard}
-          latexErrors={diagnostics.allLatexErrors}
+          visibleLatexErrors={diagnostics.visibleLatexErrors}
           paragraphByErrorId={diagnostics.paragraphByErrorId}
           errorSnippets={diagnostics.errorSnippets}
-          dismissedErrorIds={diagnostics.dismissedErrorIds}
           dismissError={diagnostics.dismissError}
           errorJump={diagnostics.errorJump}
           selectedErrorId={diagnostics.selectedErrorId}

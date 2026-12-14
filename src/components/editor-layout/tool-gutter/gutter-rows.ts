@@ -370,17 +370,14 @@ export function reportRows(
   }));
 }
 
-export function errorRows(
-  errors: readonly LatexError[],
-  dismissedIds: ReadonlySet<string>,
-): GutterRow[] {
-  return errors
-    .filter((e) => !dismissedIds.has(e.id))
-    .map((e) => ({
-      key: `err:${e.id}`,
-      marker: e.line > 0 ? `l.${e.line}` : "",
-      text: oneLine(e.message),
-      muted: e.severity !== "error",
-      jump: { kind: "error", error: e },
-    }));
+/** `errors` is the UNDISMISSED list (`useDiagnostics.visibleLatexErrors`,
+ *  task 1817) — the dismissal filter is spelled once, upstream. */
+export function errorRows(errors: readonly LatexError[]): GutterRow[] {
+  return errors.map((e) => ({
+    key: `err:${e.id}`,
+    marker: e.line > 0 ? `l.${e.line}` : "",
+    text: oneLine(e.message),
+    muted: e.severity !== "error",
+    jump: { kind: "error", error: e },
+  }));
 }
