@@ -92,7 +92,7 @@ describe("panel add-door census (task 1474)", () => {
       "cutter-host.tsx::onAddSuggestion",
       "reports-host.tsx::onAddReport",
       "reports-host.tsx::onAddReportRequest",
-      "revisions-host.tsx::onAddRequest",
+      "revisions-host.tsx::onAddComment",
       "revisions-host.tsx::onAddSuggestion",
     ]) {
       expect(found, k).toContain(k);
