@@ -368,11 +368,15 @@ const PANELS_DIR = path.resolve(HERE, "../.."); // src/panels/
 describe("task 964 — no CardListPanel panel hand-wires list navigation", () => {
   const panels = walkFiles(PANELS_DIR, { skipDirs: ["__tests__", "_shared"] })
     .filter((f) => f.endsWith(".tsx"))
+    // Cutter + Revisions mount ONE family shell (task 1820), which lives in
+    // `_shared/` — it is a CardListPanel panel like the rest.
+    .concat(path.join(PANELS_DIR, "_shared/FamilyCardListPanel.tsx"))
     .map((f) => ({ f, src: readFileSync(f, "utf8") }))
     .filter(({ src }) => /<CardListPanel\b/.test(src));
 
   it("finds the card panels (a census that finds nothing proves nothing)", () => {
-    expect(panels.length).toBeGreaterThanOrEqual(11);
+    // 10 since task 1820 folded the Cutter/Revisions twins into one shell.
+    expect(panels.length).toBeGreaterThanOrEqual(10);
   });
 
   it("none of them imports useCycle or useListNavKeys (the shell has no onKeyDown prop)", () => {

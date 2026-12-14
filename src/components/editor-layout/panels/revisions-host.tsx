@@ -44,7 +44,7 @@ export function RevisionsHost(p: RevisionsHostProps) {
   discardRef.current = p.discardPristine;
   useEffect(() => () => discardRef.current(), []);
 
-  const onAddRequest = useCallback(
+  const onAddComment = useCallback(
     (): RevisionRequestCard => createRevisionRequest({}),
     [createRevisionRequest],
   );
@@ -65,7 +65,7 @@ export function RevisionsHost(p: RevisionsHostProps) {
       cards={p.cards}
       tracker={p.tracker}
       onSetTrackerTarget={p.setTrackerTarget}
-      onAddRequest={onAddRequest}
+      onAddComment={onAddComment}
       onAddSuggestion={onAddSuggestion}
       onUpdateCommentContent={p.updateCommentContent}
       onSetCommentAiRequest={p.setCommentAiRequest}
