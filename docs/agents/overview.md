@@ -1,4 +1,4 @@
-<!-- last-verified: 466b3c3c 2026-12-13 -->
+<!-- last-verified: 11ecaa46 2026-12-14 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#code-organization, docs/architecture/VIRGIL.md#ontology -->
 <!-- covers-code: src/app, src/components, src/hooks, src/lib, src/links, src/cards, src/floats, src/panels, src/text-objects, src/types, library, editor, virgil, package.json -->
 
