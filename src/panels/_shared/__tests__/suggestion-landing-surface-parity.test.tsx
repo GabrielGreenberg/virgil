@@ -196,7 +196,7 @@ const FAMILIES = [
     surfaces: [
       {
         label: "docked",
-        // What `RevisionsPanel` renders per suggestion row, verbatim — the panel
+        // What the family shell (`FamilyCardListPanel`, task 1820) renders per suggestion row — the shell
         // has no landing props left to pass.
         el: () => (
           <RevisionSuggestionCard

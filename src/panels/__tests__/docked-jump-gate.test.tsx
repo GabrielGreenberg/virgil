@@ -167,9 +167,11 @@ describe("task 699 — docked Jump is decided by the anchor authority", () => {
 
 const DOCKED = [
   "src/panels/Notes/NotesPanel.tsx",
-  "src/panels/Cutter/CutterPanel.tsx",
+  // Cutter + Revisions mount ONE family shell (task 1820) — the census reads
+  // the shell, and `family-panel-shell-census.test.ts` pins that neither
+  // panel re-grows its own list.
+  "src/panels/_shared/FamilyCardListPanel.tsx",
   "src/panels/Reports/ReportsPanel.tsx",
-  "src/panels/Revisions/RevisionsPanel.tsx",
   "src/panels/Todo/TodoPanel.tsx",
   "src/panels/Archive/ArchivePanel.tsx",
 ];

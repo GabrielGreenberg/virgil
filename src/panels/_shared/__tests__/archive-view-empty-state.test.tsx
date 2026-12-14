@@ -55,6 +55,7 @@ import {
 } from "../card-archive-view";
 import type { PanelKind } from "../types";
 import { walkFiles } from "../../../lib/__tests__/_source-scan";
+import { FAMILY_PANEL } from "@/hooks/useCommentSuggestionFamily";
 
 afterEach(cleanup);
 
@@ -66,6 +67,8 @@ afterEach(cleanup);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PANELS_DIR = path.resolve(HERE, "../.."); // src/panels/
+
+const FAMILY_SHELL = "_shared/FamilyCardListPanel.tsx";
 
 function walk(dir: string): string[] {
   return walkFiles(dir, { skipDirs: ["__tests__", "_shared"] }).filter((f) => f.endsWith(".tsx"));
@@ -82,6 +85,14 @@ const ARCHIVABLE_PANELS: { file: string; kind: PanelKind }[] = walk(PANELS_DIR)
     if (!kind) return [];
     return [{ file: path.relative(PANELS_DIR, f), kind: kind as PanelKind }];
   })
+  // Cutter + Revisions mount ONE family shell (task 1820), whose `kind` is the
+  // family's panel — one archivable panel per `FAMILY_PANEL` row, read off the
+  // shell's own source like the rest (it must still hand over `getArchived`).
+  .concat(
+    /\bgetArchived=/.test(readFileSync(path.join(PANELS_DIR, FAMILY_SHELL), "utf8"))
+      ? Object.values(FAMILY_PANEL).map((kind) => ({ file: FAMILY_SHELL, kind }))
+      : [],
+  )
   .sort((a, b) => a.kind.localeCompare(b.kind));
 
 interface Row {

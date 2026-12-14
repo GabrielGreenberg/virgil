@@ -40,9 +40,11 @@ describe("panel-kebab colour row census (task 1163)", () => {
     const users = walk(join(ROOT, "src/panels")).filter((f) =>
       /<PanelThemeMenuRow\b/.test(source(f)),
     );
-    // Ten panels carry a colour row today; a panel dropping it should be a
-    // deliberate edit to this floor, not a silent regression.
-    expect(users.length).toBeGreaterThanOrEqual(10);
+    // Nine sources carry a colour row today (task 1820 folded the Cutter and
+    // Revisions twins into ONE family shell that mounts it for both); a panel
+    // dropping it should be a deliberate edit to this floor, not a silent
+    // regression.
+    expect(users.length).toBeGreaterThanOrEqual(9);
   });
 
   it("no source passes a hand-spelled label to the picker", () => {

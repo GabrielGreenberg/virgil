@@ -40,7 +40,7 @@ const words = (n: number, extra: Partial<Record<Category, number>> = {}) =>
     ...extra,
   }) as Record<Category, number>;
 
-/** The strip's baseline — CutterPanel's own resolver. */
+/** The strip's baseline — CutterPanel's own resolver (task 1820: the panel is now just its strip over the family shell). */
 const baselineOf = cutGoalBaselineWords;
 
 const ALL_ON = Object.fromEntries(ALL_CATEGORIES.map((c) => [c, true])) as IncludeSet;

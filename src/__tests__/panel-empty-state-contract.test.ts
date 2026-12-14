@@ -534,7 +534,9 @@ describe("an empty card panel names the kinds its own menu offers", () => {
           "(src/panels/panel-registry.ts). A hand-written noun drifts from the " +
           "labels the panel's \"+\" menu, overline and kind-chevron show — Cutter " +
           'said "No comments or suggestions yet." while offering Request and Revision.',
-      ).toMatch(/\{panelEmptySentence\("[a-z-]+"\)\}/);
+        // A literal panel kind, or — in the family shell that serves two panels
+        // (task 1820) — the kind it read from `FAMILY_PANEL`.
+      ).toMatch(/\{panelEmptySentence\((?:"[a-z-]+"|[A-Za-z_]\w*)\)\}/);
       const hand = copyUnits(slot.body).filter((u) => /^No\b.*\byet\b/.test(u));
       expect(hand, `${file}: a hand-spelled "No … yet." survives beside the derivation`).toEqual([]);
     },

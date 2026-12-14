@@ -127,7 +127,9 @@ describe("panel +Add menus derive card-type labels from the registry SSOT", () =
     const withBlock = panelFiles.filter(
       (f) => extractOnAddOptionsBlock(readFileSync(f, "utf8")) !== null,
     );
-    expect(withBlock.length).toBeGreaterThanOrEqual(4);
+    // Notes, Reports, and the ONE Cutter/Revisions family shell (task 1820
+    // folded the twin pair, so the floor dropped from 4).
+    expect(withBlock.length).toBeGreaterThanOrEqual(3);
   });
 
   it("no onAddOptions entry hardcodes a registry-owned card-type label as a literal", () => {
@@ -180,11 +182,11 @@ describe("panel +Add menus derive card-type labels from the registry SSOT", () =
     expect(offenders).toEqual([]);
   });
 
-  it("the four card panels derive their add-menu labels via cardTypeLabel(...)", () => {
+  it("the card panels derive their add-menu labels via cardTypeLabel(...)", () => {
     const expected = [
       "Notes/NotesPanel.tsx",
-      "Cutter/CutterPanel.tsx",
-      "Revisions/RevisionsPanel.tsx",
+      // Cutter + Revisions: ONE family shell (task 1820).
+      "_shared/FamilyCardListPanel.tsx",
       "Reports/ReportsPanel.tsx",
     ];
     for (const rel of expected) {
