@@ -47,6 +47,7 @@ import { isCancelEscape } from "@/lib/key-intent";
 import { jumpOccurrence, occurrenceAt, stepOccurrence } from "@/lib/citation-occurrence";
 import { CloseIcon } from "@/components/icons/CloseIcon";
 import { bibDeleteRefusal, citeCountsByKey } from "@/lib/bib-delete";
+import { bibDependentsByKey } from "@/lib/bib-parser";
 import {
   bibSaveRefusalReason,
   didBibWriteLand,
@@ -252,6 +253,9 @@ function BibliographyPanel({
   // The verdict per card is the SAME pure question the hook's door asks
   // (`bibDeleteRefusal`), so the disabled item and the door cannot disagree.
   const citeCounts = useMemo(() => citeCountsByKey(citations), [citations]);
+  // …and the crossref/xref/xdata dependents the same verdict reads (task
+  // 1815), derived once per entry list rather than per card per render.
+  const bibDependents = useMemo(() => bibDependentsByKey(bibEntries), [bibEntries]);
   /**
    * The last delete's outcome, held by the PANEL because the card that asked
    * for it unmounts the moment its entry leaves the list. "Undo as a live
@@ -772,7 +776,7 @@ function BibliographyPanel({
             onDeleteEntry={
               onDeleteBibEntry && !isPreviewResult ? () => handleDeleteEntry(entry) : undefined
             }
-            deleteRefusal={bibDeleteRefusal(entry, bibEntries, citeCounts)}
+            deleteRefusal={bibDeleteRefusal(entry, bibEntries, citeCounts, bibDependents)}
             // A library result is a PREVIEW of `master.bib`'s record, not of
             // this paper's — so the card's whole write surface is withheld
             // (task 692). Every write it offers is addressed by citekey into

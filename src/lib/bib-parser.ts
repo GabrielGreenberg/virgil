@@ -29,7 +29,7 @@ import {
   type Patch,
 } from "./bib-source";
 import { latexToDisplayText } from "./latex-typography";
-import { bibKeyIndex, findBibEntryByKey, type BibKeyIndex } from "./bib-address";
+import { bibKeyIndex, citekeyIdentity, findBibEntryByKey, type BibKeyIndex } from "./bib-address";
 import { parseCiteCommand, resolveCiteNoteRows } from "./cite-command-model";
 
 // citation-js is CJS-only; we lazy-load it to avoid SSR issues
@@ -451,6 +451,75 @@ export function serializeBibFileAgainst(
 }
 
 /**
+ * The fields by which one `.bib` entry DEPENDS on another (task 1815): BibTeX
+ * `crossref` and biblatex `xref` / `xdata` each name a parent entry whose
+ * fields the child inherits (or, for `xref`, which must be present for the
+ * child to resolve). A child cited without its parent compiles to empty
+ * booktitles / editors / publishers.
+ *
+ * NOT covered (no reader needs them yet): biblatex `related` and `@set` /
+ * `entryset` members — further "names another entry" fields. Add them HERE
+ * so every reader of the dependency question learns them at once.
+ */
+export const BIB_PARENT_FIELDS: readonly string[] = ["crossref", "xref", "xdata"];
+
+/** One parent an entry names: the key as written, and the field naming it. */
+export interface BibParentRef {
+  key: string;
+  field: string;
+}
+
+/**
+ * The parent entries ONE entry block names through {@link BIB_PARENT_FIELDS},
+ * in field order (a `xdata = {a, b}` value names two). Keys are trimmed but
+ * NOT case-folded — compare with `citekeyIdentity`/`citekeyEq`.
+ *
+ * The ONE dependency question (task 1815): the cited-bib export's closure
+ * (task 949) and the delete verdict (`bibDeleteRefusal`, task 953) both ask
+ * it, so they can never disagree about whether an uncited parent is needed.
+ */
+export function bibParentKeysOf(text: string): BibParentRef[] {
+  const out: BibParentRef[] = [];
+  for (const f of scanBibFields(text)) {
+    if (!BIB_PARENT_FIELDS.includes(f.name)) continue;
+    // The span is the value's CONTENT (delimiters excluded).
+    for (const k of text.slice(f.valueStart, f.valueEnd).split(",")) {
+      const key = k.trim();
+      if (key) out.push({ key, field: f.name });
+    }
+  }
+  return out;
+}
+
+/** An entry that names a parent, and the field it names it through. */
+export interface BibDependent {
+  entry: BibEntry;
+  field: string;
+}
+
+/**
+ * Every entry that names each key as a parent, keyed by the parent's citekey
+ * IDENTITY (case-folded, task 1159). Built from the entries' own bytes
+ * (`raw`, or the reconstructed block for an in-memory entry) through
+ * {@link bibParentKeysOf}. Pure; memoise it per entry list.
+ */
+export function bibDependentsByKey(
+  entries: readonly BibEntry[],
+): Map<string, BibDependent[]> {
+  const out = new Map<string, BibDependent[]>();
+  for (const entry of entries) {
+    const text = entry.raw ? entry.raw : reconstructBibtex(entry);
+    for (const p of bibParentKeysOf(text)) {
+      const id = citekeyIdentity(p.key);
+      const list = out.get(id);
+      if (list) list.push({ entry, field: p.field });
+      else out.set(id, [{ entry, field: p.field }]);
+    }
+  }
+  return out;
+}
+
+/**
  * Serialize a set of entries to a standalone `.bib` file for EXPORT (the
  * "Export cited.bib" action) — never the raw-passthrough that drops entries.
  *
@@ -503,14 +572,7 @@ export function serializeBibForExport(entries: BibEntry[], source = ""): string 
   const parentsOf = new Map<string, string[]>(); // lc key → lc keys it names
   for (let i = 0; i < order.length; i++) {
     const text = selected.get(order[i])!;
-    const named: string[] = [];
-    for (const f of scanBibFields(text)) {
-      if (f.name !== "crossref" && f.name !== "xref" && f.name !== "xdata") continue;
-      for (const k of text.slice(f.valueStart, f.valueEnd).split(",")) {
-        const lc = k.trim().toLowerCase();
-        if (lc) named.push(lc);
-      }
-    }
+    const named = bibParentKeysOf(text).map((p) => citekeyIdentity(p.key));
     parentsOf.set(order[i], named);
     for (const lc of named) {
       if (selected.has(lc)) continue;
