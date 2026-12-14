@@ -19,16 +19,21 @@ class ResizeObserverStub {
 vi.mock("@/lib/storage", async () =>
   (await import("@/lib/__tests__/_mock-storage")).mockStorageModule(),
 );
-vi.mock("../../contexts/editor-ref", () => ({
-  useEditorRefContext: () => ({ editorInstance: null, editorRef: { current: null }, setOverrideEditor: vi.fn() }),
-}));
-vi.mock("../../contexts/card-anchor", () => ({
-  useCardAnchorPass: () => ({ resolve: () => ({ rows: [], anchored: false }), posOf: () => null }),
-}));
-vi.mock("../../contexts/citation-display", async (orig) => ({
-  ...(await orig<object>()),
-  useCitationDisplayContext: () => ({ getCitationDisplayText: () => "", onCitationCreated: () => null }),
-}));
+// Context values are built ONCE per mock (stable identities across renders, as
+// the real providers' are), so a rerender rebuilds the omni memo only for the
+// props a test actually changes.
+vi.mock("../../contexts/editor-ref", () => {
+  const ctx = { editorInstance: null, editorRef: { current: null }, setOverrideEditor: vi.fn() };
+  return { useEditorRefContext: () => ctx };
+});
+vi.mock("../../contexts/card-anchor", () => {
+  const ctx = { resolve: () => ({ rows: [], anchored: false }), posOf: () => null };
+  return { useCardAnchorPass: () => ctx };
+});
+vi.mock("../../contexts/citation-display", async (orig) => {
+  const ctx = { getCitationDisplayText: () => "", onCitationCreated: () => null };
+  return { ...(await orig<object>()), useCitationDisplayContext: () => ctx };
+});
 vi.mock("../../contexts/selections", () => {
   const sel: Record<string, unknown> = {};
   for (const k of ["Footnote", "Citation", "Note", "Archive", "Todo", "Example", "Comment", "CutterCard", "ReportCard"]) {
@@ -112,5 +117,43 @@ describe("OmniHost publishOnly — a collapsed side still serves the gutter", ()
       </OmniCardRegistryProvider>,
     );
     expect(screen.getByTestId("omni-view")).toBeTruthy();
+  });
+});
+
+/**
+ * Task 1816: the omni `items` memo's dependency list is hand-maintained, and it
+ * once omitted every Reports handler. `useReports`' bridges key on `docId` and
+ * the pristine set, so a new handler can arrive while `reportCards` keeps its
+ * identity — the built card must hold the NEW handler, not the old closure.
+ * (`panel-host-hook-deps-guardrail.test.ts` keeps the list complete.)
+ */
+describe("OmniHost items memo — a new handler with the SAME cards reaches the card", () => {
+  it("a Report Request card calls the current setRequestAiRequest", () => {
+    const request = {
+      kind: "report-request" as const, id: "rq1", createdAt: "", text: "Check the scholia",
+      content: { type: "doc", content: [] }, aiRequest: false, links: [],
+    };
+    const reportCards = [request];
+    const registry = createOmniCardRegistry();
+    const first = vi.fn();
+    // ONE props object: only the handler under test changes identity below,
+    // so nothing else can rebuild the memo and mask a missing dep.
+    const base = props({ publishOnly: true, reportCards, setRequestAiRequest: first } as Partial<OmniHostProps>);
+    const { rerender } = render(
+      <OmniCardRegistryProvider value={registry}>
+        <OmniHost {...base} />
+      </OmniCardRegistryProvider>,
+    );
+    const before = registry.find("rq1")?.content as { props: { onSetAiRequest: unknown } };
+    expect(before.props.onSetAiRequest).toBe(first);
+
+    const second = vi.fn();
+    rerender(
+      <OmniCardRegistryProvider value={registry}>
+        <OmniHost {...base} setRequestAiRequest={second as OmniHostProps["setRequestAiRequest"]} />
+      </OmniCardRegistryProvider>,
+    );
+    const after = registry.find("rq1")?.content as { props: { onSetAiRequest: unknown } };
+    expect(after.props.onSetAiRequest).toBe(second);
   });
 });
