@@ -53,6 +53,7 @@ import { omniEntrySelector } from "./event-bridges/open-for-card";
 import { findRowScrollFor, findScrollParent } from "./layout-scroll";
 import { resolvePaneMarker } from "./pane-dom";
 import { MOTION_MS } from "@/lib/motion";
+import { resolveCardListEntry } from "@/lib/card-presence";
 
 /** The `--motion-slide` rung `.omni-entry-slide` (globals.css) transitions on
  *  — one motion for both hosts, pinned by motion-token-census. */
@@ -112,7 +113,9 @@ function placeNow(p: SelectedCardPlacement): boolean {
     );
     return true;
   }
-  const entry = resolvePaneMarker(p.entrySelector, "fail-closed", scope);
+  // The card's NATIVE LIST copy — never its own popped float, which no list
+  // routine can slide (task 1818: the question stated at the card-presence door).
+  const entry = resolveCardListEntry(p.entrySelector, "fail-closed", scope);
   if (!entry) return false;
   slideListEntry(entry, p.viewportY, p.store);
   return true;

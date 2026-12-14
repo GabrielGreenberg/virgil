@@ -30,6 +30,24 @@ function sourceFiles(): string[] {
 const SINGLE_PICK =
   /\b(resolvePaneMarker|querySelector)\(\s*[^;]{0,240}?(data-card-key\s*=|["']data-card-key["']|cardDomSelector\(|cardKeyForEntity\(|cardPopKey\()/g;
 
+/** Task 1818 — the same pick with the card address held in a VARIABLE built
+ *  by `cardEntrySelector(kind, id)` (the native-list address): `SINGLE_PICK`
+ *  sees only an inline selector, so these escaped it. Any single-element
+ *  picker (`resolvePaneMarker`, `querySelector`, `scrollPanelEntryAfterMount`)
+ *  handed a `cardEntrySelector(` result — inline, or through an identifier
+ *  ending in `entrySelector` (the field name of every carrier: openForCard's
+ *  args, SelectedCardPlacement) — must instead ask `resolveCardListEntry`.
+ *  `scrollPanelEntryAfterMount` is exempt when its call names that door as
+ *  `resolve:`. */
+const ENTRY_SELECTOR_PICK =
+  /\b(resolvePaneMarker|querySelector|scrollPanelEntryAfterMount)\(\s*(cardEntrySelector\(|(?:\w+\.)?entrySelector\b(?!\s*\())[^;]{0,200}/g;
+
+function entrySelectorPicks(text: string): RegExpMatchArray[] {
+  return [...text.matchAll(ENTRY_SELECTOR_PICK)].filter(
+    (m) => !/\bresolve:\s*resolveCardListEntry\b/.test(m[0]),
+  );
+}
+
 describe("CENSUS: one door picks which presence of a card (task 1686)", () => {
   it("no single-element `data-card-key` pick outside card-presence.ts", () => {
     const offenders: string[] = [];
@@ -50,10 +68,54 @@ describe("CENSUS: one door picks which presence of a card (task 1686)", () => {
     ).toEqual([]);
   });
 
+  it("no single-element pick of a cardEntrySelector address outside the door (task 1818)", () => {
+    const offenders: string[] = [];
+    for (const file of sourceFiles()) {
+      const rel = relative(SRC, file);
+      if (rel === DOOR) continue;
+      const text = readFileSync(file, "utf8");
+      for (const m of entrySelectorPicks(text)) {
+        const line = text.slice(0, m.index).split("\n").length;
+        offenders.push(`${rel}:${line} — ${m[1]}(${m[2]}…)`);
+      }
+    }
+    expect(
+      offenders,
+      "Pick a card's NATIVE LIST copy through resolveCardListEntry(selector, " +
+        "policy, scope) (src/lib/card-presence.ts) — a DOM-order single pick " +
+        "can hand back the card's own popped float:\n" +
+        offenders.join("\n"),
+    ).toEqual([]);
+  });
+
+  it("the census bites: the pre-1818 selected-card-placement / openForCard shapes are caught", () => {
+    const shapes = [
+      'const entry = resolvePaneMarker(p.entrySelector, "fail-closed", scope);',
+      'omniEntry ?? resolvePaneMarker(entrySelector, "fail-open", own);',
+      "if (!skipScroll) scrollPanelEntryAfterMount(entrySelector, { targetY, scope });",
+      'resolvePaneMarker(cardEntrySelector(kind, id), "fail-open", scope);',
+    ];
+    for (const s of shapes) expect(entrySelectorPicks(s), s).toHaveLength(1);
+    expect(
+      entrySelectorPicks(
+        "scrollPanelEntryAfterMount(entrySelector, { targetY, scope, resolve: resolveCardListEntry });",
+      ),
+    ).toHaveLength(0);
+  });
+
   it("the census bites: the pre-1686 usePlacement shape is caught", () => {
     const old =
       "const cardEl = resolvePaneMarker(\n  `[data-card-key=\"${cardKey}\"]`,\n  \"fail-open\",\n  scope,\n);";
     expect([...old.matchAll(SINGLE_PICK)]).toHaveLength(1);
+  });
+
+  it("both native-list consumers route through the list door (task 1818)", () => {
+    for (const rel of [
+      "components/editor-layout/selected-card-placement.ts",
+      "components/editor-layout/event-bridges/open-for-card.ts",
+    ]) {
+      expect(readFileSync(join(SRC, rel), "utf8")).toMatch(/\bresolveCardListEntry\b/);
+    }
   });
 
   it("both one-copy consumers route through the door", () => {

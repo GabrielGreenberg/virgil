@@ -191,25 +191,36 @@ function focusedPaneRoot(): HTMLElement | null {
 export type PaneMarkerMiss = "fail-open" | "fail-closed";
 
 /** The ONE resolver — the header's ladder: scope (authoritative), focused
- *  pane, first visible match, then the stated miss policy. */
+ *  pane, first visible match, then the stated miss policy.
+ *
+ *  `accept` narrows the CANDIDATES before the ladder runs (a match it refuses
+ *  is as if absent, on every rung). It exists so a door that asks a narrower
+ *  question — `resolveCardListEntry` (src/lib/card-presence.ts, task 1818):
+ *  "the card's native LIST copy, never its own popped float" — states that
+ *  question as a predicate rather than hiding it in a selector string. */
 export function resolvePaneMarker(
   selector: string,
   onNoneVisible: PaneMarkerMiss,
   scope?: PaneScope,
+  accept?: (el: HTMLElement) => boolean,
 ): HTMLElement | null {
   if (typeof document === "undefined") return null;
+  const keep = (els: Iterable<HTMLElement>): HTMLElement[] => {
+    const arr = Array.from(els);
+    return accept ? arr.filter(accept) : arr;
+  };
   if (scope) {
     // Authoritative: the visible match in the caller's own territory, else its
     // first match at all — never a neighbour's.
-    const own = territoryMatches(scope, selector);
+    const own = keep(territoryMatches(scope, selector));
     return own.find(isPaneElementVisible) ?? own[0] ?? null;
   }
   const focusedRoot = focusedPaneRoot();
   const focused = focusedRoot
-    ? territoryMatches(focusedRoot, selector).find(isPaneElementVisible)
+    ? keep(territoryMatches(focusedRoot, selector)).find(isPaneElementVisible)
     : undefined;
   if (focused) return focused;
-  const all = document.querySelectorAll<HTMLElement>(selector);
+  const all = keep(document.querySelectorAll<HTMLElement>(selector));
   for (const el of all) if (isPaneElementVisible(el)) return el;
   return onNoneVisible === "fail-open" ? (all[0] ?? null) : null;
 }
