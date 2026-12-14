@@ -165,18 +165,25 @@ export function makeUnbridgingDelete(
  * Awaiting in sequence also keeps the prompts (where a kind can raise one) from
  * stacking N dialogs at once.
  *
+ * ONE UNDO STEP, NOT N (task 1812). The bulk run is ONE gesture, so its N
+ * card events must be one event on the undo timeline: `asOneGesture` (REQUIRED,
+ * so a bulk door cannot be minted without deciding it) is the pane's card-event
+ * group scope (`withCardEventGroup`), and the sequential awaits all run inside it.
+ *
  * ONE WRITE, NOT N. Each `rawDelete` is a functional `update(prev => …)` on the
  * per-doc sidecar hook, so N of them compose against each other correctly and
  * the debounced `persist` coalesces them into a single sidecar write.
  */
 export function makeUnbridgingBulkDelete(
   deleteOne: (id: string) => Promise<boolean>,
+  asOneGesture: <T>(run: () => Promise<T>) => Promise<T>,
 ): (ids: readonly string[]) => Promise<string[]> {
-  return async (ids: readonly string[]) => {
-    const removed: string[] = [];
-    for (const id of ids) {
-      if (await deleteOne(id)) removed.push(id);
-    }
-    return removed;
-  };
+  return (ids: readonly string[]) =>
+    asOneGesture(async () => {
+      const removed: string[] = [];
+      for (const id of ids) {
+        if (await deleteOne(id)) removed.push(id);
+      }
+      return removed;
+    });
 }

@@ -40,6 +40,15 @@
 // the store, Redo swaps again. Undo and Redo are one operation, so they cannot
 // disagree about what they restore.
 //
+// ONE GESTURE, ONE EVENT (task 2026-12-14-1812). A gesture that fans out to N
+// card lifecycle events — the Todo footer's "Archive" over every completed
+// todo, a bulk "Delete completed" — runs inside {@link withCardEventGroup}:
+// the group's FIRST card event opens a history event as usual, and every later
+// one is APPENDED to it (`appendedTransaction`, the same mechanism a joining
+// mark strip uses). The N companions bind at one depth, so one Undo swaps all
+// N records back (newest first) and one Redo swaps them all again. Pre-1812
+// each record opened its own event and Cmd-Z brought back one card per press.
+//
 // [cost: O(1) per card ACTION (a click), never per keystroke — the step adds no
 // map, so mapping-driven plugins see nothing to map.]
 
@@ -97,9 +106,17 @@ interface EditorLike {
 interface Fresh {
   depth: number;
   tr: Transaction;
-  owns: ReadonlySet<string>;
+  owns: Set<string>;
 }
 const FRESH = new WeakMap<object, Fresh>();
+
+/** An open card-event GROUP on one editor: `event` is the group's first
+ *  recorded event (null until one records); later records append to it while
+ *  the done-stack depth still holds. `owns` accumulates every member's marks. */
+interface Group {
+  event: Fresh | null;
+}
+const GROUPS = new WeakMap<object, Group>();
 
 function keyOf(editor: EditorLike): object | null {
   return editor.view ?? null;
@@ -127,22 +144,61 @@ export function recordCardEvent(
   if (!view || editor.isDestroyed) return false;
   let recorded = false;
   let fresh = null as Fresh | null; // assigned inside the companion scope
+  const group = GROUPS.get(view);
+  // A group member after the first JOINS the group's event — unless something
+  // else entered history since (the user typed mid-gesture): then the group's
+  // event is no longer the newest, and this member opens a fresh one that the
+  // rest of the group joins instead. Never append behind someone else's edit.
+  const joins =
+    group?.event && undoDepth(editor.state) === group.event.depth ? group.event : null;
   withHistoryCompanion(editor, companion, () => {
     const tr = editor.state.tr.step(new CardEventStep());
     tr.setMeta(CARD_EVENT_META, true);
     // The document is unchanged, so a read-only gate has nothing to protect.
     tr.setMeta("ignoreReadOnly", true);
+    if (joins) tr.setMeta("appendedTransaction", joins.tr);
     const before = undoDepth(editor.state);
     view.dispatch(tr);
     const after = undoDepth(view.state);
-    recorded = after > before;
-    if (recorded) fresh = { depth: after, tr, owns: new Set(ownership.owns ?? []) };
+    if (joins) {
+      recorded = after === before;
+      if (recorded) {
+        for (const id of ownership.owns ?? []) joins.owns.add(id);
+        fresh = joins;
+      }
+    } else {
+      recorded = after > before;
+      if (recorded) fresh = { depth: after, tr, owns: new Set(ownership.owns ?? []) };
+    }
   });
+  if (group && fresh) group.event = fresh;
   // Only the NEWEST event may still grow: a new one replaces the slot. A
   // record that fails leaves it — ownership, not the slot, keeps a later
   // strip out of an event that does not own its mark.
   if (fresh) FRESH.set(view, fresh);
   return recorded;
+}
+
+/**
+ * Run `fn` — one user GESTURE that records several card events — so that
+ * every card event it records lands in ONE undo event: one Undo reverts them
+ * all, one Redo replays them all. `fn` may be async (the lifecycle executor
+ * is); its card actions should run in sequence, awaited, inside it. A group
+ * opened while one is already open on the same editor simply joins it. An
+ * editor without a view runs `fn` ungrouped.
+ */
+export async function withCardEventGroup<T>(
+  editor: EditorLike | null | undefined,
+  fn: () => Promise<T> | T,
+): Promise<T> {
+  const view = editor?.view;
+  if (!view || editor?.isDestroyed || GROUPS.has(view)) return fn();
+  GROUPS.set(view, { event: null });
+  try {
+    return await fn();
+  } finally {
+    GROUPS.delete(view);
+  }
 }
 
 /**

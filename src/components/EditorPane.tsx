@@ -175,7 +175,7 @@ import { useBibSettings } from "@/hooks/useBibSettings";
 import { highlightContext, noteContext, useNotes } from "@/hooks/useNotes";
 import { useDormantStores, dormantStoreOfKind, type DormantStore } from "@/hooks/useDormantStores";
 import { makeCardEventRecorder } from "@/cards/lifecycle/card-event-history";
-import type { CardRecordDoor } from "@/lib/tiptap/card-history-event";
+import { withCardEventGroup, type CardRecordDoor } from "@/lib/tiptap/card-history-event";
 import type { ArchiveOriginPanel } from "@/lib/archive-origin";
 import { useAiRequests } from "@/hooks/useAiRequests";
 import {
@@ -2196,7 +2196,11 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // raises no dialogs at all; the content-confirm is upstream (this is the
   // panel's own explicit clear-done gesture), exactly as for the single delete.
   const clearDoneTodos = useMemo(() => {
-    const bulk = makeUnbridgingBulkDelete(deleteTodoItem);
+    // One gesture, one undo step (task 1812): the N deletes ride ONE card
+    // event group on the main editor's timeline.
+    const bulk = makeUnbridgingBulkDelete(deleteTodoItem, (run) =>
+      withCardEventGroup(innerRef.current?.getEditor(), run),
+    );
     return async (ids?: readonly string[]) => {
       const idSet = ids ? new Set(ids) : null;
       const targets = todosHookRaw
@@ -6888,6 +6892,17 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       enabled: true,
       isArchived: (id) => archivedIdsRef.current.has(id),
       archive: archiveCard,
+      // ONE gesture over N cards is ONE undo step (task 1812): the archives
+      // run in sequence inside a card event group, so their N card events
+      // land in one history event. Only not-yet-archived ids are touched —
+      // `archiveCard` is a toggle, and a bulk Archive never un-archives.
+      archiveAll: (kind, ids) =>
+        withCardEventGroup(innerRef.current?.getEditor(), async () => {
+          for (const id of ids) {
+            if (archivedIdsRef.current.has(id)) continue;
+            await archiveCard(kind, id);
+          }
+        }),
     }),
     [archiveCard],
   );

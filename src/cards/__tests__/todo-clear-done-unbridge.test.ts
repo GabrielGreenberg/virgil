@@ -103,7 +103,7 @@ function buildDoor(items: Todo[]) {
       bridgeCardAiRequestFlag(DOC, kind, id, false, { text: "" }, mode),
     signal: () => {},
   });
-  const bulk = makeUnbridgingBulkDelete(deleteOne);
+  const bulk = makeUnbridgingBulkDelete(deleteOne, (run) => run());
   return async (ids?: readonly string[]) => {
     const idSet = ids ? new Set(ids) : null;
     const targets = items
@@ -196,7 +196,7 @@ describe("the pane really is wired this way (the mirror above is not fiction)", 
   const pane = readFileSync(join("src", "components", "EditorPane.tsx"), "utf8");
 
   it("the clear-done door is the bulk factory over the WIRED single delete", () => {
-    expect(pane).toContain("makeUnbridgingBulkDelete(deleteTodoItem)");
+    expect(pane).toContain("makeUnbridgingBulkDelete(deleteTodoItem,");
   });
 
   it("no Todo panel control is handed the delete door (task 706)", () => {

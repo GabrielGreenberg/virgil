@@ -41,6 +41,7 @@ import {
   putCardImage,
   readCardImage,
   recordCardEvent,
+  withCardEventGroup,
   type CardImage,
   type CardRecordDoor,
 } from "@/lib/tiptap/card-history-event";
@@ -55,6 +56,7 @@ import type { CardLifecycleSignal } from "@/cards/lifecycle/card-lifecycle-signa
 import { reconcileCardFloat } from "@/cards/lifecycle/useCardLifecycleReconciler";
 import { cardPopKey } from "@/panels/panel-registry";
 import { deleteMarginItem, type MarginItemHandlers } from "@/cards/delete-margin-item";
+import { makeUnbridgingBulkDelete } from "@/cards/lifecycle/unbridging-delete";
 import {
   handleTimelineUndoKey,
   ownsItsOwnUndo,
@@ -432,6 +434,112 @@ describe("the pane recorder: every lifecycle signal becomes a card event", () =>
 // Task 1751 — the uncovered door the audit found: a multi-anchor marker detach
 // records no card event of its own, so pre-1751 its strip JOINED whatever card
 // event an earlier gesture had recorded within 1500 ms.
+describe("task 1812 — one gesture over N cards is ONE undo step", () => {
+  function harness(ids: string[]) {
+    const ed = mount([P("p1", T("a"))]);
+    const notes = memStore(ids.map((id) => note(id)));
+    const base = vi.fn<(s: CardLifecycleSignal) => void>();
+    const sink = makeCardEventRecorder({
+      base,
+      doorOf: (kind) => (kind === "note" ? notes.door : null),
+      getEditor: () => ed,
+    });
+    // The archive door as the lifecycle executor runs it: async, then the
+    // store flips, then the sink records.
+    const archiveOne = async (id: string) => {
+      await Promise.resolve();
+      const before = notes.get(id);
+      notes.replace({ ...note(id), archived: true } as never);
+      sink({ type: "card-archived", kind: "note", id, before });
+    };
+    const archived = () => ids.filter((id) => (notes.get(id) as { archived?: boolean }).archived);
+    return { ed, notes, base, archiveOne, archived };
+  }
+
+  it("archiving 3 cards in a group: depth +1, one Undo restores all 3, one Redo re-archives all 3", async () => {
+    const { ed, base, archiveOne, archived } = harness(["n1", "n2", "n3"]);
+    const depth0 = undoDepth(ed.state);
+    await withCardEventGroup(ed, async () => {
+      for (const id of ["n1", "n2", "n3"]) await archiveOne(id);
+    });
+    expect(undoDepth(ed.state)).toBe(depth0 + 1);
+    expect(archived()).toEqual(["n1", "n2", "n3"]);
+    ed.commands.undo();
+    expect(archived()).toEqual([]);
+    expect(undoDepth(ed.state)).toBe(depth0);
+    base.mockClear();
+    ed.commands.redo();
+    expect(archived()).toEqual(["n1", "n2", "n3"]);
+    // Every member's pane reconcile replays on Redo (task 1750's rule, N slots).
+    expect(base.mock.calls.map((c) => (c[0] as { id: string }).id).sort()).toEqual(["n1", "n2", "n3"]);
+  });
+
+  it("ungrouped, the same three archives are three undo steps (what the group exists to fold)", async () => {
+    const { ed, archiveOne, archived } = harness(["n1", "n2", "n3"]);
+    const depth0 = undoDepth(ed.state);
+    for (const id of ["n1", "n2", "n3"]) await archiveOne(id);
+    expect(undoDepth(ed.state)).toBe(depth0 + 3);
+    ed.commands.undo();
+    expect(archived()).toEqual(["n1", "n2"]);
+  });
+
+  it("a single card in a group is still exactly one event", async () => {
+    const { ed, archiveOne } = harness(["n1"]);
+    const depth0 = undoDepth(ed.state);
+    await withCardEventGroup(ed, () => archiveOne("n1"));
+    expect(undoDepth(ed.state)).toBe(depth0 + 1);
+  });
+
+  it("an edit typed mid-gesture is never folded in: the rest of the group opens a fresh event", async () => {
+    const { ed, archiveOne, archived } = harness(["n1", "n2", "n3"]);
+    const depth0 = undoDepth(ed.state);
+    await withCardEventGroup(ed, async () => {
+      await archiveOne("n1");
+      typeAtEnd(ed, "X");
+      await archiveOne("n2");
+      await archiveOne("n3");
+    });
+    expect(undoDepth(ed.state)).toBe(depth0 + 3);
+    ed.commands.undo(); // n2 + n3 together
+    expect(archived()).toEqual(["n1"]);
+    expect(ed.state.doc.textContent).toBe("aX");
+  });
+
+  it("a nested group joins the outer one; after the group closes, the next card is its own event", async () => {
+    const { ed, archiveOne } = harness(["n1", "n2", "n3"]);
+    const depth0 = undoDepth(ed.state);
+    await withCardEventGroup(ed, async () => {
+      await archiveOne("n1");
+      await withCardEventGroup(ed, () => archiveOne("n2"));
+    });
+    expect(undoDepth(ed.state)).toBe(depth0 + 1);
+    await archiveOne("n3");
+    expect(undoDepth(ed.state)).toBe(depth0 + 2);
+  });
+
+  it("the bulk delete door runs its N deletes as one gesture: one Undo brings every card back", async () => {
+    const { ed, notes } = harness(["n1", "n2", "n3"]);
+    const sink = makeCardEventRecorder({
+      base: () => {},
+      doorOf: (kind) => (kind === "note" ? notes.door : null),
+      getEditor: () => ed,
+    });
+    const deleteOne = async (id: string) => {
+      await Promise.resolve();
+      const before = notes.get(id);
+      sink({ type: "card-deleted", kind: "note", id, before });
+      notes.remove(id);
+      return true;
+    };
+    const bulk = makeUnbridgingBulkDelete(deleteOne, (run) => withCardEventGroup(ed, run));
+    const depth0 = undoDepth(ed.state);
+    expect(await bulk(["n1", "n2", "n3"])).toEqual(["n1", "n2", "n3"]);
+    expect(undoDepth(ed.state)).toBe(depth0 + 1);
+    ed.commands.undo();
+    expect(notes.ids()).toEqual(["n1", "n2", "n3"]);
+  });
+});
+
 describe("task 1751 — a strip joins only the event that owns its mark", () => {
   it("delete A, then detach one marker of multi-anchored B: Undo restores A and A's mark, NOT B's", async () => {
     const ed = mount([P("p1", T("the passage here")), P("p2", T("other words here")), P("p3", T("third"))]);

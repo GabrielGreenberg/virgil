@@ -72,6 +72,9 @@ function renderPanel(
         enabled: true,
         isArchived: (id) => !!items.find((i) => i.id === id)?.archived,
         archive,
+        archiveAll: async (kind, ids) => {
+          for (const id of ids) archive(kind, id);
+        },
       }}
     >
     <CardArchiveViewProvider value={provider(view)}>

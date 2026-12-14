@@ -31,12 +31,17 @@ export interface CardArchiveActionsApi {
    *  inline atom out of the doc (behind a confirm, unless suppressed) when
    *  archiving, and does NOT re-insert it when unarchiving. */
   archive: (kind: CardKind, id: string) => void;
+  /** Archive every not-yet-archived card of `ids` as ONE gesture — one undo
+   *  step on the editor's timeline, not one per card (task 1812). Never
+   *  un-archives. */
+  archiveAll: (kind: CardKind, ids: readonly string[]) => Promise<void>;
 }
 
 const DEFAULT: CardArchiveActionsApi = {
   enabled: false,
   isArchived: () => false,
   archive: () => {},
+  archiveAll: async () => {},
 };
 
 const CardArchiveActionsContext = createContext<CardArchiveActionsApi>(DEFAULT);

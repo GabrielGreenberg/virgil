@@ -76,8 +76,13 @@ export default function TodoPanel({
   // control never un-archives.
   const archiveActions = useCardArchiveActions();
   const archivable = done.filter((i) => !i.archived);
+  // One click, one undo step (task 1812): the whole set goes through the
+  // archive door's GROUP leg, never a per-card loop here.
   const archiveCompleted = () => {
-    for (const t of archivable) archiveActions.archive("todo", t.id);
+    void archiveActions.archiveAll(
+      "todo",
+      archivable.map((t) => t.id),
+    );
   };
 
   // Keyboard activation (task 964): the shell selects; this jumps through the

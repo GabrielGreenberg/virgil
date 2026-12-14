@@ -83,6 +83,16 @@ function Harness({
             prev.map((i) => (i.id === id ? { ...i, archived: !i.archived } : i)),
           );
         },
+        // The group leg, as EditorPane's: archive each not-yet-archived id.
+        archiveAll: async (kind, ids) => {
+          for (const id of ids) {
+            if (items.find((i) => i.id === id)?.archived) continue;
+            archiveCalls.push([kind, id]);
+            setItems((prev) =>
+              prev.map((i) => (i.id === id ? { ...i, archived: true } : i)),
+            );
+          }
+        },
       }}
     >
       <CardArchiveViewProvider value={{ getView: () => view, setView: () => {} }}>
