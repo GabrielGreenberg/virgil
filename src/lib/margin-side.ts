@@ -1,10 +1,9 @@
 /**
  * THE one answer to "which margin side does this card's chrome live on?"
  *
- * Every piece of margin chrome a card owns — its marginalia marker, the
- * kind-colored anchor rail painted beside its anchored paragraph, the re-pin
- * dock an orphan falls into — sits on ONE side, and that side is a property of
- * the card's owning PANEL: wherever the panel is docked right now, falling back
+ * Every piece of margin chrome a card owns — its marginalia marker and the
+ * kind-colored anchor rail painted beside its anchored paragraph — sits on ONE
+ * side, and that side is a property of the card's owning PANEL: wherever the panel is docked right now, falling back
  * to the panel's registry default when it isn't docked at all.
  *
  * Before this module there were three hand-maintained answers and they were

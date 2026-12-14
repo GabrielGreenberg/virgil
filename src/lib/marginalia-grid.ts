@@ -236,15 +236,14 @@ export function computeMarkerPositions(
     // (`@/lib/margin-side`): explicit override > current panel dock >
     // registry default. The anchor rail runs the same call with the same
     // `panelSides`, which is what keeps the marker and the rail on the same
-    // edge under a non-default dock. Orphans need a side for the dock too, so
-    // this runs before the metrics gate.
+    // edge under a non-default dock. (Unanchored markers have already
+    // `continue`d above — they are not lane occupants since task 410.)
     const side = marginSideForMarkerType(m.type, panelSides, m.side);
 
-    // Task 214 — the CRAMPED regime. Ask BEFORE the orphan branch: the re-pin
-    // dock lives inside the same pod-anchored column, so a side the margin
-    // can't host drops its whole chrome set together (grid cells, "+K" pill,
-    // dock). This mirrors what zen and the read-only reader were already
-    // documented to do — hide. Between "all columns" and "none" the lane
+    // Task 214 — the CRAMPED regime. A side the margin can't host drops its
+    // whole chrome set together (grid cells and the "+K" pill; the pre-410
+    // re-pin dock that once shared this column is gone). This mirrors what zen
+    // and the read-only reader were already documented to do — hide. Between "all columns" and "none" the lane
     // resolution can also hand back a REDUCED count (task 325: the tucked bolt
     // takes the outboard bands); that is the sub-lane the pre-325 comment here
     // wrongly said a two-column grid had none of.
