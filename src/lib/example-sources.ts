@@ -237,6 +237,37 @@ export function sourceFromCitationCommands(commands: readonly string[]): Example
   return null;
 }
 
+/** Every key the cite commands name, in order (unparseable commands skipped). */
+export function citedKeysIn(commands: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const command of commands) {
+    const parsed = parseCiteCommand(command);
+    if (!parsed) continue;
+    for (const e of parsed.entries) if (e.key) out.push(e.key);
+  }
+  return out;
+}
+
+/**
+ * Does the example already cite `citekey`? (task 2026-12-14-1813) — the one
+ * question "Cite source" asks before it inserts, so a click can never leave two
+ * cites of the source's key inside one example.
+ *
+ * `commands` are the example's citation atoms (`citationCommandsIn` over the
+ * card's content, or the atoms read off the live node). A key matches through
+ * the readers' case-folded key identity — the same door a rename uses
+ * (`citesRenamedEntry`) — never raw string equality. The LOCATOR is not
+ * compared: a cite of the same key with a different postnote already credits
+ * the source, so it counts as cited (a second cite would still duplicate the
+ * credit; the user edits the existing cite's postnote instead).
+ */
+export function exampleCitesSource(commands: readonly string[], citekey: string): boolean {
+  const key = citekey.trim();
+  if (!key) return false;
+  const names = citesRenamedEntry(key);
+  return citedKeysIn(commands).some(names);
+}
+
 /** A locator as the card shows it: LaTeX ties read as spaces. */
 export function displayLocator(locator: string): string {
   return locator.replace(/~/g, " ").replace(/\s+/g, " ").trim();

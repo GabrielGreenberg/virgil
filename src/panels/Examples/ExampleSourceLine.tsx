@@ -8,6 +8,7 @@ import { isCancelEscape, isCommitEnter, swallowRepeatsUntilKeyup } from "@/lib/k
 import {
   citationCommandsIn,
   displayLocator,
+  exampleCitesSource,
   sourceFromCitationCommands,
   type ExampleSource,
 } from "@/lib/example-sources";
@@ -28,13 +29,11 @@ import {
 export function ExampleSourceLine({ example }: { example: ExampleInfo }) {
   const ctx = useExampleSourcesContextOrNull();
   const stored = ctx?.rowFor(example.exampleId)?.source ?? null;
-  const prefill = useMemo(
-    () =>
-      sourceFromCitationCommands(
-        citationCommandsIn([example.bodyContent, ...example.items.map((it) => it.content)]),
-      ),
+  const cited = useMemo(
+    () => citationCommandsIn([example.bodyContent, ...example.items.map((it) => it.content)]),
     [example.bodyContent, example.items],
   );
+  const prefill = useMemo(() => sourceFromCitationCommands(cited), [cited]);
   const [draft, setDraft] = useState<ExampleSource | null>(null);
   if (!ctx) return null;
 
@@ -101,6 +100,10 @@ export function ExampleSourceLine({ example }: { example: ExampleInfo }) {
     );
   }
 
+  // Already cited (task 2026-12-14-1813): the button goes inert rather than
+  // append a second cite of the same key. Always so for a prefill — it was
+  // read off a cite in this example. The host's insert refuses as well.
+  const alreadyCited = !!source && exampleCitesSource(cited, source.citekey);
   const label = source ? ctx.describeCitekey(source.citekey) : null;
   const locator = source ? displayLocator(source.locator) : "";
   return (
@@ -138,9 +141,22 @@ export function ExampleSourceLine({ example }: { example: ExampleInfo }) {
       {ctx.writable && source && (
         <button
           type="button"
-          className="text-xs text-ink-muted hover:text-ink-body underline focus-ring"
-          data-hint={`Insert ${ctx.citeCommandFor(source)} at the end of the example`}
-          onClick={() => ctx.citeSource(example.exampleId, source)}
+          className={
+            alreadyCited
+              ? "text-xs text-ink-muted opacity-50 cursor-default focus-ring"
+              : "text-xs text-ink-muted hover:text-ink-body underline focus-ring"
+          }
+          aria-disabled={alreadyCited || undefined}
+          data-example-cite-source={alreadyCited ? "cited" : "live"}
+          data-hint={
+            alreadyCited
+              ? "Already cited in this example"
+              : `Insert ${ctx.citeCommandFor(source)} at the end of the example`
+          }
+          onClick={() => {
+            if (alreadyCited) return;
+            ctx.citeSource(example.exampleId, source);
+          }}
         >
           Cite source
         </button>
