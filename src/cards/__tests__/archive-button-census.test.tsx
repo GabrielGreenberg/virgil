@@ -74,6 +74,7 @@ function makeApi(archived: ReadonlySet<string> = new Set()): CardArchiveActionsA
     enabled: true,
     isArchived: (id) => archived.has(id),
     archive: vi.fn(),
+    archiveAll: vi.fn(async () => {}),
   };
 }
 
