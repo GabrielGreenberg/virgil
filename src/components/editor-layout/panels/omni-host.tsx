@@ -684,7 +684,14 @@ export function OmniHost(p: OmniHostProps) {
     // Cutter handlers
     p.updateCutterCommentContent, p.setCutterCommentAiRequest,
     p.updateCutterSuggestionField, p.deleteCutterCard,
-    // Reports handlers
+    // Reports handlers — NOT all stable: `useReports`' bridges key on `docId`
+    // and the content/AI-request setters on the pristine set, so an omitted one
+    // leaves the omni Report cards holding the previous doc's closures (task
+    // 1816). `panel-host-hook-deps-guardrail.test.ts` keeps this list complete.
+    p.updateReportContent, p.updateReportTitle, p.deleteReportCard,
+    p.updateRequestContent, p.setRequestAiRequest,
+    // Remaining card handlers the builders read
+    p.deleteCitation, p.setNoteAiRequest, p.setHighlightAiRequest,
   ]);
 
   // Publish the built cards so the tool gutter's lists open a row into the
