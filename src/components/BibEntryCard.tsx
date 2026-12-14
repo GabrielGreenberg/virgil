@@ -142,8 +142,9 @@ export interface BibEntryCardProps {
    */
   onDeleteEntry?: () => void;
   /**
-   * Why this entry may NOT be deleted (`bibDeleteRefusal` — it is cited, and
-   * no other block carries its key), shown on the DISABLED item. `null` or
+   * Why this entry may NOT be deleted (`bibDeleteRefusal` — it is cited, or
+   * another entry names it as a crossref/xref/xdata parent, and no other block
+   * carries its key), shown on the DISABLED item. `null` or
    * absent ⇒ deletable.
    */
   deleteRefusal?: string | null;

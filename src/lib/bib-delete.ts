@@ -21,6 +21,7 @@
  */
 
 import { citekeyEq, citekeyIdentity } from "@/lib/bib-address";
+import { bibDependentsByKey, type BibDependent } from "@/lib/bib-parser";
 import type { BibEntry, CitationRef } from "@/lib/types";
 
 /** How many citation refs name each key, by citekey IDENTITY (case-folded —
@@ -37,19 +38,45 @@ export function citeCountsByKey(citations: readonly CitationRef[]): Map<string, 
 
 /**
  * Why `entry` may NOT be deleted, or `null` when it may. `entries` is the
- * paper's whole list (to find another block carrying the same key); `counts`
- * is {@link citeCountsByKey} over the paper's citations.
+ * paper's whole list (to find another block carrying the same key, and the
+ * entries that depend on this one); `counts` is {@link citeCountsByKey} over
+ * the paper's citations; `dependents` is {@link bibDependentsByKey} over
+ * `entries` (computed here when the caller has not memoised it).
+ *
+ * Two things can need an entry (task 1815): a `\cite` of its key, and ANOTHER
+ * ENTRY naming it as its `crossref` / `xref` / `xdata` parent — the child
+ * inherits its booktitle, editors, publisher, and loses them silently if the
+ * parent goes (BibTeX's "bad cross reference"). The dependency is the SAME
+ * question the cited-bib export's closure asks (`bibParentKeysOf`, task 949),
+ * so the two cannot disagree. The rule is the strict one: ANY entry naming
+ * it refuses, cited or not — an uncited child with a missing parent is still
+ * a BibTeX error under `\nocite{*}`.
+ *
+ * The twin rule covers both: when another block carries the same key, that
+ * copy still answers every citation and every child, so either may go.
  */
 export function bibDeleteRefusal(
   entry: BibEntry,
   entries: readonly BibEntry[],
   counts: ReadonlyMap<string, number>,
+  dependents: ReadonlyMap<string, readonly BibDependent[]> = bibDependentsByKey(entries),
 ): string | null {
-  const n = counts.get(citekeyIdentity(entry.key)) ?? 0;
-  if (n === 0) return null;
+  const id = citekeyIdentity(entry.key);
+  const n = counts.get(id) ?? 0;
+  // A self-reference (`crossref` naming its own key) is no dependency.
+  const children = (dependents.get(id) ?? []).filter(
+    (d) => d.entry !== entry && !citekeyEq(d.entry.key, entry.key),
+  );
+  if (n === 0 && children.length === 0) return null;
   const twin = entries.some(
     (e) => e !== entry && (!entry.uid || e.uid !== entry.uid) && citekeyEq(e.key, entry.key),
   );
   if (twin) return null;
-  return `Cited ${n}× — remove the citations first`;
+  if (n > 0) return `Cited ${n}× — remove the citations first`;
+  const MAX = 3;
+  const named = children.slice(0, MAX).map((d) => `${d.entry.key} (${d.field})`);
+  const more = children.length > MAX ? ` +${children.length - MAX} more` : "";
+  return `Needed by ${named.join(", ")}${more} — remove ${
+    children.length === 1 ? "that" : "those"
+  } first`;
 }

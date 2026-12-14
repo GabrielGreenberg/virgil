@@ -41,7 +41,12 @@ vi.mock("@/lib/storage", async () => {
 });
 
 import { useCitations } from "@/hooks/useCitations";
-import { parseBibFile } from "@/lib/bib-parser";
+import {
+  bibDependentsByKey,
+  bibParentKeysOf,
+  parseBibFile,
+  serializeBibForExport,
+} from "@/lib/bib-parser";
 import { bibDeleteRefusal, citeCountsByKey } from "@/lib/bib-delete";
 import {
   beginDocPipeline,
@@ -140,6 +145,101 @@ describe("bibDeleteRefusal · the one verdict the card and the door both ask", (
   });
 });
 
+const XREF = `@incollection{smith2020,
+  title = {A Chapter},
+  CrossRef = {EdVol2019}
+}
+
+@inproceedings{lee2021,
+  title = {A Talk},
+  xref = {proc2021}
+}
+
+@article{kim2022,
+  title = {An Article},
+  xdata = {jdata, other}
+}
+
+@collection{edvol2019,
+  title = {The Volume},
+  editor = {Ed, Ita},
+  publisher = {Press}
+}
+
+@proceedings{proc2021,
+  title = {Proceedings}
+}
+
+@xdata{jdata,
+  journal = {Some Journal}
+}
+`;
+
+describe("bibDeleteRefusal · an entry another entry depends on (task 1815)", () => {
+  const entries = parseBibFile(XREF);
+  const byKey = (k: string) => entries.find((e) => e.key === k)!;
+  const none = citeCountsByKey([]);
+
+  it("a crossref parent is refused, naming the child — case-folded key match", () => {
+    expect(bibDeleteRefusal(byKey("edvol2019"), entries, none)).toBe(
+      "Needed by smith2020 (crossref) — remove that first",
+    );
+  });
+
+  it("an xref parent and an xdata parent (one of a comma list) are refused too", () => {
+    expect(bibDeleteRefusal(byKey("proc2021"), entries, none)).toBe(
+      "Needed by lee2021 (xref) — remove that first",
+    );
+    expect(bibDeleteRefusal(byKey("jdata"), entries, none)).toBe(
+      "Needed by kim2022 (xdata) — remove that first",
+    );
+  });
+
+  it("the parent is deletable once its child is gone", () => {
+    const rest = entries.filter((e) => e.key !== "smith2020");
+    expect(bibDeleteRefusal(byKey("edvol2019"), rest, none)).toBeNull();
+  });
+
+  it("the CHILD itself stays deletable (it names a parent; nothing names it)", () => {
+    expect(bibDeleteRefusal(byKey("smith2020"), entries, none)).toBeNull();
+  });
+
+  it("a duplicated parent key stays deletable — the other copy still answers the child", () => {
+    const twin = parseBibFile(XREF + "\n@collection{edvol2019,\n  title = {Copy}\n}\n");
+    const copies = twin.filter((e) => e.key === "edvol2019");
+    expect(copies).toHaveLength(2);
+    expect(bibDeleteRefusal(copies[0], twin, none)).toBeNull();
+  });
+
+  it("several dependents are all named; a self-reference is no dependency", () => {
+    const many = parseBibFile(
+      XREF +
+        "\n@incollection{b1,\n  crossref = {edvol2019}\n}\n" +
+        "\n@incollection{b2,\n  crossref = {edvol2019}\n}\n" +
+        "\n@incollection{b3,\n  crossref = {edvol2019}\n}\n" +
+        "\n@misc{loop,\n  crossref = {loop}\n}\n",
+    );
+    expect(bibDeleteRefusal(many.find((e) => e.key === "edvol2019")!, many, none)).toBe(
+      "Needed by smith2020 (crossref), b1 (crossref), b2 (crossref) +1 more — remove those first",
+    );
+    expect(bibDeleteRefusal(many.find((e) => e.key === "loop")!, many, none)).toBeNull();
+  });
+
+  it("a memoised dependents map gives the same verdict as the computed one", () => {
+    const deps = bibDependentsByKey(entries);
+    expect(bibDeleteRefusal(byKey("edvol2019"), entries, none, deps)).toBe(
+      bibDeleteRefusal(byKey("edvol2019"), entries, none),
+    );
+  });
+
+  it("export and delete read ONE dependency question: the parents the delete protects are the ones the export pulls in", () => {
+    const smith = byKey("smith2020");
+    expect(bibParentKeysOf(smith.raw)).toEqual([{ key: "EdVol2019", field: "crossref" }]);
+    const out = serializeBibForExport([smith], XREF);
+    expect(out).toContain("@collection{edvol2019");
+  });
+});
+
 describe("deleteBibEntry · the door", () => {
   it("removes exactly that block — header, macro and the other entry untouched", async () => {
     const result = await mountWith(BIB);
@@ -172,6 +272,20 @@ describe("deleteBibEntry · the door", () => {
     expect(verdict?.kind).toBe("failed");
     expect(DISK).toBe(before);
     expect(result.current.bibEntries).toHaveLength(2);
+  });
+
+  it("refuses an UNCITED crossref parent a child depends on (task 1815) — no card bypass", async () => {
+    const result = await mountWith(XREF);
+    const parent = result.current.bibEntries.find((e) => e.key === "edvol2019")!;
+    const before = DISK;
+    let verdict: Awaited<ReturnType<typeof result.current.deleteBibEntry>> | undefined;
+    await act(async () => {
+      verdict = await result.current.deleteBibEntry(parent);
+    });
+    await settle();
+    expect(verdict?.kind).toBe("failed");
+    if (verdict?.kind === "failed") expect(String(verdict.error)).toMatch(/Needed by smith2020/);
+    expect(DISK).toBe(before);
   });
 
   it("deletes only the addressed copy of a duplicated key", async () => {

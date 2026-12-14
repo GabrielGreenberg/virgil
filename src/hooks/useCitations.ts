@@ -877,8 +877,8 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
    * the one write authority, as a splice that cuts only that block's bytes.
    *
    * The ruling's rule is asked HERE as well as on the card
-   * (`bibDeleteRefusal`): an entry whose deletion would leave a `\cite` with
-   * no entry is refused on the door's own channel, so no caller can delete a
+   * (`bibDeleteRefusal`): an entry whose deletion would leave a `\cite` — or
+   * a child entry's crossref/xref/xdata (task 1815) — with no entry is refused on the door's own channel, so no caller can delete a
    * cited entry by skipping the card's disabled item.
    *
    * Resolves the door's verdict; the caller offers Undo only on a write that
