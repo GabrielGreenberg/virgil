@@ -20,6 +20,7 @@ import { findSourceNodeByUuid } from "@/lib/float-source-range";
 import { posHostsInlineAtom } from "@/text-objects/text-object-registry";
 import { insertInlineAtom } from "@/lib/tiptap/insert-inline-atom";
 import { mintCardAtomId } from "@/lib/tiptap/node-identity";
+import { citedKeysIn, exampleCitesSource } from "@/lib/example-sources";
 
 /** Node types whose textblocks a source cite never lands in. */
 const SKIP_DESCENT = new Set(["alignedGlossRow"]);
@@ -46,6 +47,35 @@ export function exampleCiteLanding(
   return landing;
 }
 
+/** The citation atoms' commands inside the example `exampleId`, in order. */
+export function exampleCitationCommands(doc: PMNode, exampleId: string): string[] {
+  const found = findSourceNodeByUuid(doc, exampleId, "exampleBlock");
+  if (!found) return [];
+  const out: string[] = [];
+  found.node.descendants((child) => {
+    if (child.type.name === "citation") {
+      const command = child.attrs.command;
+      if (typeof command === "string" && command) out.push(command);
+      return false;
+    }
+    return true;
+  });
+  return out;
+}
+
+/**
+ * Would inserting `command` into the example cite nothing new? True when every
+ * key it names is already cited inside the example (task 2026-12-14-1813) —
+ * asked of the LIVE node, so every door that inserts (the card button, a
+ * keyboard path, a future action-registry entry) refuses the duplicate.
+ */
+export function exampleAlreadyCites(doc: PMNode, exampleId: string, command: string): boolean {
+  const keys = citedKeysIn([command]);
+  if (keys.length === 0) return false;
+  const existing = exampleCitationCommands(doc, exampleId);
+  return keys.every((key) => exampleCitesSource(existing, key));
+}
+
 export interface CiteExampleSourceArgs {
   editor: Editor;
   exampleId: string;
@@ -55,11 +85,17 @@ export interface CiteExampleSourceArgs {
   register: (command: string, id: string) => void;
 }
 
-/** Insert the cite. Returns whether the atom landed (and the card was registered). */
+/**
+ * Insert the cite. Returns whether the atom landed (and the card was
+ * registered). Refuses — false, doc unchanged — when the example already cites
+ * every key the command names: a click can never leave two cites of one
+ * source inside one example (task 2026-12-14-1813).
+ */
 export function citeExampleSource(args: CiteExampleSourceArgs): boolean {
   const { editor, exampleId, command, displayText, register } = args;
   const citationType = editor.state.schema.nodes.citation;
   if (!citationType) return false;
+  if (exampleAlreadyCites(editor.state.doc, exampleId, command)) return false;
   const at = exampleCiteLanding(editor.state.doc, exampleId, citationType);
   if (at == null) return false;
   // A separating space when the line does not already end in whitespace, so
