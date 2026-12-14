@@ -10,8 +10,9 @@
  *   2. the answer equals the full walk's, before and after edits inside,
  *      before, and after the marked run;
  *   3. an absent id answers null without walking; an observer-less state
- *      falls back to the full walk;
- *   4. `getAnchorSummary`'s paragraph count (card render bodies) is flat too.
+ *      falls back to the full walk.
+ * (A 4th leg pinned `getAnchorSummary`'s paragraph word count; task 1819
+ * deleted that count — no surface rendered it — so the leg went with it.)
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 
@@ -28,8 +29,6 @@ import { getMaterializeCount } from "@/lib/tiptap/doc-structure/observer-plugin"
 import { createParagraphWithTitle } from "@/lib/editor-extensions";
 import { LinkedAnchor } from "@/lib/tiptap/linked-anchor";
 import { findLinkedAnchorRange, resolveLinkedAnchorRange } from "@/lib/linked-anchor-range";
-import { getAnchorSummary } from "@/links/links";
-import type { CardWithLinks } from "@/links/links";
 
 const editors: Editor[] = [];
 afterEach(() => {
@@ -157,25 +156,5 @@ describe("resolveLinkedAnchorRange — the live, snapshot-bounded door", () => {
       editor.state.tr.removeMark(r.from, r.to, editor.schema.marks.linkedAnchor),
     );
     expect(resolveLinkedAnchorRange(editor.state, "A1")).toBeNull();
-  });
-});
-
-describe("getAnchorSummary — paragraph words via the snapshot", () => {
-  it("is flat in doc size and counts the linked paragraphs' words", () => {
-    const card = {
-      id: "c1",
-      links: [
-        { id: "l1", anchor: { type: "textObject", textObjectIds: ["p1"] } },
-        { id: "l2", anchor: { type: "textObject", textObjectIds: ["p3"] } },
-      ],
-    } as unknown as CardWithLinks;
-    const costs = [4, 400].map((n) => {
-      const editor = mount(n);
-      typeInsideMark(editor);
-      const { result, count } = visits(() => getAnchorSummary(card, editor as never, ["p1", "p3"]));
-      expect(result).toEqual({ kind: "paragraph", words: 10 });
-      return count;
-    });
-    expect(costs[1]).toBe(costs[0]);
   });
 });

@@ -17,7 +17,7 @@ import {
   PANEL,
 } from "@/components/panel-primitives";
 import { useCardKindTheme } from "@/cards/use-card-kind-theme";
-import { getLinkedTextObjectIds, hasTextAnchor } from "@/links/links";
+import { anchorKindOf } from "@/links/links";
 import { usePanelBodyStyle } from "@/hooks/usePanelTypography";
 import { PANEL_KIND_TO_BODY_KEY } from "@/lib/panel-typography";
 import { useAnchoredCardShell } from "@/panels/_shared/useAnchoredCardShell";
@@ -159,11 +159,7 @@ export function SuggestionCard({
   // `hasPendingCallbacks` gate.
   const isApplied = card.status === "applied";
   const isStale = card.status === "stale";
-  const anchorKind: "selection" | "paragraph" | null = hasTextAnchor(card)
-    ? "selection"
-    : getLinkedTextObjectIds(card).length > 0
-      ? "paragraph"
-      : null;
+  const anchorKind = anchorKindOf(card);
   // Unified AF key (`cardPopKey(family, id)`): the suggestion gets its own kind
   // token (no legacy `s:` infix). Was `popKey("revisions", `s:${card.id}`)`.
   const { ac, compressed, compressedLines, shell } = useAnchoredCardShell({

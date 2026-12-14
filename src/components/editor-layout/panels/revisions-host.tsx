@@ -34,7 +34,7 @@ export interface RevisionsHostProps {
 }
 
 export function RevisionsHost(p: RevisionsHostProps) {
-  const { editorInstance, editorRef } = useEditorRefContext();
+  const { editorRef } = useEditorRefContext();
   const jumpGate = useDockedJumpGate();
   const { selectedCommentId, setSelectedCommentId } = useSelectionsContext();
   const { createRevisionRequest, createRevisionSuggestion } =
@@ -76,7 +76,6 @@ export function RevisionsHost(p: RevisionsHostProps) {
       selectedId={selectedCommentId}
       jumpGate={jumpGate}
       onJumpToCard={(card, sourceEl) => editorRef.current?.jumpToCard(card, sourceEl)}
-      editor={editorInstance}
       recentlyAddedId={recentlyAddedId}
     />
   );

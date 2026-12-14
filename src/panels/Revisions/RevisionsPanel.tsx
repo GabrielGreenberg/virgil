@@ -3,7 +3,6 @@
 import { dockedJumpDoors, type DockedJumpGate } from "@/links/card-anchor-rows";
 import type { CardMorphHandler } from "@/cards/types";
 import { useMemo } from "react";
-import type { Editor } from "@tiptap/react";
 import type {
   RevisionCard,
   RevisionRequestCard as RevisionRequestCardData,
@@ -40,7 +39,6 @@ export default function RevisionsPanel({
   selectedId,
   onJumpToCard,
   jumpGate,
-  editor,
   recentlyAddedId,
 }: {
   cards: RevisionCard[];
@@ -64,7 +62,6 @@ export default function RevisionsPanel({
    *  anchor pass). Required so no docked panel can fall back to gating Jump on
    *  "the card stores a link". */
   jumpGate: DockedJumpGate;
-  editor?: Editor | null;
   recentlyAddedId?: string | null;
 }) {
   const items = useMemo<Item[]>(() => {
@@ -149,7 +146,6 @@ export default function RevisionsPanel({
           <RevisionRequestCard
             card={it.data}
             selected={selected}
-            editor={editor}
             onUpdateContent={onUpdateCommentContent}
             onSetAiRequest={onSetCommentAiRequest}
             onConvert={onConvertCard}

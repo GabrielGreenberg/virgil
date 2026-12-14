@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import type { Editor, JSONContent } from "@tiptap/react";
+import type { JSONContent } from "@tiptap/react";
 import { bodyVariantForCardKind } from "@/cards/predicates";
 import { CARD_REGISTRY, morphOptionsFor } from "@/cards/card-registry";
 import type { CardMorphHandler } from "@/cards/types";
@@ -12,9 +12,7 @@ import {
   makeCompressedSummary,
 } from "@/components/panel-primitives";
 import { useCardKindTheme } from "@/cards/use-card-kind-theme";
-import { getAnchorSummary } from "@/links/links";
-import { cardAnchorPassOrIndexless } from "@/links/card-anchor-rows";
-import { useOptionalCardAnchorPass } from "@/components/editor-layout/contexts/card-anchor";
+import { anchorKindOf } from "@/links/links";
 import { cardBodyPlaceholder } from "@/panels/panel-registry";
 import { PANEL_KIND_TO_BODY_KEY } from "@/lib/panel-typography";
 import { useAnchoredCardShell } from "@/panels/_shared/useAnchoredCardShell";
@@ -60,7 +58,6 @@ export interface CommentCardProps {
   onSelect: (id: string | null) => void;
   onJump?: (sourceEl?: HTMLElement | null) => void;
   isPoppedOut?: boolean;
-  editor?: Editor | null;
   extraDataAttrs?: Record<string, string>;
 }
 
@@ -75,7 +72,6 @@ export function CommentCard({
   onSelect,
   onJump,
   isPoppedOut,
-  editor,
   extraDataAttrs,
 }: CommentCardProps & {
   /** Which comment family this card belongs to — the ONE per-mount fact. */
@@ -83,13 +79,6 @@ export function CommentCard({
 }) {
   const { bodyKey } = familyFacets(family);
   const theme = useCardKindTheme(family);
-  // Words over the blocks the card is anchored on NOW (task 1506).
-  const anchorPass = cardAnchorPassOrIndexless(useOptionalCardAnchorPass());
-  const anchorSummary = getAnchorSummary(
-    card,
-    editor ?? null,
-    anchorPass.anchorBlocksOf(card),
-  );
   const { ac, compressed, compressedLines, shell } = useAnchoredCardShell({
     kind: family,
     id: card.id,
@@ -106,7 +95,7 @@ export function CommentCard({
   const { excerptBlock, compressedExcerpt } = useExcerptCue({
     selectedText: card.selectedText,
     selectedContent: card.selectedContent,
-    kindHint: anchorSummary?.kind ?? null,
+    kindHint: anchorKindOf(card),
   });
   // ONE fallback for both families: `undefined`, so `EditableCard` owns the
   // empty case (`compressedSummary || <CardEmptyText/>`). The twins disagreed

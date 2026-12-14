@@ -166,7 +166,7 @@ export interface CardAnchorPass {
    * authority's seed, the block a Jump lands on) first (task 1506). The ACT
    * side's reading of the same rows the markers are drawn from: a suggestion's
    * Apply / Insert-below / auto-apply target its FIRST entry, the AI-request
-   * wash paints every entry, the anchor summary counts words over them. A
+   * wash paints every entry. A
    * snapshot- or mark-recovered block is here even though the card does not
    * store it; a stored pid that is dead, dormant, or only a Mode-B birth
    * record is not.

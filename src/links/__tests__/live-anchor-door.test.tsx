@@ -33,7 +33,7 @@ import {
   type EditorExtensionsCtx,
 } from "@/lib/editor-extensions";
 import { buildCardAnchorPass } from "@/links/card-anchor-rows";
-import { getAnchorSummary, type CardWithLinks } from "@/links/links";
+import { anchorKindOf, type CardWithLinks } from "@/links/links";
 import type { Link } from "@/links/_shared/types";
 import {
   applySuggestion,
@@ -234,15 +234,13 @@ describe("task 1506 — 2. the AI-request wash paints every live block", () => {
   });
 });
 
-describe("task 1506 — 3. the anchor summary counts the live block's words", () => {
-  it("a snapshot-bound card reads P1's words, not 0", () => {
-    const editor = mountDoc();
+describe("task 1506 — 3. the anchor kind is a structural fact of the card", () => {
+  // Was "the anchor summary counts the live block's words" — that count fed a
+  // badge no surface rendered; task 1819 deleted it. What survives is the
+  // KIND, which a snapshot-bound card's stored (re-minted) pid still declares.
+  it("a snapshot-bound card is still paragraph-anchored", () => {
     const card = { id: "c1", links: [REMINTED()] } as unknown as CardWithLinks;
-    const blocks = buildCardAnchorPass(editor).anchorBlocksOf(card);
-    expect(getAnchorSummary(card, editor as never, blocks)).toEqual({
-      kind: "paragraph",
-      words: 6,
-    });
+    expect(anchorKindOf(card)).toBe("paragraph");
   });
 });
 

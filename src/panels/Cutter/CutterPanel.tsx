@@ -3,7 +3,6 @@
 import { dockedJumpDoors, type DockedJumpGate } from "@/links/card-anchor-rows";
 import type { CardMorphHandler } from "@/cards/types";
 import { useCallback, useMemo } from "react";
-import type { Editor } from "@tiptap/react";
 import type {
   CutterCard,
   CutterCommentCard as CutterCommentCardData,
@@ -48,7 +47,6 @@ export default function CutterPanel({
   selectedId,
   onJumpToCard,
   jumpGate,
-  editor,
   recentlyAddedId,
   wordCounts,
 }: {
@@ -74,7 +72,6 @@ export default function CutterPanel({
    *  anchor pass). Required so no docked panel can fall back to gating Jump on
    *  "the card stores a link". */
   jumpGate: DockedJumpGate;
-  editor?: Editor | null;
   recentlyAddedId?: string | null;
   /** The paper's word tallies — the SAME object EditorPane hands the Word
    *  Count panel (`wordCountHook.counts`, task 1342). The panel owns no
@@ -177,7 +174,6 @@ export default function CutterPanel({
           <CutterCommentCard
             card={it.data}
             selected={selected}
-            editor={editor}
             onUpdateContent={onUpdateCommentContent}
             onConvert={onConvertCard}
             onSetAiRequest={onSetCommentAiRequest}
