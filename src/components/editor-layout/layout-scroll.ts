@@ -247,13 +247,21 @@ export function scrollPanelEntryAfterMount(
     scroll?: ScrollIntoViewOptions;
     /** The caller's own pane root, when it has one (task 1393). */
     scope?: () => HTMLElement | null;
+    /** Which match to scroll. Default: the plain pane ladder. A CARD's list
+     *  entry passes `resolveCardListEntry` (task 1818) so a card's own popped
+     *  float is never the copy scrolled. */
+    resolve?: (
+      selector: string,
+      onNoneVisible: "fail-open",
+      scope: HTMLElement | null | undefined,
+    ) => HTMLElement | null;
   } = {},
 ): void {
-  const { frames = 1, targetY, scroll, scope } = opts;
+  const { frames = 1, targetY, scroll, scope, resolve = resolvePaneMarker } = opts;
   const run = (left: number) => {
     requestAnimationFrame(() => {
       if (left > 1) return run(left - 1);
-      const entry = resolvePaneMarker(selector, "fail-open", scope?.());
+      const entry = resolve(selector, "fail-open", scope?.());
       if (!entry) return;
       if (typeof targetY === "number") alignEntryToYIfNeeded(entry, targetY);
       else scrollEntryIntoView(entry, scroll);

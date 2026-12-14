@@ -9,6 +9,7 @@ import {
   scrollPanelEntryAfterMount,
 } from "../layout-scroll";
 import { resolvePaneMarker, type PaneScope } from "../pane-dom";
+import { resolveCardListEntry } from "@/lib/card-presence";
 
 /**
  * Routing helper used by every main-text click that wants to "show me
@@ -137,7 +138,12 @@ export function openForCard(args: OpenForCardArgs, deps: OpenForCardDeps): void 
   // `skipScroll`, so a marker click got a "nearest" scroll here AND the
   // caller's own placement).
   if (isActive) {
-    if (!skipScroll) scrollPanelEntryAfterMount(entrySelector, { targetY, scope });
+    if (!skipScroll)
+      scrollPanelEntryAfterMount(entrySelector, {
+        targetY,
+        scope,
+        resolve: resolveCardListEntry,
+      });
     return;
   }
 
@@ -164,7 +170,7 @@ export function openForCard(args: OpenForCardArgs, deps: OpenForCardDeps): void 
     const omniEntry =
       target === "omni" ? findOmniEntry(omniKey, "data-omni-entry", own) : null;
     const entry =
-      omniEntry ?? resolvePaneMarker(entrySelector, "fail-open", own);
+      omniEntry ?? resolveCardListEntry(entrySelector, "fail-open", own);
     if (!entry) return;
     if (typeof targetY === "number") alignEntryToYIfNeeded(entry, targetY);
     else scrollEntryIntoView(entry);

@@ -28,10 +28,25 @@
  * caret (`focusNewCard`) and the card→text placement (`usePlacement`) — goes
  * through it; picking one element any other way is what
  * `card-presence-census.test.ts` refuses.
+ *
+ * The SECOND question (task 1818): "the card's NATIVE LIST entry" — the copy a
+ * list routine can slide or scroll (selection alignment's `placeNow`, the
+ * `openForCard` scroll). That is a different question from "the copy the user
+ * is looking at": a card's own popped float is never a list, so it is not a
+ * candidate at all — `resolveCardListEntry`. A WHOLE-PANEL float
+ * (`data-float-surface="panel"`, no `data-float-presence`) IS a native list
+ * and stays eligible. Before 1818 both callers took a plain DOM-order single
+ * pick of `cardEntrySelector(…)` and got the docked copy only because the
+ * float portals after the app root.
  */
 import { isPaneElementVisible } from "@/lib/keep-alive/pane-visibility";
 import { attrSelector } from "@/lib/attr-selector";
-import { resolvePaneMarkers, type PaneScope } from "@/components/editor-layout/pane-dom";
+import {
+  resolvePaneMarker,
+  resolvePaneMarkers,
+  type PaneMarkerMiss,
+  type PaneScope,
+} from "@/components/editor-layout/pane-dom";
 
 /** Stamped on a FLOATING `FloatingPanel` root with the key of the card (or
  *  text object) it floats. Absent on docked shells and on non-card floats. */
@@ -72,4 +87,24 @@ export function resolveCardPresence(
   scope?: PaneScope,
 ): CardPresence | null {
   return pickCardPresence(resolvePaneMarkers(attrSelector("data-card-key", key), scope), key);
+}
+
+/** Is `el` inside a SINGLE-CARD float window (any card's)? A float stamped
+ *  `data-float-presence` holds exactly one card (or text object), so a match
+ *  for a card's address inside one is that card's popped copy — never a list. */
+export function isInCardFloat(el: HTMLElement): boolean {
+  return el.closest(`[${FLOAT_PRESENCE_ATTR}]`) !== null;
+}
+
+/** The card's NATIVE LIST entry for `selector` (a card address —
+ *  `cardEntrySelector(kind, id)`): the pane ladder of `resolvePaneMarker`
+ *  over every match that is NOT inside a single-card float. Null when the
+ *  only copy is the card's own float — there is no list to slide or scroll.
+ *  The ONE door for "the list copy of this card" (task 1818). */
+export function resolveCardListEntry(
+  selector: string,
+  onNoneVisible: PaneMarkerMiss,
+  scope?: PaneScope,
+): HTMLElement | null {
+  return resolvePaneMarker(selector, onNoneVisible, scope, (el) => !isInCardFloat(el));
 }
