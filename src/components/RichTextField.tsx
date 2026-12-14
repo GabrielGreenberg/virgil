@@ -83,9 +83,12 @@ interface RichTextFieldProps {
    * (e.g. "Abusch 2014"). Used both when rendering already-stored citation
    * nodes and when handling drop events. If omitted, the raw command is
    * shown — fine as a fallback but not what the user expects in prose.
+   * Optional: when omitted, the pane's `CitationDisplayContext` supplies it
+   * (task 1814); pass it only to override the pane's resolver.
    */
   getCitationDisplayText?: (command: string) => string;
-  /** Called when the user creates a brand-new citation in this field via drop. */
+  /** Called when the user creates a brand-new citation in this field via drop.
+   *  Falls back to the pane's `CitationDisplayContext` when omitted (task 1814). */
   onCitationCreated?: (command: string) => { id: string; displayText: string } | null;
   /** When true, suppress the FormatToolbar entirely (keyboard shortcuts still work). */
   hideToolbar?: boolean;
@@ -290,8 +293,8 @@ function RichTextFieldImpl({
   schemaScope = "card",
   selected = false,
   onArchiveConsumed,
-  getCitationDisplayText,
-  onCitationCreated,
+  getCitationDisplayText: getCitationDisplayTextProp,
+  onCitationCreated: onCitationCreatedProp,
   hideToolbar = false,
   panelKey,
   editable = true,
@@ -306,6 +309,15 @@ function RichTextFieldImpl({
   // floats with no host) — then we leave the persisted displayText untouched.
   const citationDisplayCtx = useCitationDisplayContextOrNull();
   const getRefDisplayText = citationDisplayCtx?.getRefDisplayText;
+  // Citation display + creation resolve the SAME way (task 1814): an explicit
+  // prop wins, else the pane's CitationDisplayContext — the one channel that
+  // already reaches every card body (docked panel, omni, float, gutter). Before
+  // this, a host that forgot to thread the two props (the popped-out Report /
+  // Report Request floats) silently shipped a body whose `\cite{}` drop showed
+  // the raw command and was never registered. A host can no longer forget.
+  const getCitationDisplayText =
+    getCitationDisplayTextProp ?? citationDisplayCtx?.getCitationDisplayText;
+  const onCitationCreated = onCitationCreatedProp ?? citationDisplayCtx?.onCitationCreated;
   const onChangeRef = useRef(onChange);
   const onFocusChangeRef = useRef(onFocusChange);
   const onArchiveConsumedRef = useRef(onArchiveConsumed);
