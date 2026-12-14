@@ -83,6 +83,7 @@ import { cardEmptySentinel, cardTypeLabel } from "@/panels/panel-registry";
 import type { CardKind } from "@/panels/_shared/types";
 import type { CardRemoveVerb } from "@/cards/types";
 import { useCompressedLines } from "./editor-layout/contexts/card-display";
+import { useEditorRefContextOrNull } from "./editor-layout/contexts/editor-ref";
 import { usePanelBodyStyle } from "@/hooks/usePanelTypography";
 import { themeFromAccent, DEFAULT_PANEL_COLORS, selectionHaloRing, type CardTheme, type PanelThemeKey } from "@/lib/panel-theme";
 import { CheckSquare, checkboxSemantics } from "./CheckSquare";
@@ -1674,7 +1675,8 @@ export interface EditableCardProps {
   inlineDelete?: boolean;
   /** Called when the RichTextField gains focus (e.g. for focus-to-select behaviour). */
   onBodyFocus?: () => void;
-  /** Called with the Tiptap editor instance when RichTextField gains focus (for main toolbar routing). */
+  /** Called with the Tiptap editor instance when RichTextField gains focus (for main toolbar routing).
+   *  Falls back to the pane's EditorRefContext `setOverrideEditor` when omitted (task 1814). */
   onEditorFocus?: (editor: any) => void;
   /** Mouse-hover hook. Fires on mouseenter (true) and mouseleave (false). */
   onHoverChange?: (hovering: boolean) => void;
@@ -1778,7 +1780,7 @@ export function EditableCard({
   value, variant, placeholder, panelKey, cardKind,
   onChange, onArchiveConsumed, getCitationDisplayText, onCitationCreated,
   dataAttr, extraDataAttrs, wrapperClassName, wrapperStyle,
-  hideToolbar, inlineDelete, onBodyFocus, onEditorFocus, onHoverChange,
+  hideToolbar, inlineDelete, onBodyFocus, onEditorFocus: onEditorFocusProp, onHoverChange,
   onTogglePopout, isPoppedOut, cardKey,
   compressed, compressedSummary, compressedContent, onToggleExpanded, onHeaderActivate,
   onSelectOnly, kind, kindLabelOverride, kindOptions, onKindChange,
@@ -1791,6 +1793,14 @@ export function EditableCard({
   // omitted `cardKind` falls back to fully editable (existing main-app
   // behavior).
   const chrome = useEditorChrome();
+  // Editor-focus routing resolves like RichTextField's citation wiring (task
+  // 1814): an explicit `onEditorFocus` wins, else the pane's EditorRefContext
+  // `setOverrideEditor` — so a focused card body claims the pane's toolbars
+  // under EVERY host (docked, omni, float), including one that forgot to
+  // thread it (the popped-out Report / Report Request floats did). Release is
+  // owned by `useToolbarOverrideEditor` (main-editor focus / body destroy).
+  const editorRefCtx = useEditorRefContextOrNull();
+  const onEditorFocus = onEditorFocusProp ?? editorRefCtx?.setOverrideEditor;
   const cardEditable = !forceReadOnly &&
     (!cardKind ||
     !chrome.editableCardKinds ||
