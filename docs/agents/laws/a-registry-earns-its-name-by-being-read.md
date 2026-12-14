@@ -5793,3 +5793,17 @@ concatenation. Second, a regex literal holding `"` (`smart-quotes.ts`'s
 
 The out-of-file leg for over-published names (task 1649's other half) is still
 not wired.
+
+## The computed-field half — a value is alive only if something READS it (task 1819)
+
+The law's export half has a smaller twin: a FIELD of a returned value. `getAnchorSummary`
+returned `{ kind, words }` for a "paragraph · 47 words" badge that no surface ever rendered —
+the only reader took `.kind`; the excerpt header counts its own words. The dead `words`
+still cost a per-render resolve-and-count on every comment card, threaded an `editor` prop
+through three mounts (and was silently absent from the float mounts), and drew two fixes of
+its own (tasks 926, 1506). Meanwhile `SuggestionCard` answered the same kind question inline.
+
+Now `anchorKindOf(card)` in `src/links/links.ts` is the ONE door to "selection | paragraph |
+null": structural, no editor, no doc read. Both family cards ask it, and `CommentCard` takes
+no `editor` prop. The test is `anchor-kind-door-parity.test.ts`. Before you fix a computed
+value, check that something reads it.

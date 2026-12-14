@@ -30,7 +30,6 @@ import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { captureRangeContent, captureRangeLatex } from "@/lib/tiptap/slice-capture";
 import type { CardKind } from "@/panels/_shared/types";
 import type { TextObjectKind } from "@/text-objects/types";
-import { countWords } from "@/hooks/useWordCount";
 import { findInlineAtomPosDeep } from "@/lib/inline-content";
 import {
   CARD_ATOM_MIRROR_ID_ATTR,
@@ -38,7 +37,6 @@ import {
   type CardAtomNodeName,
 } from "@/lib/tiptap/atom-registry";
 import { resolveLinkedAnchorRange } from "@/lib/linked-anchor-range";
-import { docStructureKey, resolveTouchedBlock } from "@/lib/tiptap/doc-structure/observer-plugin";
 import type { Link, LinkResolution } from "./_shared/types";
 import { isModeB, isRangedModeB } from "./_shared/types";
 import { normalizeParagraphText } from "./_shared/normalize-text";
@@ -1161,69 +1159,19 @@ export function hasTextAnchor(card: CardWithLinks): boolean {
   return getTextAnchor(card) !== null;
 }
 
-export type AnchorSummary =
-  | { kind: "selection"; words: number }
-  | { kind: "paragraph"; words: number }
-  | null;
+export type AnchorKind = "selection" | "paragraph" | null;
 
-/** A short structural description of where this card is anchored, plus
- *  the word count of the anchored region. Used by card UIs to render a
- *  "selection · 14 words" / "paragraph · 47 words" badge. Mode B
- *  (text-range) wins over Mode A (paragraph). Returns null for cards
- *  with no anchor at all.
+/** THE answer to "how is this card anchored?" — the one door every card asks
+ *  (task 1819). Mode B (a text range) wins over Mode A (paragraph); null for
+ *  a card with no text-object anchor at all. A structural fact of the card's
+ *  stored links: no editor, no doc read.
  *
- *  The paragraph words are counted over `anchorBlocks` — the blocks the card
- *  is anchored on NOW, `CardAnchorPass.anchorBlocksOf(card)` (task 1506) —
- *  never over its stored pids, which for a snapshot-bound card are dead and
- *  read "paragraph · 0 words" beside a card that is visibly anchored. The
- *  stored pids still decide WHETHER the card declares a paragraph anchor. */
-export function getAnchorSummary(
-  card: CardWithLinks & { selectedText?: string },
-  editor: Editor | null,
-  anchorBlocks: readonly string[],
-): AnchorSummary {
-  const ta = getTextAnchor(card);
-  if (ta) {
-    return { kind: "selection", words: countWords(ta.anchorText) };
-  }
-  if (getLinkedTextObjectIds(card).length === 0) return null;
-  const pids = anchorBlocks;
-  if (editor) {
-    const { state } = editor;
-    // O(linked ids) through the DocStructure snapshot (task 926) — this runs
-    // in card render bodies, so it must never walk the doc per card. Only a
-    // bare (observer-less) editor falls back to the walk.
-    if (docStructureKey.getState(state)) {
-      let words = 0;
-      for (const uuid of new Set(pids)) {
-        const entry = resolveTouchedBlock(state, uuid);
-        if (!entry) continue;
-        const node = state.doc.nodeAt(entry.pos);
-        if ((node?.attrs as { uuid?: string } | undefined)?.uuid === uuid) {
-          words += countWords(node!.textContent);
-        }
-      }
-      return { kind: "paragraph", words };
-    }
-    let words = 0;
-    const wanted = new Set(pids);
-    state.doc.descendants((node) => {
-      if (wanted.size === 0) return false;
-      const uuid = (node.attrs as { uuid?: string } | null)?.uuid;
-      if (uuid && wanted.has(uuid)) {
-        words += countWords(node.textContent);
-        wanted.delete(uuid);
-        return false;
-      }
-      return true;
-    });
-    return { kind: "paragraph", words };
-  }
-  // No editor — fall back to selectedText snapshot if present.
-  return {
-    kind: "paragraph",
-    words: card.selectedText ? countWords(card.selectedText) : 0,
-  };
+ *  Replaces `getAnchorSummary`, which also counted the anchored region's
+ *  words for a "paragraph · 47 words" badge no surface ever rendered — the
+ *  excerpt header counts its own words (`FieldTitleRow`). */
+export function anchorKindOf(card: CardWithLinks): AnchorKind {
+  if (hasTextAnchor(card)) return "selection";
+  return getLinkedTextObjectIds(card).length > 0 ? "paragraph" : null;
 }
 
 /**

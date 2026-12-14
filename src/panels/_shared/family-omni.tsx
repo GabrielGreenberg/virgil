@@ -1,6 +1,6 @@
 "use client";
 
-import type { Editor, JSONContent } from "@tiptap/react";
+import type { JSONContent } from "@tiptap/react";
 import type { CardMorphHandler } from "@/cards/types";
 import type {
   FamilyCard,
@@ -25,7 +25,6 @@ export interface FamilyOmniArgs {
   setSelectedId: (id: string | null) => void;
   jumpToCard: (card: FamilyCard, sourceEl?: HTMLElement | null, rowPid?: string | null) => void;
   resolveCardRows: CardAnchorResolver;
-  editor: Editor | null;
   updateCommentContent: (id: string, content: JSONContent) => void;
   setCommentAiRequest: (id: string, value: boolean) => void;
   updateSuggestionField: SuggestionFieldUpdater;
@@ -95,7 +94,6 @@ export function buildFamilyOmniItems(
           family={commentKind}
           card={card as FamilyCommentCard}
           selected={isSelected}
-          editor={a.editor}
           onUpdateContent={a.updateCommentContent}
           onSetAiRequest={a.setCommentAiRequest}
           onConvert={a.convertCard}

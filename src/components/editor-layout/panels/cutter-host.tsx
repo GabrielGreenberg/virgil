@@ -40,7 +40,7 @@ export interface CutterHostProps {
 }
 
 export function CutterHost(p: CutterHostProps) {
-  const { editorInstance, editorRef } = useEditorRefContext();
+  const { editorRef } = useEditorRefContext();
   const jumpGate = useDockedJumpGate();
   const { selectedCutterCardId, setSelectedCutterCardId } =
     useSelectionsContext();
@@ -84,7 +84,6 @@ export function CutterHost(p: CutterHostProps) {
       selectedId={selectedCutterCardId}
       jumpGate={jumpGate}
       onJumpToCard={(card, sourceEl) => editorRef.current?.jumpToCard(card, sourceEl)}
-      editor={editorInstance}
       recentlyAddedId={recentlyAddedId}
       wordCounts={p.wordCounts}
     />

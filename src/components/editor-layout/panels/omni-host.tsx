@@ -577,7 +577,6 @@ export function OmniHost(p: OmniHostProps) {
       setSelectedId: setRevisionInOmni,
       jumpToCard,
       resolveCardRows,
-      editor: editorInstance,
       updateCommentContent: p.updateRevisionCommentContent,
       setCommentAiRequest: p.setRevisionCommentAiRequest,
       updateSuggestionField: p.updateRevisionSuggestionField,
@@ -604,7 +603,6 @@ export function OmniHost(p: OmniHostProps) {
       setSelectedId: setCutterInOmni,
       jumpToCard,
       resolveCardRows,
-      editor: editorInstance,
       updateCommentContent: p.updateCutterCommentContent,
       setCommentAiRequest: p.setCutterCommentAiRequest,
       updateSuggestionField: p.updateCutterSuggestionField,
@@ -651,7 +649,6 @@ export function OmniHost(p: OmniHostProps) {
     setRevisionInOmni, setCutterInOmni, setReportInOmni, p.setSelectedErrorId,
     scrollToFootnote, scrollToCitation, scrollToExample, jumpToCard,
     findParagraphPos, resolveCardRows,
-    editorInstance,
     // Contexts
     setOverrideEditor, getCitationDisplayText, onCitationCreated,
     // Footnote handlers
