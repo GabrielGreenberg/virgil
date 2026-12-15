@@ -2,7 +2,7 @@ import { Extension } from "@tiptap/react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { commitSlashCommand, VIRGIL_COMMAND_NAMES } from "./commands";
+import { commitSlashCommand, isSlashEscapedAt, VIRGIL_COMMAND_NAMES } from "./commands";
 import { slashPopupStore, type SlashPopupState } from "@/lib/slash-popup-store";
 // Task 398 — the slash surface's applicability door. ONE resolution, read by
 // the OFFER (`filtered` + `disabled` below) and by the COMMIT
@@ -45,9 +45,12 @@ function filterByPrefix(query: string): string[] {
  * Suppress the popup if the cursor is clearly already inside LaTeX:
  *   - inside an unmatched `{` from an earlier command in the paragraph
  *   - the `\` is butted up against another `\name` (no whitespace between)
+ *   - the `\` is ESCAPED — the second half of a literal `\\` pair (task 1835),
+ *     which the commit door would refuse, so the popup never offers it
  * Plain prose anywhere in the paragraph is fair game.
  */
 function isFreshPosition(view: EditorView, from: number): boolean {
+  if (isSlashEscapedAt(view, from)) return false;
   const $from = view.state.doc.resolve(from);
   const lookback = Math.min($from.parentOffset, 200);
   const textBefore = $from.parent.textBetween(

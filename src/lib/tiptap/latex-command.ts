@@ -1012,17 +1012,18 @@ export const LatexCommandMark = Mark.create({
               "\ufffc",
             );
 
-            // Match \commandname at end of text before cursor — with an
-            // UNESCAPED backslash (task 1496): in `\\section` the `\\` is a
-            // literal backslash pair and `section` is prose, so an odd run of
-            // backslashes is a command and an even run is not.
-            const cmdMatch = textBefore.match(/(\\+)([a-zA-Z]+)$/);
-            if (!cmdMatch || cmdMatch[1]!.length % 2 === 0) return false;
-            const typedLength = 1 + cmdMatch[2]!.length;
+            // Match \commandname at end of text before cursor. Whether that
+            // backslash is UNESCAPED (task 1496: in `\\section` the `\\` is a
+            // literal pair and `section` is prose) is the commit door's
+            // question, asked through the lexer's `isEscaped` (task 1835) —
+            // a refusal returns false, so Enter falls through untouched.
+            const cmdMatch = textBefore.match(/\\([a-zA-Z]+)$/);
+            if (!cmdMatch) return false;
+            const typedLength = 1 + cmdMatch[1]!.length;
 
             return commitSlashCommand(
               view,
-              cmdMatch[2]!,
+              cmdMatch[1]!,
               from - typedLength,
               from,
             );
