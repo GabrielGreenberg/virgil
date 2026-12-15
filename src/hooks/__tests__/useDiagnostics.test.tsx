@@ -5,7 +5,7 @@
 // We mock ONLY `@/hooks/useLatexLint` so the lint output is deterministic and we
 // avoid its heavy async unified-latex dynamic import. Everything else
 // (mergeLatexErrors / findParagraphUuids / paragraphForLine / pruneExpanded /
-// pruneDismissed) is REAL — they're pure.
+// carryDismissed) is REAL — they're pure.
 //
 // The `sourceText` fixture embeds `%!v:<4-hex>` paragraph sidecar comments so
 // `findParagraphUuids` resolves line ranges (see src/lib/latex-paragraph-map.ts:
@@ -296,7 +296,7 @@ describe("useDiagnostics", () => {
     expect(result.current.expandedErrorIds.has(e.id)).toBe(true);
   });
 
-  it("pruneDismissed effect drops a dismissed id once it's gone from the live list", () => {
+  it("the dismissal carry drops a dismissed id once it's gone from the live list", () => {
     const e = lintErr(4, "will disappear");
     MOCK_LINT_ERRORS = [e];
     const { result, rerender } = renderHook(
@@ -319,27 +319,93 @@ describe("useDiagnostics", () => {
     expect(result.current.dismissedErrorIds.has(e.id)).toBe(false);
   });
 
-  it("pruneDismissed empty-list guard: a dismissal survives a transient empty error list", () => {
-    const e = lintErr(4, "dismiss then empty");
+  it("task 1829: a FIXED error's dismissal does not outlive the empty list — the error returns VISIBLE", () => {
+    const e = lintErr(4, "dismiss then fix");
     MOCK_LINT_ERRORS = [e];
     const { result, rerender } = renderHook(
       (props: UseDiagnosticsOptions) => useDiagnostics(props),
       { initialProps: baseOptions() },
     );
-
     act(() => {
       result.current.dismissError(e.id);
     });
-    expect(result.current.dismissedErrorIds.has(e.id)).toBe(true);
+    expect(result.current.visibleLatexErrors).toEqual([]);
 
-    // Live error list goes transiently EMPTY (mid-compile). The guard must NOT
-    // wipe the session dismissal.
+    // The user fixes their last error: the live list is EMPTY.
     MOCK_LINT_ERRORS = [];
     act(() => {
-      rerender(baseOptions({ compileErrors: [] }));
+      rerender(baseOptions());
     });
     expect(result.current.allLatexErrors.length).toBe(0);
-    expect(result.current.dismissedErrorIds.has(e.id)).toBe(true);
+    expect(result.current.dismissedErrorIds.size).toBe(0);
+
+    // The same error recurs (undo / re-paste) with the identical content id:
+    // it is a new occurrence the user never dismissed.
+    MOCK_LINT_ERRORS = [{ ...e }];
+    act(() => {
+      rerender(baseOptions());
+    });
+    expect(result.current.visibleLatexErrors.map((x) => x.id)).toEqual([e.id]);
+  });
+
+  describe("task 1829: a dismissal follows ITS twin, never the twin's ordinal", () => {
+    // Two identical findings on two identical lines: one content key, the
+    // ordinal positional (assignContentIds).
+    function twin(line: number, ordinal: number): LatexError {
+      return {
+        id: `lint:r:m:t#${ordinal}`,
+        twinKey: "lint:r:m:t",
+        source: "lint",
+        severity: "warning",
+        line,
+        message: "twin",
+      };
+    }
+    // A's line edited: A re-keys out of the group, B slides from #1 to #0.
+    function aEdited(): LatexError {
+      return { ...twin(2, 0), id: "lint:r:m:EDITED#0", twinKey: "lint:r:m:EDITED" };
+    }
+
+    it("dismiss the FIRST twin, edit its line → the second stays visible", () => {
+      MOCK_LINT_ERRORS = [twin(2, 0), twin(4, 1)];
+      const { result, rerender } = renderHook(
+        (props: UseDiagnosticsOptions) => useDiagnostics(props),
+        { initialProps: baseOptions() },
+      );
+      act(() => {
+        result.current.dismissError("lint:r:m:t#0");
+      });
+      expect(result.current.visibleLatexErrors.map((e) => e.line)).toEqual([4]);
+
+      MOCK_LINT_ERRORS = [aEdited(), twin(4, 0)];
+      act(() => {
+        rerender(baseOptions());
+      });
+      // Neither A (re-keyed: a new error) nor B (never dismissed) is hidden.
+      expect(result.current.visibleLatexErrors.map((e) => e.line)).toEqual([2, 4]);
+      expect(result.current.dismissedErrorIds.size).toBe(0);
+    });
+
+    it("dismiss the SECOND twin, edit the first → the second stays hidden", () => {
+      MOCK_LINT_ERRORS = [twin(2, 0), twin(4, 1)];
+      const { result, rerender } = renderHook(
+        (props: UseDiagnosticsOptions) => useDiagnostics(props),
+        { initialProps: baseOptions() },
+      );
+      act(() => {
+        result.current.dismissError("lint:r:m:t#1");
+      });
+      expect(result.current.visibleLatexErrors.map((e) => e.line)).toEqual([2]);
+
+      MOCK_LINT_ERRORS = [aEdited(), twin(4, 0)];
+      act(() => {
+        rerender(baseOptions());
+      });
+      expect(result.current.visibleLatexErrors.map((e) => e.id)).toEqual([
+        "lint:r:m:EDITED#0",
+      ]);
+      expect([...result.current.dismissedErrorIds]).toEqual(["lint:r:m:t#0"]);
+    });
   });
 
   it("jumpToErrorVisual selects the error and scrolls to its paragraph (with retries)", () => {

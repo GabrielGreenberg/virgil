@@ -905,7 +905,7 @@ export interface PaneState {
   // clears it through this, the same route as `setSelectedErrorId` — the shell
   // keeps no bib-selection copy of its own.
   setSelectedBibKey: (key: string | null) => void;
-  dismissedErrorIds: Set<string>;
+  dismissedErrorIds: ReadonlySet<string>;
   dismissError: (id: string) => void;
   /** The way back from `dismissError` (task 1710) — the code-view sidebar's
    *  Errors mount reads it through here. */

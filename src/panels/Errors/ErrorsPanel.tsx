@@ -36,7 +36,7 @@ export interface ErrorsPanelProps {
    *  icon; that affordance renders only on a popped-out card and `error` is
    *  ratified not poppable, so it has never been the thing this gates.) */
   anchoredIds?: Set<string>;
-  dismissedIds: Set<string>;
+  dismissedIds: ReadonlySet<string>;
   /** Hide one error for the session. A card's corner control wears "Dismiss"
    *  (a neutral ✕), never the trash — `CARD_REGISTRY.error.removeVerb`. */
   onDismiss: (id: string) => void;
