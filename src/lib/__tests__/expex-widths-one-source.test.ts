@@ -49,24 +49,57 @@ describe("CENSUS: expex column widths have one source (task 1666)", () => {
     expect(hook?.text).toMatch(/\bgetExpexColumnWidths\s*\(/);
   });
 
-  it("every surface that renders an expex block outside main reaches useMainExpexWidths", () => {
-    // Positive population, derived: an expex-rendering surface outside main
-    // is a float body / Examples-panel file that mounts an editor
-    // (`<EditorContent`) over content that can carry an `exampleBlock`.
-    const surfaces = files.filter(
-      (f) =>
-        (f.rel.startsWith("src/text-objects/floats/") ||
-          f.rel.startsWith("src/panels/Examples/")) &&
-        /<EditorContent\b/.test(f.text) &&
-        /\bexampleBlock\b|\bexampleItemList\b/.test(f.withStrings),
+  // Task 1831 — the population used to be STRING-keyed: a file counted only
+  // if its text spelled `exampleBlock`/`exampleItemList`. The section float
+  // and the linked-range float seed arbitrary blocks (examples included)
+  // without ever spelling the node name, so they were invisible to it and
+  // shipped without main's widths. In the float schema `doc`, `blockquote`,
+  // `bulletList`/`orderedList` and `listItem` can all hold an `exampleBlock`,
+  // so the question "can this float render an example?" has no reliable
+  // per-file answer. The door therefore moved to where EVERY float already
+  // passes: `useFloatMainSync` applies main's widths once, and the census
+  // keys on what a float IS (a body mounting `<EditorContent`), not on what
+  // its source text happens to spell.
+  const SYNC = "src/lib/float-sync.tsx";
+
+  it("the float sync applies main's widths — the one float door", () => {
+    const sync = files.find((f) => f.rel === SYNC);
+    expect(sync?.text).toMatch(/\bexport function useFloatMainSync\b/);
+    expect(sync?.text).toMatch(/\buseMainExpexWidths\s*\(\s*floatEditor\b/);
+  });
+
+  it("every float body that mounts an editor joins useFloatMainSync (so takes the widths)", () => {
+    const floatBodies = files.filter(
+      (f) => f.rel.startsWith("src/text-objects/floats/") && /<EditorContent\b/.test(f.text),
     );
-    // Non-vacuous: the card and BOTH example floats are in the population.
-    expect(surfaces.map((f) => f.rel)).toEqual(
+    // Non-vacuous: the two floats 1831 found, and both example floats.
+    expect(floatBodies.map((f) => f.rel)).toEqual(
       expect.arrayContaining([
-        "src/panels/Examples/ExampleCard.tsx",
+        "src/text-objects/floats/heading-body.tsx",
+        "src/text-objects/floats/linked-range-body.tsx",
         "src/text-objects/floats/example-block-body.tsx",
         "src/text-objects/floats/example-item-body.tsx",
       ]),
+    );
+    const missing = floatBodies
+      .filter((f) => !/\buseFloatMainSync\s*\(/.test(f.text))
+      .map((f) => f.rel);
+    expect(missing).toEqual([]);
+    // And none re-applies on its own — one door, no per-body twin.
+    const twins = floatBodies
+      .filter((f) => /\buseMainExpexWidths\s*\(/.test(f.text))
+      .map((f) => f.rel);
+    expect(twins).toEqual([]);
+  });
+
+  it("every Examples-panel surface that mounts an editor reaches useMainExpexWidths", () => {
+    // The example CARD is not a float (no useFloatMainSync), so it calls the
+    // hook directly. Keyed on the folder — everything there renders examples.
+    const surfaces = files.filter(
+      (f) => f.rel.startsWith("src/panels/Examples/") && /<EditorContent\b/.test(f.text),
+    );
+    expect(surfaces.map((f) => f.rel)).toEqual(
+      expect.arrayContaining(["src/panels/Examples/ExampleCard.tsx"]),
     );
     const missing = surfaces
       .filter((f) => !/\buseMainExpexWidths\s*\(/.test(f.text))

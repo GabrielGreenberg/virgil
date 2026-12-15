@@ -37,8 +37,6 @@ import type { EditorHandle } from "@/components/Editor";
 import { buildEditorExtensions } from "@/lib/editor-extensions";
 import { useSpellcheckPortRef } from "@/lib/spell/spellcheck-context";
 import { findSourceNodeByUuid } from "@/lib/float-source-range";
-import { useMainExpexWidths } from "@/hooks/useMainExpexWidths";
-import { useStructuralRevisions } from "@/hooks/useStructuralRevisions";
 import { useDocWriteHandleOrNull } from "@/components/editor-layout/DocPipeline";
 import {
   useFloatEditable,
@@ -242,13 +240,8 @@ export function ExampleBlockBody({
     readSource,
   });
 
-
-  // Doc-adaptive column widths (backlog #25, task 1666): the float omits
-  // ExpexNumbering and is portaled outside main's DOM, so it takes MAIN's
-  // doc-wide widths through the one shared read+apply (task 1701), re-applied
-  // on `rev.examples` (a renumber `(9)`→`(10)` re-widens), never per keystroke.
-  const rev = useStructuralRevisions(mainEditor);
-  useMainExpexWidths(floatEditor, mainEditor, rev.examples);
+  // Main's doc-wide expex column widths are applied inside
+  // `useFloatMainSync` (task 1831) — every float gets them by construction.
 
   return (
     <FloatBodyFrame

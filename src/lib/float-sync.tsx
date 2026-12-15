@@ -55,6 +55,7 @@ import { reseedPreservingCaret } from "@/lib/reseed-caret";
 import { trackSourceRange, type SourceRange } from "@/lib/float-source-range";
 import { nextWriteRefusal, type FloatWriteOutcome } from "@/lib/float-write-back";
 import { useMainEditable } from "@/components/editor-layout/contexts/use-main-editable";
+import { useMainExpexWidths } from "@/hooks/useMainExpexWidths";
 
 export type { SourceRange };
 
@@ -352,6 +353,15 @@ export function useFloatMainSync({
       floatEditor.setEditable(editable, false);
     }
   }, [floatEditor, editable]);
+
+  // Main's doc-wide expex column widths (tasks 1666/1701/1831). Every float
+  // mounts its editor with `surface:"float"` — no `ExpexNumbering` — and any
+  // float whose content model admits an `exampleBlock` (an example, a section,
+  // a linked range, a list or list item, a blockquote) would otherwise render
+  // `(12b)` at the 1.5em default column. Stated HERE, once, because every
+  // float body joins this sync: a new float cannot forget it. The hook
+  // re-applies only on an `examples` structural emit — never per keystroke.
+  useMainExpexWidths(floatEditor, mainEditor);
 
   useMainTransactionSync({
     // Subscribe (and seed) only once both editors exist — the seed call
