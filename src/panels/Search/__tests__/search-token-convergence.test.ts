@@ -110,6 +110,22 @@ describe("Search panel token convergence (task 309)", () => {
     expect(uses("MODE_TOGGLE_OFF")).toBe(2);
   });
 
+  it("spells the scope-chip chrome ONCE for both chip sites (task 1823)", () => {
+    // `ScopeChip` and the "More" scopes trigger are the same chip twice — the
+    // MODE_TOGGLE_* hazard above, one strip over. Each on/off literal appears
+    // exactly once (in its constant), and both sites read all three constants.
+    const uses = (name: string) =>
+      [...panelSource.matchAll(new RegExp(name, "g"))].length -
+      [...panelSource.matchAll(new RegExp(`const\\s+${name}\\s*=`, "g"))].length;
+    expect(uses("SCOPE_CHIP_BASE")).toBe(2);
+    expect(uses("SCOPE_CHIP_ON")).toBe(2);
+    expect(uses("SCOPE_CHIP_OFF")).toBe(2);
+    const count = (lit: string) => panelSource.split(lit).length - 1;
+    expect(count("border-edge-hover bg-white/70 text-ink-body")).toBe(1);
+    expect(count("border-edge-subtle bg-transparent text-ink-muted hover:text-ink-subtle")).toBe(1);
+    expect(count("inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-2xs transition-colors")).toBe(1);
+  });
+
   it("announces the toggles' pressed state", () => {
     // The semantic half of "match the app's other toggles": the shared
     // utilities key their paint on `aria-pressed`, and a hand-rolled toggle

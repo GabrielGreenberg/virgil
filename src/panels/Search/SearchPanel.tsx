@@ -187,6 +187,20 @@ const MODE_TOGGLE_ON =
   "border-[var(--control-selected-ink)] text-[var(--control-selected-ink)] bg-[var(--control-selected-tint)]";
 const MODE_TOGGLE_OFF = "border-edge-hover text-ink-muted hover:text-ink-body";
 
+/**
+ * The scope filter chips' chrome — ONE spelling for the two controls that are
+ * the same chip twice: `ScopeChip` and the "More" scopes trigger (task 1823,
+ * the scope-chip twin of the MODE_TOGGLE_* fold above). The palette is task
+ * 309's filter ruling and is untouched here. No `focus-ring` in the base:
+ * `ScopeChip` adds its own, and the AnchoredMenu shell appends one to the
+ * trigger, so a ring in the base would be spelled twice on the trigger.
+ */
+const SCOPE_CHIP_BASE =
+  "inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-2xs transition-colors";
+const SCOPE_CHIP_ON = "border-edge-hover bg-white/70 text-ink-body";
+const SCOPE_CHIP_OFF =
+  "border-edge-subtle bg-transparent text-ink-muted hover:text-ink-subtle";
+
 const FIELD_LABEL: Record<NonNullable<SearchHit["field"]>, string> = {
   title: "title",
   body: "body",
@@ -1125,11 +1139,7 @@ function MoreScopesDropdown({
       }
       wrapperClassName="relative"
       menuClassName="min-w-[140px]"
-      triggerClassName={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-2xs transition-colors ${
-        active
-          ? "border-edge-hover bg-white/70 text-ink-body"
-          : "border-edge-subtle bg-transparent text-ink-muted hover:text-ink-subtle"
-      }`}
+      triggerClassName={`${SCOPE_CHIP_BASE} ${active ? SCOPE_CHIP_ON : SCOPE_CHIP_OFF}`}
       trigger={(open) => (
         <>
           <span>More</span>
@@ -1219,11 +1229,7 @@ function ScopeChip({
       type="button"
       onClick={onToggle}
       aria-pressed={enabled}
-      className={`focus-ring inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-2xs transition-colors ${
-        enabled
-          ? "border-edge-hover bg-white/70 text-ink-body"
-          : "border-edge-subtle bg-transparent text-ink-muted hover:text-ink-subtle"
-      }`}
+      className={`focus-ring ${SCOPE_CHIP_BASE} ${enabled ? SCOPE_CHIP_ON : SCOPE_CHIP_OFF}`}
       data-hint={`${enabled ? "Hide" : "Show"} scope`}
     >
       <span
