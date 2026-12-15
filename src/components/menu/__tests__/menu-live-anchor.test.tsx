@@ -111,6 +111,8 @@ describe("task 747 — rect-opened menus follow their anchor on scroll", () => {
         onClear={() => {}}
         onPickCustom={() => {}}
         onClose={() => {}}
+        onContainerRef={() => {}}
+        triggerEl={null}
       />,
     );
     await flush();
