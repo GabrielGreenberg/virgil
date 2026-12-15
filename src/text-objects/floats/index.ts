@@ -57,13 +57,13 @@ registerFloatBody("latexComment", SingleBlockBody);
 registerFloatBody("titleField", SingleBlockBody);
 // listItem (L3k, Chip 5) is the FIRST SUB-OBJECT — not a SingleBlockBody kind.
 // A bare item is group:"textObject" (not block), so its bespoke body seeds the
-// item WRAPPED in its real parent list (via buildWrap) and writes back ONLY the
-// inner item's range. exampleItem (next chip) gets a mirror body with one more
-// wrap level.
+// item WRAPPED in its real parent list and writes back ONLY the inner item's
+// range. Both item bodies share ONE envelope + write-back implementation
+// (`item-float.ts`, task 1834) — the envelope depth is data, not a fork.
 registerFloatBody("listItem", ListItemBody);
 // exampleItem (L3l, Chip 6) is the LAST SUB-OBJECT — a mirror of ListItemBody
 // one wrap level deeper: it seeds the item in the full expex envelope
-// (exampleBlock > exampleItemList > exampleItem, via buildWrap) and writes back
+// (exampleBlock > exampleItemList > exampleItem) and writes back
 // ONLY the inner item's range, unwrapping TWO levels (siblings + the parent
 // exampleBlock intact).
 registerFloatBody("exampleItem", ExampleItemBody);

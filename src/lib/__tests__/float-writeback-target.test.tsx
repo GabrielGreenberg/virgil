@@ -34,7 +34,7 @@ import { useFloatMainSync, type SourceRange } from "@/lib/float-sync";
 import { landFloatWrite, type FloatWriteOutcome } from "@/lib/float-write-back";
 import { getSectionRangeByUuid } from "@/lib/section-range";
 import { findSourceNodeByUuid } from "@/lib/float-source-range";
-import { resolveInnerWriteback } from "@/text-objects/floats/list-item-body";
+import { resolveListItemWriteback } from "@/text-objects/floats/list-item-body";
 
 function ctx(surface: "main" | "float"): EditorExtensionsCtx {
   return {
@@ -167,7 +167,7 @@ function listItemFloat(main: Editor, uuid: string) {
         };
       },
       (ed, floatDoc, hint) => {
-        const wb = resolveInnerWriteback(ed.state.doc, uuid, floatDoc, hint);
+        const wb = resolveListItemWriteback(ed.state.doc, uuid, floatDoc, hint);
         return wb ? { from: wb.from, to: wb.to, content: wb.items } : null;
       },
     ),

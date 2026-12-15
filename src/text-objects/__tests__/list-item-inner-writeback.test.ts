@@ -29,8 +29,8 @@ import {
 import { buildWrap } from "../drop-adapters";
 import {
   findListItemByUuid,
-  resolveInnerWriteback,
-  wrapItemForFloat,
+  resolveListItemWriteback,
+  wrapListItemForFloat,
 } from "../floats/list-item-body";
 
 function floatCtx(): EditorExtensionsCtx {
@@ -99,8 +99,8 @@ function listUuid(doc: PMNode): unknown {
 /** Apply the body's write-back exactly as the component does:
  *  `state.tr.replaceWith(from, to, items)`. */
 function applyWriteback(doc: PMNode, uuid: string, floatDoc: JSONContent): PMNode {
-  const wb = resolveInnerWriteback(doc, uuid, floatDoc);
-  if (!wb) throw new Error("resolveInnerWriteback returned null");
+  const wb = resolveListItemWriteback(doc, uuid, floatDoc);
+  if (!wb) throw new Error("resolveListItemWriteback returned null");
   const state = EditorState.create({ schema, doc });
   const tr = state.tr.replaceWith(wb.from, wb.to, wb.items);
   return tr.doc;
@@ -167,7 +167,7 @@ describe("listItem inner-targeted write-back (L3k)", () => {
       type: "doc",
       content: [{ type: "bulletList", content: [li("gone", "x")] }],
     };
-    expect(resolveInnerWriteback(doc, "gone", floatDoc)).toBeNull();
+    expect(resolveListItemWriteback(doc, "gone", floatDoc)).toBeNull();
   });
 
   it("seed and sync wrap identically for a bulletList source (anti-thrash)", () => {
@@ -179,14 +179,14 @@ describe("listItem inner-targeted write-back (L3k)", () => {
     const doc = makeDoc(ul("list", li("it2", "two")));
     const src = findListItemByUuid(doc, "it2")!;
     const wrapped = buildWrap(schema, src.node, "bulletList");
-    const seed = wrapItemForFloat(
+    const seed = wrapListItemForFloat(
       schema,
       src.node,
       "bulletList",
       wrapped.attrs.uuid as string,
       src.numbering,
     );
-    const resync = wrapItemForFloat(
+    const resync = wrapListItemForFloat(
       schema,
       src.node,
       "bulletList",
@@ -207,8 +207,8 @@ describe("listItem inner-targeted write-back (L3k)", () => {
     expect(oSrc.numbering).toEqual({ ordinal: 2, listType: null });
 
     // Seed and every readSource re-wrap → byte-identical (anti-thrash).
-    const seed = wrapItemForFloat(schema, oSrc.node, "orderedList", "WUID", oSrc.numbering);
-    const resync = wrapItemForFloat(schema, oSrc.node, "orderedList", "WUID", oSrc.numbering);
+    const seed = wrapListItemForFloat(schema, oSrc.node, "orderedList", "WUID", oSrc.numbering);
+    const resync = wrapListItemForFloat(schema, oSrc.node, "orderedList", "WUID", oSrc.numbering);
     expect(seed).toEqual(resync);
     // The wrapper orderedList carries start:2 → renders "2.", not "1.".
     expect(seed.attrs).toMatchObject({ start: 2, type: null, uuid: "WUID" });
@@ -230,7 +230,7 @@ describe("listItem inner-targeted write-back (L3k)", () => {
     // bulletList items are unnumbered — the wrapper carries no `start` attr.
     const bdoc = makeDoc(ul("blist", li("b1", "one"), li("b2", "two")));
     const bSrc = findListItemByUuid(bdoc, "b2")!;
-    const bWrap = wrapItemForFloat(schema, bSrc.node, "bulletList", "WUID", bSrc.numbering);
+    const bWrap = wrapListItemForFloat(schema, bSrc.node, "bulletList", "WUID", bSrc.numbering);
     expect(bWrap.type).toBe("bulletList");
     expect(bWrap.attrs?.start).toBeUndefined();
   });
