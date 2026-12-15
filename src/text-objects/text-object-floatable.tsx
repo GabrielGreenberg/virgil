@@ -39,6 +39,7 @@ function TextObjectFloatBody({
   if (!Body) return null;
   return (
     <Body
+      kind={kind}
       cardKey={windowKey}
       id={id}
       editorRef={editorRef}

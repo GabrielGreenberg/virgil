@@ -70,7 +70,7 @@ export function SourcePodFloatBody({
   id: uuid,
   editorRef,
   config,
-}: TextObjectFloatBodyProps & { config: SourcePodFloatConfig }) {
+}: Omit<TextObjectFloatBodyProps, "kind"> & { config: SourcePodFloatConfig }) {
   const { kind, sourceAttr, chipLabel, derive } = config;
   const ref = editorRef as RefObject<EditorHandle | null>;
   const mainEditor = ref.current?.getEditor() ?? null;
@@ -235,7 +235,7 @@ export function SourcePodFloatBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind={kind}
+      source={{ kind }}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

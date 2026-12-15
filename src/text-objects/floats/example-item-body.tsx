@@ -241,10 +241,11 @@ const EMPTY_WRAPPER: JSONContent = {
 };
 
 export function ExampleItemBody({
+  kind,
   cardKey,
   id: uuid,
   editorRef,
-}: TextObjectFloatBodyProps) {
+}: TextObjectFloatBodyProps<"exampleItem">) {
   const ref = editorRef as RefObject<EditorHandle | null>;
   const mainEditor = ref.current?.getEditor() ?? null;
   // Read-only gate (#40 / R3 nit): mirror the MAIN editor's editability so a
@@ -373,7 +374,7 @@ export function ExampleItemBody({
       // banner owns that) or the float's content has no faithful form in
       // main — which must be SAID, not dropped.
       return findExampleItemByUuid(ed.state.doc, uuid, sourceRangeRef.current)
-        ? refuseWrite(wrongRootReason("example item"))
+        ? refuseWrite(wrongRootReason({ kind }))
         : null;
     }, writtenRangeRef.current);
     reportWrite(outcome);
@@ -436,7 +437,7 @@ export function ExampleItemBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind="exampleItem"
+      source={{ kind }}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

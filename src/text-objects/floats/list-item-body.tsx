@@ -209,10 +209,11 @@ const EMPTY_ITEM: JSONContent = {
 };
 
 export function ListItemBody({
+  kind,
   cardKey,
   id: uuid,
   editorRef,
-}: TextObjectFloatBodyProps) {
+}: TextObjectFloatBodyProps<"listItem">) {
   const ref = editorRef as RefObject<EditorHandle | null>;
   const mainEditor = ref.current?.getEditor() ?? null;
 
@@ -341,7 +342,7 @@ export function ListItemBody({
       // banner owns that) or the float's content has no faithful form in
       // main — which must be SAID, not dropped.
       return findListItemByUuid(ed.state.doc, uuid, sourceRangeRef.current)
-        ? refuseWrite(wrongRootReason("list item"))
+        ? refuseWrite(wrongRootReason({ kind }))
         : null;
     }, writtenRangeRef.current);
     reportWrite(outcome);
@@ -401,7 +402,7 @@ export function ListItemBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind="listItem"
+      source={{ kind }}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

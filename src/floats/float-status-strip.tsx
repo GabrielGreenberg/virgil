@@ -26,26 +26,11 @@ import type { ReactNode } from "react";
 import { useReportFloatSourceMissing } from "@/floats/float-source-report";
 import { InlineError } from "@/components/InlineError";
 import { chromeOnly } from "@/lib/view-only-chrome";
-import { kindNoun } from "@/text-objects/text-object-registry";
-import type { TextObjectKind } from "@/text-objects/types";
-
-/**
- * What the source-missing banner names. NOT a vocabulary of its own: the
- * float's text-object kind, whose in-sentence name the registry row owns
- * (`kindNoun`) — the same row the float HEADER above the banner reads, so the
- * strip and the header name one thing (task 1694; the banner used to keep a
- * private `KIND_LABEL` table that said "Source quote deleted" under a header
- * that said "Block quote"). `noun` overrides it only where the float's body is
- * WIDER than its kind: the heading float edits the whole section.
- */
-export interface FloatSourceName {
-  kind: TextObjectKind;
-  noun?: string;
-}
+import { floatSourceNoun, type FloatSourceName } from "@/floats/float-source-name";
 
 /** The banner's sentence for a float whose source is gone. */
-export function sourceMissingText({ kind, noun }: FloatSourceName): string {
-  return `Source ${noun ?? kindNoun(kind)} deleted — edits here no longer reach the paper.`;
+export function sourceMissingText(source: FloatSourceName): string {
+  return `Source ${floatSourceNoun(source)} deleted — edits here no longer reach the paper.`;
 }
 
 /** A trailing control on a status strip — rendered BY the strip, so it is

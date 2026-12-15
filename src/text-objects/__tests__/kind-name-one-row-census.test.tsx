@@ -36,7 +36,7 @@ class ResizeObserverStub {
 }
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= ResizeObserverStub;
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render, cleanup, fireEvent, act } from "@testing-library/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -48,6 +48,8 @@ import SourcePodNodeView, {
 import { TEX_POD_CONFIG } from "@/lib/tiptap/tex-pod-config";
 import { FOREST_POD_CONFIG } from "@/lib/forest/pod-config";
 import { sourceMissingText } from "@/floats/float-status-strip";
+import { SECTION_FLOAT_SOURCE } from "@/floats/float-source-name";
+import { wrongRootReason } from "@/lib/float-write-back";
 import { codeOnly } from "@/lib/__tests__/_source-scan";
 import {
   TEXT_OBJECT_REGISTRY,
@@ -132,6 +134,47 @@ describe("the source-missing banner names the kind the header names", () => {
 
   it("the heading float — whose body is a whole section — may say so", () => {
     expect(sourceMissingText({ kind: "heading", noun: "section" })).toMatch(/^Source section deleted/);
+  });
+});
+
+// Task 1832 — the refused-write sentence names the source the SAME way the
+// source-missing strip does: both read `floatSourceNoun` over the float's kind
+// (the dispatcher hands every body its `kind`), never a hand-typed noun. A
+// code-block float used to say "single block" in one strip and "code block" in
+// the other; a bullet list "list" vs "bullet list".
+describe("both float strips name the source one way", () => {
+  const nounIn = (sentence: string, re: RegExp) => re.exec(sentence)?.[1];
+
+  it.each(KINDS)("%s", (kind) => {
+    const missing = nounIn(sourceMissingText({ kind }), /^Source (.+) deleted/);
+    const refused = nounIn(wrongRootReason({ kind }), /forms a single (.+)\.$/);
+    expect(missing).toBe(kindNoun(kind));
+    expect(refused).toBe(missing);
+  });
+
+  it("the heading float's section override reaches both strips", () => {
+    expect(nounIn(sourceMissingText(SECTION_FLOAT_SOURCE), /^Source (.+) deleted/)).toBe("section");
+    expect(nounIn(wrongRootReason(SECTION_FLOAT_SOURCE), /forms a single (.+)\.$/)).toBe("section");
+  });
+
+  it("CENSUS: no float body hand-types the noun or re-parses its kind from the key", () => {
+    const dir = join(SRC, "text-objects/floats");
+    const bodies = readdirSync(dir).filter((f) => f.endsWith(".tsx"));
+    expect(bodies.length).toBeGreaterThan(5);
+    for (const f of [...bodies.map((b) => `text-objects/floats/${b}`), "panels/Examples/ExampleCard.tsx", "lib/float-write-back.ts"]) {
+      const src = read(f);
+      expect(src, `${f}: wrongRootReason takes a FloatSourceName, not a string`).not.toMatch(
+        /wrongRootReason\(\s*["'`]/,
+      );
+      expect(src, `${f}: FloatBodyFrame takes \`source\`, not a kind/noun pair`).not.toMatch(
+        /\bsource(Kind|Noun)=/,
+      );
+      if (f.startsWith("text-objects/floats/")) {
+        expect(src, `${f}: a body receives its kind as a prop`).not.toMatch(
+          /\b(parseAnyKey|parseTextObjectPopoutKey)\(/,
+        );
+      }
+    }
   });
 });
 

@@ -90,11 +90,12 @@ import {
 } from "./float-body-frame";
 
 export function LinkedRangeBody({
+  kind,
   cardKey,
   id: anchorId,
   editorRef,
   setHeaderLabel,
-}: TextObjectFloatBodyProps) {
+}: TextObjectFloatBodyProps<"linkedRange">) {
   const ref = editorRef as RefObject<EditorHandle | null>;
   const mainEditor = ref.current?.getEditor() ?? null;
   const floatId = `lrange:${anchorId}`;
@@ -347,7 +348,7 @@ export function LinkedRangeBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind="linkedRange"
+      source={{ kind }}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
       notice={refusal ? <RefusalNotice refusal={refusal} /> : null}

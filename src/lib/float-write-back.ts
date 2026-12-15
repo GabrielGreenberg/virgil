@@ -37,6 +37,11 @@ import { Fragment, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { FLOAT_WRITE_META } from "@/lib/float-sync";
 import { dispatchLanded } from "@/components/drop-mode/commit-seam";
 import type { SourceRange } from "@/lib/float-source-range";
+import {
+  floatSourceNoun,
+  SECTION_FLOAT_SOURCE,
+  type FloatSourceName,
+} from "@/floats/float-source-name";
 
 export interface FloatWritePlan {
   /** The main-doc range the edit replaces. */
@@ -69,8 +74,8 @@ export const MAIN_REFUSED_WRITE_REASON =
 
 /** The reason a root-shape mismatch is reported under. Shared so every
  *  surface words the same failure the same way. */
-export function wrongRootReason(expected: string): string {
-  return `This edit couldn't be saved — it no longer forms a single ${expected}.`;
+export function wrongRootReason(source: FloatSourceName): string {
+  return `This edit couldn't be saved — it no longer forms a single ${floatSourceNoun(source)}.`;
 }
 
 /** The reason a section float's edit is refused when it would leave the
@@ -90,7 +95,7 @@ export function planSectionWrite(
   range: { start: number; end: number; nodes: readonly PMNode[] },
   incoming: readonly JSONContent[],
 ): FloatWritePlan | FloatWriteRefusal {
-  if (incoming.length === 0) return refuseWrite(wrongRootReason("section"));
+  if (incoming.length === 0) return refuseWrite(wrongRootReason(SECTION_FLOAT_SOURCE));
   const newNodes = incoming.map((j) => schema.nodeFromJSON(j));
   const [written] = newNodes;
   if (written.type.name !== "heading") return refuseWrite(SECTION_LOST_HEADING_REASON);

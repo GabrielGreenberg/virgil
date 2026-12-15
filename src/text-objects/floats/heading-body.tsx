@@ -59,6 +59,7 @@ import {
   FloatBodyFrame,
   useRegistryHeaderLabel,
 } from "./float-body-frame";
+import { SECTION_FLOAT_SOURCE } from "@/floats/float-source-name";
 
 const SECTION_ROOT = leadingBlock("heading");
 
@@ -67,7 +68,7 @@ export function HeadingBody({
   id: uuid,
   editorRef,
   setHeaderLabel,
-}: TextObjectFloatBodyProps) {
+}: TextObjectFloatBodyProps<"heading">) {
   const ref = editorRef as RefObject<EditorHandle | null>;
   const chrome = useEditorChrome();
   const mainEditor = ref.current?.getEditor() ?? null;
@@ -221,8 +222,7 @@ export function HeadingBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind="heading"
-      sourceNoun="section"
+      source={SECTION_FLOAT_SOURCE}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

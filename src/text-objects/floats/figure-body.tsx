@@ -5,7 +5,7 @@
  * embed rendering a single `figureBlock` or `graphicsBlock` node in its OWN
  * lifted-overlay float. Modeled wholesale on `example-block-body.tsx`'s
  * atom-in-float path; ONE body serves both kinds (it branches on the kind
- * parsed from the cardKey, like `ListBody` serves bullet + ordered lists).
+ * handed in by the dispatcher, like `ListBody` serves bullet + ordered lists).
  *
  * Decision B (editable caption): the figure NodeView, built with
  * `figureFloat: true`, renders its third mode `FigureFloatView` — the shared
@@ -43,7 +43,6 @@ import { buildEditorExtensions } from "@/lib/editor-extensions";
 import { useSpellcheckPortRef } from "@/lib/spell/spellcheck-context";
 import { findSourceNodeByUuid } from "@/lib/float-source-range";
 import { useDocWriteHandleOrNull } from "@/components/editor-layout/DocPipeline";
-import { parseAnyKey } from "@/floats/float-key";
 import {
   useFloatEditable,
   useFloatMainSync,
@@ -82,21 +81,20 @@ function emptyFigureFor(kind: FigureKind): JSONContent {
 }
 
 export function FigureBody({
+  kind,
   cardKey,
   id: uuid,
   editorRef,
-}: TextObjectFloatBodyProps) {
+}: TextObjectFloatBodyProps<FigureKind>) {
   const ref = editorRef as RefObject<EditorHandle | null>;
   const mainEditor = ref.current?.getEditor() ?? null;
 
-  // One body, two kinds: the kind is fixed for this float's lifetime, parsed
-  // from the cardKey via `parseAnyKey` (handles both the AF `float:textobject:
-  // <kind>:<uuid>` grammar and the legacy `textobject:<kind>:<uuid>` shape).
+  // One body, two kinds: the kind is fixed for this float's lifetime and
+  // handed in by the dispatcher (task 1832 — no re-parse of `cardKey`, no
+  // unchecked cast; the prop's type admits only the two figure kinds).
   // Resolving the source node by (kind, uuid) — not uuid alone — is collision-
   // proof, since figureBlock and graphicsBlock uuids are minted from separate
-  // id sets. No colon-slice fallback (slicing a `float:` key gives the wrong
-  // segment); an unparseable key → "" → no source node matched.
-  const kind = (parseAnyKey(cardKey)?.kind ?? "") as FigureKind;
+  // id sets.
 
   const initial = useMemo(() => {
     let blockJson: JSONContent | null = null;
@@ -188,7 +186,7 @@ export function FigureBody({
       if (!src) return null;
       const first = (doc.content ?? [])[0];
       if (!first || first.type !== kind) {
-        return refuseWrite(wrongRootReason(kind === "figureBlock" ? "figure" : "graphic"));
+        return refuseWrite(wrongRootReason({ kind }));
       }
       // Rebuild over MAIN's own attrs (the source uuid always pinned), with
       // the float's content + changed attrs winning.
@@ -246,7 +244,7 @@ export function FigureBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind={kind}
+      source={{ kind }}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >
