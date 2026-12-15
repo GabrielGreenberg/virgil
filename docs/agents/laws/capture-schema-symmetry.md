@@ -4035,6 +4035,20 @@ by the next landed write or a re-seed. Never a bare `return` or a swallowed
 `catch`. CI: `bound-root.test.ts` (incl. the whole-block write-back CENSUS),
 `ExampleCardEditor.test.tsx` → "bound root (task 1170)".
 
+**The source-pod half (task 1824).** A source pod (`texBlock` / `forestBlock`)
+edits a CodeMirror surface over a string attr, so a REFUSED write cannot be
+undone by re-reading props: main never changed, so `value` never changes and
+CodeMirror keeps the typed bytes. Both twins — the in-place `SourcePodNodeView`
+and the float `SourcePodFloatBody` — therefore answer every write through ONE
+hook, `useSourcePodWriteVoice`
+([src/components/use-source-pod-write-voice.ts](../../../src/components/use-source-pod-write-voice.ts)):
+a shut gate is a refusal without dispatching, the door's `"refused"` raises
+`WriteRefusedBanner` and bumps `podEpoch` (CodeMirror's key) for a code write,
+convergence clears it, a shut gate ends the title's edit mode, and the in-place
+delete confirm is re-gated at confirm time. CI:
+`source-pod-in-place-refusal.test.tsx`, `float-editable-gate-census.test.ts` →
+"refusal voice CENSUS — both twins".
+
 **The addressing half (task 1565).** A float's own write may not erase the
 identity its next write and its undo are addressed by. The two multi-block
 floats are addressed by something inside their own doc: a section float by its

@@ -20,6 +20,8 @@ import { TEXT_OBJECT_REGISTRY, kindNoun } from "@/text-objects/text-object-regis
 import type { ConfirmDescriptor, TextObjectKind } from "@/text-objects/types";
 import { writeSourcePodAttrs } from "@/lib/tiptap/source-pod-write";
 import { useIsFloatPopped } from "@/hooks/usePoppedCards";
+import { WriteRefusedBanner } from "@/lib/float-sync";
+import { useSourcePodWriteVoice } from "./use-source-pod-write-voice";
 import { isCommitEnter, isCancelEscape } from "@/lib/key-intent";
 import { parTitleAffordance } from "@/lib/par-title-affordance";
 import {
@@ -241,7 +243,6 @@ export default function SourcePodNodeView({
   // without one (texBlock) has nothing to show but source, and `sourceMode`
   // below folds that in so there is no second branch to keep in step.
   const [showSource, setShowSource] = useState(false);
-  const [editingTitle, setEditingTitle] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
 
@@ -269,25 +270,66 @@ export default function SourcePodNodeView({
   const editable = useMainEditable(editor ?? null);
 
   /**
+   * THE refusal voice, shared with the float twin (task 1824). The render-time
+   * `editable` above can still read `true` when the pen has already passed —
+   * the gate shuts between a keystroke and the re-render — so the enforcer
+   * drops the write and the door returns `"refused"`. Discarded, that left
+   * CodeMirror showing typed bytes the document never received (the node's
+   * attr never changed, so `value={source}` never changed either). Every write
+   * below is answered here instead: banner, and a CodeMirror remount onto
+   * main's bytes for a refused code write. `editingTitle` is the hook's, so a
+   * shut gate ends the title's edit mode identically in both twins.
+   */
+  const {
+    writeRefusal,
+    podEpoch,
+    answer,
+    refuse,
+    converge,
+    editingTitle,
+    setEditingTitle,
+  } = useSourcePodWriteVoice(editable);
+
+  /**
    * Every in-place attr write — code, title, fold — through the ONE source-pod
    * door (task 1533): per-attr `AttrStep`s, so a main undo of one attr never
    * restores a whole-node snapshot over the others (or over code a float typed
    * since). `node` is read at call time from the live doc, not this render's
    * prop, so the door's equality bail sees what main actually holds.
    */
+  //
+  // Every ending is an OUTCOME (task 1824, the in-place half of task 1700): a
+  // shut gate is a refusal without dispatching, and the door's own result is
+  // answered by the shared voice — never discarded.
   const writeAttrs = useCallback(
     (attrs: Record<string, unknown>) => {
-      const pos = typeof getPos === "function" ? getPos() : undefined;
-      if (!editor || typeof pos !== "number") {
-        updateAttributes(attrs);
-        return;
-      }
-      const live = editor.state.doc.nodeAt(pos);
-      if (!live) return;
-      writeSourcePodAttrs(editor.view, pos, live, attrs, { kind: "in-place" });
+      answer(
+        () => {
+          const pos = typeof getPos === "function" ? getPos() : undefined;
+          if (!editor || typeof pos !== "number") {
+            // A bare unit mount (no positioned NodeView): the stand-in's own
+            // writer, with nothing to measure.
+            updateAttributes(attrs);
+            return "landed";
+          }
+          const live = editor.state.doc.nodeAt(pos);
+          if (!live) return "unchanged";
+          return writeSourcePodAttrs(editor.view, pos, live, attrs, { kind: "in-place" });
+        },
+        { code: config.sourceAttr in attrs },
+      );
     },
-    [editor, getPos, updateAttributes],
+    [answer, editor, getPos, updateAttributes, config.sourceAttr],
   );
+
+  // CONVERGENCE: the pod re-reads main on every render (its fields ARE the
+  // node's attrs), so a change of either attr — a partner edit, an Undo, a
+  // landed write — means main and the pod agree again, and a banner about a
+  // refused edit no longer describes anything. A refused write changes
+  // neither, which is why the banner survives it.
+  useEffect(() => {
+    converge();
+  }, [source, title, converge]);
 
   // ONE derivation per (kind, source) — the tree and its badge are two halves
   // of a single verdict and must never come from two parses (pod-config.tsx).
@@ -318,17 +360,15 @@ export default function SourcePodNodeView({
 
   const setSource = useCallback(
     (val: string) => {
-      // Belt to the CodeMirror `editable={editable}` braces below: a
-      // read-only pod must not dispatch a write the enforcer would drop.
-      if (!editable) return;
+      // A read-only pod does not dispatch: `writeAttrs` answers a shut gate as
+      // a refusal (banner + CodeMirror back on main's bytes), never silently.
       if (val !== source) writeAttrs({ [config.sourceAttr]: val });
     },
-    [editable, source, writeAttrs, config.sourceAttr],
+    [source, writeAttrs, config.sourceAttr],
   );
 
   const setTitle = useCallback(
     (next: string | null) => {
-      if (!editable) return;
       const trimmed = next && next.trim() ? next.trim() : null;
       // Equality-bail, like `setSource` above: a commit of an unchanged title
       // must not dispatch a transaction (an undo step and an autosave arm for
@@ -336,16 +376,15 @@ export default function SourcePodNodeView({
       if (trimmed === title) return;
       writeAttrs({ parTitle: trimmed });
     },
-    [editable, title, writeAttrs],
+    [title, writeAttrs],
   );
 
   const toggleCollapsed = useCallback(() => {
     // `collapsed` is a node ATTR, so folding is a doc change like any other
     // and is dropped read-only. The chevron and the collapsed preview hide
     // themselves below rather than offer a fold that silently fails.
-    if (!editable) return;
     writeAttrs({ collapsed: !collapsed });
-  }, [editable, collapsed, writeAttrs]);
+  }, [collapsed, writeAttrs]);
 
   // Auto-focus + select on enter-edit-mode.
   useEffect(() => {
@@ -400,7 +439,7 @@ export default function SourcePodNodeView({
         setEditingTitle(false);
         titleDraft.commit(val.trim(), setTitle);
       }),
-    [setTitle, titleDraft],
+    [setTitle, titleDraft, setEditingTitle],
   );
 
   // A pod can be collapsed while its title is being edited — by the chevron
@@ -410,11 +449,11 @@ export default function SourcePodNodeView({
   // a pod they never asked to edit. Clearing it here makes that true by
   // construction, whichever path did the collapsing.
   //
-  // Same for a mid-session read-only flip (a collab pen handoff): the input
-  // would otherwise stay mounted over a field whose commit is now refused.
+  // (A mid-session read-only flip — a collab pen handoff — is ended by the
+  // shared voice, `useSourcePodWriteVoice`, in both twins.)
   useEffect(() => {
-    if (collapsed || !editable) setEditingTitle(false);
-  }, [collapsed, editable]);
+    if (collapsed) setEditingTitle(false);
+  }, [collapsed, setEditingTitle]);
 
   // Card-context preview: rendered inside a RichTextField (archive card, note,
   // …) or a HeadingFloat. Show a compact static `<pre>` instead of the full pod
@@ -603,6 +642,9 @@ export default function SourcePodNodeView({
           `position: relative`. Owning the slot's stacking here means the next
           contributor inherits it instead of re-discovering the trap. */}
       {banner && <div className="source-pod-banner">{banner}</div>}
+      {/* The refused-write voice — the SAME banner the float twin renders
+          through `FloatBodyFrame` (task 1824). */}
+      <WriteRefusedBanner message={writeRefusal} />
 
       {collapsed ? (
         <>
@@ -661,6 +703,8 @@ export default function SourcePodNodeView({
               literal here cost a full CodeMirror reconfigure, and a fresh
               never-pruned theme stylesheet, on EVERY keystroke (task 729). */}
           <SourcePodCodeMirror
+            // Remounted onto main's bytes on a refused code write (task 1824).
+            key={podEpoch}
             value={source}
             onChange={setSource}
             // The gate's visible half: read-only the surface still SELECTS
@@ -752,9 +796,19 @@ export default function SourcePodNodeView({
         // A confirm about ONE block opens beside it (task 1609; STYLE_GUIDE:
         // a confirm about one object anchors to it).
         anchorRef={wrapperRef}
+        // Re-gated at CONFIRM time (task 1824): the dialog opened while the
+        // pod was editable can outlive the gate, and the enforcer drops the
+        // delete without a word. A shut gate, or a delete main did not take,
+        // is answered by the shared voice.
         onConfirm={() => {
           setDeleteConfirm(null);
+          if (!editable) {
+            refuse();
+            return;
+          }
+          const before = editor?.state?.doc;
           deleteNode();
+          if (before && editor?.state?.doc === before) refuse();
         }}
         onCancel={() => setDeleteConfirm(null)}
       />
