@@ -13,29 +13,46 @@
 // `expex-widths-one-source.test.ts` requires every expex-seeding surface to
 // reach it.
 //
-// `revision` is the caller's structural signal — `rev.examples` from
-// `useStructuralRevisions(mainEditor)` (a renumber or sub-item add is a
-// structural example change), optionally combined with a per-example content
-// revision. The caller passes it rather than this hook subscribing again,
-// so a card that already holds `rev` costs no second bus subscription. Never
-// per keystroke: an O(1) plugin-state read on a structural signal.
+// WHEN it re-applies is the hook's own business (task 1831): it subscribes to
+// main's `DocStructureBus` and re-applies only on a diff the `examples`
+// structural predicate accepts (a renumber `(9)`→`(10)` or a sub-item add
+// re-widens) — an O(1) plugin-state read + two CSS-var writes, no React state,
+// so a host float re-renders for nothing and typing (no structural emit) costs
+// nothing. `extraRevision` is for a caller with a revision of its OWN beyond
+// main's structure (the example card's per-example content revision).
+//
+// Since task 1831 the float half is called ONCE, inside `useFloatMainSync`
+// (`src/lib/float-sync.tsx`): EVERY float body joins that sync, so a float
+// whose content model can hold an `exampleBlock` (a section, a linked range,
+// a list, a list item, a blockquote — not only the two example floats) gets
+// main's widths by construction rather than by remembering to call this.
 
 import { useEffect } from "react";
 import type { Editor } from "@tiptap/react";
 import { applyExpexWidthVars, getExpexColumnWidths } from "@/lib/tiptap/expex";
+import { getBus, STRUCTURAL_REVISION_PREDICATES } from "@/lib/tiptap/doc-structure";
 
 export function useMainExpexWidths(
   target: Editor | null | undefined,
   mainEditor: Editor | null | undefined,
-  revision: string | number,
+  extraRevision?: string | number,
 ): void {
   useEffect(() => {
     if (!target) return;
-    applyExpexWidthVars(
-      target.view.dom as HTMLElement,
-      mainEditor
-        ? getExpexColumnWidths(mainEditor.state)
-        : { numWidth: null, markerWidth: null },
-    );
-  }, [target, mainEditor, revision]);
+    const apply = () => {
+      if (target.isDestroyed) return;
+      applyExpexWidthVars(
+        target.view.dom as HTMLElement,
+        mainEditor
+          ? getExpexColumnWidths(mainEditor.state)
+          : { numWidth: null, markerWidth: null },
+      );
+    };
+    apply();
+    const bus = getBus(mainEditor);
+    if (!bus) return;
+    return bus.onAnyChange((diff) => {
+      if (STRUCTURAL_REVISION_PREDICATES.examples(diff)) apply();
+    });
+  }, [target, mainEditor, extraRevision]);
 }

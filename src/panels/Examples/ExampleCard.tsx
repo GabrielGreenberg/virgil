@@ -389,10 +389,11 @@ function ExampleCardEditor({
   // `getExpexColumnWidths` — not its own one-block doc, which would give (3) a
   // 1.5em column in a paper whose main text uses 4ch — and applies them with
   // the shared `applyExpexWidthVars`, the SAME apply the plugin uses — via the
-  // one `useMainExpexWidths` hook (task 1701). A width
-  // change only follows a renumber / item change, which bumps `rev.examples`
-  // (or this block's `contentRev`), so this never runs per keystroke.
-  useMainExpexWidths(editor, mainEditor, `${rev.examples}:${contentRev}`);
+  // one `useMainExpexWidths` hook (task 1701). The hook re-applies on main's
+  // `examples` structural emits itself (task 1831); this card adds its own
+  // block's `contentRev` (a re-seed remounts the content), so this never runs
+  // per keystroke.
+  useMainExpexWidths(editor, mainEditor, contentRev);
 
   const content = <EditorContent editor={editor} />;
   if (clampLines) {
