@@ -133,7 +133,7 @@ export function markCompileEnded(docId: string, epoch?: number): boolean {
 
 /**
  * A fresh per-run salt for this doc's diagnostics ids, so the same logical
- * error compiled twice gets a NEW id and `pruneDismissed` (P5) re-surfaces a
+ * error compiled twice gets a NEW id and `carryDismissed` (P5, task 1829) re-surfaces a
  * re-occurring error instead of leaving it hidden by a stale dismissal. Per
  * DOCUMENT and monotonic for the session — a remounted pane can no longer
  * restart the count and re-mint an id an earlier run already used.

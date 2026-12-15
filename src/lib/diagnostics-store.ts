@@ -11,29 +11,132 @@
 // now CONTENT ids (`assignContentIds`, src/lib/latex-errors.ts) and compile
 // ids thread their own ordinal + per-run salt into `makeErrorId` directly.
 
+import { twinGroupOf } from "@/lib/latex-errors";
+
+/** The structural slice of a diagnostic the dismissal carry reads. */
+export interface DismissibleRecord {
+  id: string;
+  line: number;
+  twinKey?: string;
+}
+
 /**
- * Drop any dismissed id that is no longer present in the live diagnostic set.
+ * Carry a dismissal set from the error list it was made against (`prev`) to
+ * the next live list (`next`) — task 1829. Returns ids of `next`.
  *
- * Compile ids change across runs (per-run salt), and a lint id changes when
- * the error's own line is edited or fixed (task 761), so a stale dismissal
- * would otherwise linger forever and could accidentally hide a DIFFERENT card if an id were ever reused. Pruning against the live set both
- * bounds the set and re-surfaces a genuinely re-occurring error (its new id
- * isn't in the stale dismissed set). Returns the SAME reference when nothing
- * changed so callers can bail a state update (avoids a needless re-render).
+ * A dismissal names ONE error the user chose to hide. A lint id is a content
+ * id ending in a positional `#occurrence` among TWINS (identical findings on
+ * identical lines), so the id alone cannot follow a twin: when the twin above
+ * re-keys (its line is edited or fixed), the one below slides into its
+ * ordinal and would inherit — or lose — the dismissal. So within a twin group
+ * (`twinGroupOf`) twins are re-identified by an order-preserving line
+ * alignment, minimal total line shift, `min(m, k)` pairs: the twin that left
+ * is the one whose line has no counterpart, and a twin that ARRIVED (a pasted
+ * copy) inherits nothing. Equal group sizes align by order — the old ordinal
+ * mapping, which an edit above both twins preserves.
+ *
+ * Everything else falls out: an id whose group is gone from `next` is
+ * dropped (a fixed error, or a compile id from an older run — per-run salt),
+ * so the set stays bounded and an error that later RECURS is born visible.
+ * There is no empty-list exception (the old guard against a "transient
+ * mid-compile empty list" kept a fixed error's dismissal alive, re-hiding it
+ * on recurrence only when nothing else was live): lint never transiently
+ * empties, and compile ids are run-salted anyway.
+ *
+ * Returns the SAME reference when the carried set equals `dismissed`, so
+ * callers bail a state update. O(|prev| + |next|) plus O(m·k) per dismissed
+ * twin group (twins are rare and few).
  */
-export function pruneDismissed(
-  dismissed: Set<string>,
-  liveIds: Iterable<string>,
-): Set<string> {
-  if (dismissed.size === 0) return dismissed;
-  const live = liveIds instanceof Set ? liveIds : new Set(liveIds);
-  let changed = false;
-  const next = new Set<string>();
-  for (const id of dismissed) {
-    if (live.has(id)) next.add(id);
-    else changed = true;
+export function carryDismissed(
+  dismissed: ReadonlySet<string>,
+  prev: readonly DismissibleRecord[],
+  next: readonly DismissibleRecord[],
+): ReadonlySet<string> {
+  if (dismissed.size === 0 || prev === next) return dismissed;
+  // The groups holding a dismissal, with each group's twins in list order.
+  const prevGroups = new Map<string, DismissibleRecord[]>();
+  for (const e of prev) {
+    if (dismissed.has(e.id)) prevGroups.set(twinGroupOf(e), []);
   }
-  return changed ? next : dismissed;
+  if (prevGroups.size === 0) return dismissed.size === 0 ? dismissed : new Set();
+  for (const e of prev) prevGroups.get(twinGroupOf(e))?.push(e);
+  const nextGroups = new Map<string, DismissibleRecord[]>();
+  for (const e of next) {
+    const g = twinGroupOf(e);
+    if (!prevGroups.has(g)) continue;
+    let list = nextGroups.get(g);
+    if (!list) nextGroups.set(g, (list = []));
+    list.push(e);
+  }
+  const carried = new Set<string>();
+  for (const [g, before] of prevGroups) {
+    const after = nextGroups.get(g);
+    if (!after) continue;
+    const match = alignTwins(
+      before.map((e) => e.line),
+      after.map((e) => e.line),
+    );
+    before.forEach((e, i) => {
+      if (match[i] >= 0 && dismissed.has(e.id)) carried.add(after[match[i]].id);
+    });
+  }
+  if (carried.size === dismissed.size) {
+    let same = true;
+    for (const id of carried) {
+      if (!dismissed.has(id)) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return dismissed;
+  }
+  return carried;
+}
+
+/**
+ * Order-preserving matching of `min(a.length, b.length)` pairs between two
+ * ascending-by-list-order line arrays, minimising Σ|a[i] − b[j]|. Returns,
+ * for each index of `a`, its partner in `b` or −1. Equal lengths align by
+ * order (the only order-preserving complete matching).
+ */
+function alignTwins(a: readonly number[], b: readonly number[]): number[] {
+  const m = a.length;
+  const k = b.length;
+  if (m === k) return a.map((_, i) => i);
+  // Match every element of the SHORTER side; the longer side's leftovers are
+  // the twins that left (a longer) or arrived (b longer).
+  const swap = m > k;
+  const s = swap ? b : a; // shorter
+  const l = swap ? a : b; // longer
+  const S = s.length;
+  const L = l.length;
+  // cost[i][j]: best cost matching s[0..i) into l[0..j), all of s[0..i) used.
+  const cost: number[][] = Array.from({ length: S + 1 }, () =>
+    new Array<number>(L + 1).fill(Infinity),
+  );
+  for (let j = 0; j <= L; j++) cost[0][j] = 0;
+  for (let i = 1; i <= S; i++) {
+    for (let j = i; j <= L; j++) {
+      const skip = cost[i][j - 1];
+      const take = cost[i - 1][j - 1] + Math.abs(s[i - 1] - l[j - 1]);
+      cost[i][j] = take <= skip ? take : skip;
+    }
+  }
+  // Trace back.
+  const sToL = new Array<number>(S).fill(-1);
+  for (let i = S, j = L; i > 0; j--) {
+    const take = cost[i - 1][j - 1] + Math.abs(s[i - 1] - l[j - 1]);
+    if (cost[i][j] === take) {
+      sToL[i - 1] = j - 1;
+      i--;
+    }
+  }
+  if (!swap) return sToL;
+  const aToB = new Array<number>(m).fill(-1);
+  sToL.forEach((li, si) => {
+    aToB[li] = si;
+  });
+  return aToB;
 }
 
 /**

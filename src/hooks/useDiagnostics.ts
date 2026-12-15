@@ -20,7 +20,7 @@
  * fully local (search already originates in `EditorPane`).
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import { useLatexLint } from "@/hooks/useLatexLint";
@@ -37,7 +37,7 @@ import { resolveErrorHighlightRange } from "@/lib/error-highlight-range";
 import { getBus } from "@/lib/tiptap/doc-structure";
 import { pruneExpanded } from "@/panels/Errors/expansion";
 import type { ErrorJump } from "@/panels/Errors";
-import { pruneDismissed, undismissedErrors } from "@/lib/diagnostics-store";
+import { carryDismissed, undismissedErrors } from "@/lib/diagnostics-store";
 
 // Shared frozen empties so the derived maps + the merged-error array keep a
 // STABLE identity whenever they're semantically empty. `sourceText` re-serializes
@@ -47,6 +47,19 @@ import { pruneDismissed, undismissedErrors } from "@/lib/diagnostics-store";
 // while typing with nothing to show. The frozen singletons let all of that bail.
 const EMPTY_STRING_MAP: Map<string, string> = new Map();
 const EMPTY_ERRORS: LatexError[] = [];
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+/**
+ * The session dismissal state: the ids the user hid, AND the error list those
+ * ids were minted against (task 1829). A lint id's `#occurrence` is positional
+ * among twins, so an id only means "this error" relative to its list; the
+ * live set is always `carryDismissed(ids, basis, liveList)`.
+ */
+interface DismissalState {
+  basis: readonly LatexError[];
+  ids: ReadonlySet<string>;
+}
+const NO_DISMISSALS: DismissalState = { basis: EMPTY_ERRORS, ids: EMPTY_IDS };
 
 /**
  * `relocateCompileDiagnostics`, identity-stable per compile record: a pass that
@@ -114,7 +127,7 @@ export interface UseDiagnostics {
   visibleLatexErrors: LatexError[];
   selectedErrorId: string | null;
   setSelectedErrorId: (id: string | null) => void;
-  dismissedErrorIds: Set<string>;
+  dismissedErrorIds: ReadonlySet<string>;
   dismissError: (id: string) => void;
   /** Bring every session-dismissed error back (task 1710) — the way back
    *  from `dismissError`, which is a reversible HIDE, not a delete. */
@@ -172,9 +185,21 @@ export function useDiagnostics({
 
   // ── Error-card session state ────────────────────────────────────────────
   const [selectedErrorId, setSelectedErrorId] = useState<string | null>(null);
-  const [dismissedErrorIds, setDismissedErrorIds] = useState<Set<string>>(
-    () => new Set(),
+  const [dismissal, setDismissal] = useState<DismissalState>(NO_DISMISSALS);
+  // The dismissals as ids of the LIVE list (task 1829): carried from the list
+  // they were made against, in render, so a twin re-keying never shows a
+  // frame with the dismissal on the wrong card. Same reference when the
+  // carry changes nothing.
+  const dismissedErrorIds = useMemo(
+    () => carryDismissed(dismissal.ids, dismissal.basis, allLatexErrors),
+    [dismissal, allLatexErrors],
   );
+  // The list the next dismiss gesture names its id against — written after
+  // commit, read only by event handlers.
+  const liveErrorsRef = useRef<readonly LatexError[]>(allLatexErrors);
+  useLayoutEffect(() => {
+    liveErrorsRef.current = allLatexErrors;
+  }, [allLatexErrors]);
   // The ONE derivation of "errors to show" (task 1817). Re-runs only when the
   // merged list or the dismissal set changes — never per keystroke (lint runs on
   // a typing pause). `undismissedErrors` returns `allLatexErrors` itself when
@@ -214,10 +239,11 @@ export function useDiagnostics({
     });
   }, []);
   const dismissError = useCallback((id: string) => {
-    setDismissedErrorIds((prev) => {
-      const next = new Set(prev);
+    setDismissal((prev) => {
+      const live = liveErrorsRef.current;
+      const next = new Set(carryDismissed(prev.ids, prev.basis, live));
       next.add(id);
-      return next;
+      return { basis: live, ids: next };
     });
     setSelectedErrorId((cur) => (cur === id ? null : cur));
     // Prune the dismissed card's expansion alongside.
@@ -232,7 +258,7 @@ export function useDiagnostics({
   // Dismissal is a session HIDE, so it owes a way back (task 1710): clear the
   // set. Identity-stable; a no-op (same Set) when nothing is dismissed.
   const restoreDismissedErrors = useCallback(() => {
-    setDismissedErrorIds((prev) => (prev.size === 0 ? prev : new Set()));
+    setDismissal((prev) => (prev.ids.size === 0 ? prev : NO_DISMISSALS));
   }, []);
 
   // Prune dead expansion ids when the error list changes. `pruneExpanded` is
@@ -244,17 +270,19 @@ export function useDiagnostics({
     );
   }, [allLatexErrors]);
 
-  // Prune dead DISMISSAL ids when the error list changes (P5). Ids regenerate
-  // across runs (per-run salt), so a stale dismissal would otherwise linger
-  // forever and could hide a different card; pruning against the live set also
-  // re-surfaces a genuinely recurring error. Empty-list guarded — `pruneDismissed`
-  // has no built-in guard (unlike `pruneExpanded`), so a transient mid-compile
-  // empty list must not wipe every session dismissal.
+  // REBASE the dismissals onto the live list whenever the carry CHANGED them
+  // (task 1829): a dismissed error that is FIXED (its group gone, the list
+  // perhaps empty) leaves the stored set, so a later recurrence is born
+  // visible; a twin's re-identified id becomes the stored one, so the next
+  // carry starts from it. No empty-list exception: lint never transiently
+  // empties and compile ids are run-salted. Gated on the carried set's
+  // IDENTITY, not the list's — the list may re-identify on any render with
+  // unchanged content (a fresh `compileErrors` array), and a list-identity
+  // gate would set state on every one of them.
   useEffect(() => {
-    const liveIds = allLatexErrors.map((e) => e.id);
-    if (liveIds.length === 0) return;
-    setDismissedErrorIds((prev) => pruneDismissed(prev, liveIds));
-  }, [allLatexErrors]);
+    if (dismissedErrorIds === dismissal.ids) return;
+    setDismissal({ basis: allLatexErrors, ids: dismissedErrorIds });
+  }, [dismissal, allLatexErrors, dismissedErrorIds]);
 
   // ── Derived maps (relocated verbatim; codeEditorText → sourceText) ───────
   const paragraphByErrorId = useMemo(() => {

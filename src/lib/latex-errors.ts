@@ -18,6 +18,16 @@ export interface LatexError {
    * edits that do not touch the error.
    */
   id: string;
+  /**
+   * LINT records only: the content key WITHOUT the `#occurrence` ordinal
+   * (stamped by `assignContentIds`). Records sharing it are TWINS —
+   * indistinguishable by content, told apart only by list position — so the
+   * ordinal in `id` is positional and slides when a twin above re-keys.
+   * Session state that must follow one particular twin (a dismissal, task
+   * 1829) groups by `twinGroupOf` and re-identifies across passes by line
+   * alignment (`carryDismissed`) rather than trusting the ordinal.
+   */
+  twinKey?: string;
   source: LatexErrorSource;
   severity: LatexErrorSeverity;
   /** 1-based line in the .tex source. 0 when the source provides no line. */
@@ -250,7 +260,7 @@ export function relocateCompileDiagnostics(
  *     pass still differ.
  *   - `salt` — an optional per-RUN token (a monotonic compile-run counter),
  *     so the same logical error across two compiles gets a NEW id. That is
- *     deliberate: `pruneDismissed` drops any dismissed id absent from the live
+ *     deliberate: `carryDismissed` drops any dismissed id absent from the live
  *     set, so a re-occurring error re-surfaces on the next run rather than
  *     staying permanently hidden. Use a deterministic per-run counter, NOT
  *     Date.now()/Math.random(), or cards remount mid-session.
@@ -315,6 +325,16 @@ export function assignContentIds(
     const key = `${e.source}:${e.ruleId ?? ""}:${hash36(message)}:${hash36(lineText)}`;
     const occurrence = seen.get(key) ?? 0;
     seen.set(key, occurrence + 1);
-    return { ...e, id: `${key}#${occurrence}` };
+    return { ...e, id: `${key}#${occurrence}`, twinKey: key };
   });
+}
+
+/**
+ * The twin group a record belongs to (task 1829): its `twinKey` for a lint
+ * record, its own `id` otherwise (a compile id is unique within its run and
+ * salted across runs, so it is a group of one). The ONE reader of `twinKey`
+ * outside this file — no consumer re-parses an id string.
+ */
+export function twinGroupOf(e: Pick<LatexError, "id" | "twinKey">): string {
+  return e.twinKey ?? e.id;
 }

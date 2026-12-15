@@ -9,7 +9,7 @@ export interface ErrorsHostProps {
   errors: LatexError[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
-  dismissedIds: Set<string>;
+  dismissedIds: ReadonlySet<string>;
   onDismiss: (id: string) => void;
   /** Bring the dismissed errors back (task 1710). Required: every mount that
    *  can dismiss must offer the way back. */
