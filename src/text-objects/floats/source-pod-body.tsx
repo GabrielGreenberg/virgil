@@ -39,11 +39,7 @@ import {
 } from "@/lib/float-source-range";
 import { useFloatEditable, useMainTransactionSync } from "@/lib/float-sync";
 import { writeSourcePodAttrs } from "@/lib/tiptap/source-pod-write";
-import {
-  MAIN_REFUSED_WRITE_REASON,
-  nextWriteRefusal,
-  type FloatWriteOutcome,
-} from "@/lib/float-write-back";
+import { useSourcePodWriteVoice } from "@/components/use-source-pod-write-voice";
 import type { TextObjectFloatBodyProps } from "../types";
 import { FloatTitleField } from "./float-title-field";
 import {
@@ -113,7 +109,6 @@ export function SourcePodFloatBody({
   const [code, setCode] = useState(initial.code);
   const [title, setTitle] = useState<string | null>(initial.title);
   const [sourceMissing, setSourceMissing] = useState(false);
-  const [editingTitle, setEditingTitle] = useState(false);
 
   // ONE derivation per (kind, source) — the float reads only its `banner` half
   // (see `SourcePodFloatConfig.derive`), so a refusal travels with the block.
@@ -121,15 +116,20 @@ export function SourcePodFloatBody({
 
   // The float's last REFUSED write, rendered through `FloatBodyFrame`'s
   // `WriteRefusedBanner` like every other float (task 1546), and folded by the
-  // SAME rule the TipTap bodies use (`nextWriteRefusal`, task 1700).
-  const [writeRefusal, setWriteRefusal] = useState<string | null>(null);
-  // Bumped on a refused CODE write, as the CodeMirror mount's key. The
-  // refusal re-reads main's code into `code` in the same batch as the typed
-  // value was set, so `value` never changes between renders and CodeMirror's
-  // own value effect never runs — its view would keep the refused bytes. A
-  // refusal is rare (it needs the gate to shut mid-keystroke), so a remount
-  // is the honest way to put main's bytes back on screen.
-  const [podEpoch, setPodEpoch] = useState(0);
+  // SAME rule the TipTap bodies use (`nextWriteRefusal`, task 1700). Since task
+  // 1824 the whole refusal voice — banner, `podEpoch` remount on a refused code
+  // write (the refusal re-reads main's code in the same batch as the typed
+  // value was set, so `value` never changes and CodeMirror's own value effect
+  // never runs), and the title's edit mode ending on a shut gate — is the ONE
+  // hook the in-place twin answers through too.
+  const {
+    writeRefusal,
+    podEpoch,
+    answer,
+    converge,
+    editingTitle,
+    setEditingTitle,
+  } = useSourcePodWriteVoice(mainEditable);
 
   // main → float: re-read the node's attrs into local state. Same-value
   // setState calls bail out of re-rendering, so this is a no-op when the
@@ -160,8 +160,8 @@ export function SourcePodFloatBody({
     const node: PMNode = src.node;
     setTitle((node.attrs?.parTitle as string | null) ?? null);
     setCode((node.attrs?.[sourceAttr] as string) ?? "");
-    setWriteRefusal((prev) => (prev === null ? prev : null));
-  }, [ref, uuid, kind, sourceAttr]);
+    converge();
+  }, [ref, uuid, kind, sourceAttr, converge]);
 
   // The ONE write path for both of this float's fields (code and title), so
   // they report the same outcomes the same way (task 1546 — the title used to
@@ -192,25 +192,16 @@ export function SourcePodFloatBody({
       // which also ENDS main's history for this pod, so a main undo cannot
       // replay an older snapshot over what is typed here. Not dispatched at
       // all on a gate that is shut — the gate's answer is the refusal.
-      const result = mainEditable
-        ? writeSourcePodAttrs(ed.view, src.start, src.node, attrs, {
+      answer(
+        () =>
+          writeSourcePodAttrs(ed.view, src.start, src.node, attrs, {
             kind: "float",
             floatId: `${kind}:${uuid}`,
-          })
-        : "refused";
-      const outcome: FloatWriteOutcome =
-        result === "refused"
-          ? { status: "refused", reason: MAIN_REFUSED_WRITE_REASON }
-          : result === "landed"
-            ? { status: "landed", from: src.start, to: src.end }
-            : { status: "unchanged" };
-      if (outcome.status === "refused") {
-        syncFromMain();
-        if (sourceAttr in attrs) setPodEpoch((n) => n + 1);
-      }
-      setWriteRefusal((prev) => nextWriteRefusal(prev, outcome));
+          }),
+        { code: sourceAttr in attrs, onRefused: syncFromMain },
+      );
     },
-    [ref, uuid, kind, sourceAttr, mainEditable, syncFromMain],
+    [ref, uuid, kind, sourceAttr, answer, syncFromMain],
   );
 
   const handleChange = useCallback(
@@ -231,7 +222,7 @@ export function SourcePodFloatBody({
       // whole-node inverse reverted the float's code on a main Cmd-Z).
       writeBackToMain({ parTitle: next });
     },
-    [writeBackToMain],
+    [writeBackToMain, setEditingTitle],
   );
 
   useMainTransactionSync({
