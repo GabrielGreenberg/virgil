@@ -419,3 +419,24 @@ user's edit used to vanish with no word.
 CI: `atom-popover-door.test.ts` ("FOLLOW the document"), `tracked-pos.test.tsx`
 (`trackRange`), `ref-repoint-identity.test.tsx`, `figure-save-routing.test.ts`,
 `atom-popover-gate-census.test.ts` ("announces a refusal").
+
+## The kind half (task 2026-12-14-1822) — a ref's KIND is snapshot data; only its uuid is identity
+
+A block `TextObjectRef` is `{kind, id}`, and every resolver downstream of the
+card-action dispatcher (`resolveRefRange`, `outerRangeFor`, the fate/confirm
+probes) matches on `type.name === ref.kind`. The kind is captured when a surface
+OPENS — the lightning menu's `menuTarget.kind` — but an in-place block-type
+change keeps the uuid and changes the kind: the menu's own ¶ cell turns a
+paragraph into a heading (or back) while the menu stays open, because its
+identity-close key (caret from/to, anchor pos, mode) does not move. The frozen
+kind then resolved null: annotation rows silently did nothing and
+Duplicate/Archive/Delete told the user the block was "already removed".
+
+Rule: the ONE dispatch door (`useDragHandleActions().dispatch`) re-addresses a
+block ref through `readdressTextObjectRef` ([src/lib/anchor-uuid.ts](../../../src/lib/anchor-uuid.ts))
+before anything resolves it — exact `(kind, uuid)` match → unchanged; else the
+first anchorable text-object block carrying the uuid → re-issued with ITS kind;
+range kinds and a uuid no longer in the doc → unchanged, so the stale-ref door
+still refuses loudly (re-addressing never invents a target). Fixing it at the
+door, not in the menu, covers every surface that captures a kind early (the grab
+menu too). CI: `drag-handle-dispatch-nits.test.tsx` ("Task 1822" block).
