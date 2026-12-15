@@ -47,7 +47,7 @@ import SourcePodNodeView, {
 } from "@/components/SourcePodNodeView";
 import { TEX_POD_CONFIG } from "@/lib/tiptap/tex-pod-config";
 import { FOREST_POD_CONFIG } from "@/lib/forest/pod-config";
-import { sourceMissingText } from "@/lib/float-sync";
+import { sourceMissingText } from "@/floats/float-status-strip";
 import { codeOnly } from "@/lib/__tests__/_source-scan";
 import {
   TEXT_OBJECT_REGISTRY,
@@ -82,8 +82,8 @@ describe("nounFromLabel — a sentence-cased label read inside a sentence", () =
 });
 
 describe("kind-name CENSUS: no table restates a registry kind's name (task 1694)", () => {
-  it("float-sync keeps no per-kind banner table", () => {
-    const code = read("lib/float-sync.tsx");
+  it("the float status strips keep no per-kind banner table", () => {
+    const code = read("floats/float-status-strip.tsx");
     expect(code).not.toMatch(/\bKIND_LABEL\b/);
     expect(code).not.toMatch(/["'`]Source [A-Za-z ]+ deleted/);
     expect(code).not.toMatch(/float is disconnected/);

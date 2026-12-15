@@ -62,10 +62,10 @@ import type { EditorHandle } from "@/components/Editor";
 import { useDocWriteHandleOrNull } from "@/components/editor-layout/DocPipeline";
 import {
   FLOAT_WRITE_META,
-  FloatStatusStrip,
   useFloatEditable,
   useFloatMainSync,
 } from "@/lib/float-sync";
+import { FloatStatusStrip } from "@/floats/float-status-strip";
 import { MAIN_REFUSED_WRITE_REASON } from "@/lib/float-write-back";
 import { dispatchLanded } from "@/components/drop-mode/commit-seam";
 // L3f-2: the marked-range resolver now lives in one shared util consumed by

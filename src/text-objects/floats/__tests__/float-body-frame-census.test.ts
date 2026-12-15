@@ -61,8 +61,8 @@ describe("float body frame CENSUS", () => {
     const hits = walk(SRC_DIR)
       .filter((p) => readFileSync(p, "utf8").includes(AMBER))
       .map((p) => p.slice(SRC_DIR.length + 1));
-    expect(hits).toEqual(["lib/float-sync.tsx"]);
-    const sync = readFileSync(join(SRC_DIR, "lib/float-sync.tsx"), "utf8");
+    expect(hits).toEqual(["floats/float-status-strip.tsx"]);
+    const sync = readFileSync(join(SRC_DIR, "floats/float-status-strip.tsx"), "utf8");
     expect(sync.split(AMBER).length - 1).toBe(1);
   });
 });

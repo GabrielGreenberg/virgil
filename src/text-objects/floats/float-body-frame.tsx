@@ -34,7 +34,7 @@ import { TEXT_FLOAT_BODY_PAD_CLASS } from "@/floats/float-policy";
 import {
   SourceMissingBanner,
   WriteRefusedBanner,
-} from "@/lib/float-sync";
+} from "@/floats/float-status-strip";
 import { TEXT_OBJECT_REGISTRY } from "../text-object-registry";
 import type { TextObjectKind } from "../types";
 

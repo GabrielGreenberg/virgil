@@ -90,11 +90,8 @@ import {
   buildEditorExtensions,
   type EditorExtensionsCtx,
 } from "@/lib/editor-extensions";
-import {
-  SourceMissingBanner,
-  useFloatMainSync,
-  type SourceRange,
-} from "@/lib/float-sync";
+import { useFloatMainSync, type SourceRange } from "@/lib/float-sync";
+import { SourceMissingBanner } from "@/floats/float-status-strip";
 import { findSourceNodeByUuid } from "@/lib/float-source-range";
 import type { Link } from "@/links/_shared/types";
 import {
