@@ -136,6 +136,7 @@ describe("a flag-dropping morph closes an ANSWERED-L3 row (313)", () => {
       const committed = await runCardLifecycleEvent(
         { type: "morph", fromKind: m.from, id: "card-1" },
         {
+          readCard: () => undefined,
           confirm: async () => true,
           signal: () => {},
           unbridgeAiRequest: forwardToBridge,
@@ -177,6 +178,7 @@ describe("a flag-dropping morph closes an ANSWERED-L3 row (313)", () => {
     await runCardLifecycleEvent(
       { type: "morph", fromKind: m.from, id: "card-1" },
       {
+        readCard: () => undefined,
         confirm: async () => true,
         signal: () => {},
         unbridgeAiRequest: forwardToBridge,
@@ -211,6 +213,7 @@ describe("a flag-dropping morph closes an ANSWERED-L3 row (313)", () => {
     await runCardLifecycleEvent(
       { type: "morph", fromKind: m.from, id: "card-1" },
       {
+        readCard: () => undefined,
         confirm: async () => true,
         signal: () => {},
         unbridgeAiRequest: forwardToBridge,
@@ -230,6 +233,7 @@ describe("a flag-dropping morph closes an ANSWERED-L3 row (313)", () => {
     await runCardLifecycleEvent(
       { type: "morph", fromKind: m.from, id: "card-1" },
       {
+        readCard: () => undefined,
         confirm: async () => true,
         signal: () => {},
         unbridgeAiRequest: forwardToBridge,
@@ -251,6 +255,7 @@ describe("a flag-dropping morph closes an ANSWERED-L3 row (313)", () => {
     await runCardLifecycleEvent(
       { type: "morph", fromKind: m.from, id: "card-1" },
       {
+        readCard: () => undefined,
         confirm: async () => true,
         signal: () => {},
         // deliberately NOT forwarding the executor's mode
@@ -272,6 +277,7 @@ describe("the DELETE leg keeps its terminate semantics through the same forwarde
     await runCardLifecycleEvent(
       { type: "delete", kind: "revision-comment", id: "card-1", hasContent: false },
       {
+        readCard: () => undefined,
         confirm: async () => true,
         signal: () => {},
         unbridgeAiRequest: forwardToBridge,

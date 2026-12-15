@@ -60,6 +60,7 @@ function deps(
   });
   return {
     d: {
+      readCard: () => undefined,
       confirm: async () => true,
       unbridgeAiRequest: async () => {},
       signal: () => {},

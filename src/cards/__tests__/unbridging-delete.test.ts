@@ -83,6 +83,7 @@ describe("makeUnbridgingDelete", () => {
   for (const kind of ROUTED_KINDS) {
     it(`deleting a flagged ${kind} UNBRIDGES it BEFORE the mutation`, async () => {
       const del = makeUnbridgingDelete({
+        readCard: () => undefined,
         resolveKind: () => kind,
         rawDelete: spies.rawDelete,
         unbridge: spies.unbridge,
@@ -107,6 +108,7 @@ describe("makeUnbridgingDelete", () => {
   for (const kind of UNROUTED_KINDS) {
     it(`deleting an unrouted ${kind} mutates but does NOT unbridge`, async () => {
       const del = makeUnbridgingDelete({
+        readCard: () => undefined,
         resolveKind: () => kind,
         rawDelete: spies.rawDelete,
         unbridge: spies.unbridge,
@@ -123,6 +125,7 @@ describe("makeUnbridgingDelete", () => {
 
   it("resolveKind → null falls back to a raw delete (no executor, no unbridge)", async () => {
     const del = makeUnbridgingDelete({
+      readCard: () => undefined,
       resolveKind: () => null,
       rawDelete: spies.rawDelete,
       unbridge: spies.unbridge,

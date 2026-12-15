@@ -1671,17 +1671,32 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // A card MOVE (a drop, outside the lifecycle executor) reaches the timeline
   // through the SAME doors, each carried by its kind's drop adapter
   // (`ParagraphAnchorApi.record`, required — task 1722) below.
+  const cardRecordDoorOf = useCallback(
+    (kind: CardKind): CardRecordDoor | null => {
+      const store = dormantStoreOfKind(kind);
+      return store ? cardRecordDoors[store] : null;
+    },
+    [cardRecordDoors],
+  );
+  // THE PRE-IMAGE DOOR (task 2026-12-15-1836): "what card is this lifecycle
+  // event about?" answered ONCE, from the SAME record door the undo recorder
+  // swaps through — so whatever the recorder can put back, the executor can
+  // hand it. Passed to every executor door (delete / archive / morph); pre-1836
+  // each door supplied the record itself, optionally, and only the two
+  // proposal doors did, so note / highlight / todo / report deletes and
+  // archives never reached Cmd-Z.
+  const readCardRecord = useCallback(
+    (kind: CardKind, id: string) => cardRecordDoorOf(kind)?.read(id) ?? null,
+    [cardRecordDoorOf],
+  );
   const cardLifecycleSignal = useMemo(
     () =>
       makeCardEventRecorder({
         base: cardLifecycleSignalBase,
-        doorOf: (kind) => {
-          const store = dormantStoreOfKind(kind);
-          return store ? cardRecordDoors[store] : null;
-        },
+        doorOf: cardRecordDoorOf,
         getEditor: () => innerRef.current?.getEditor() ?? null,
       }),
-    [cardLifecycleSignalBase, cardRecordDoors],
+    [cardLifecycleSignalBase, cardRecordDoorOf],
   );
   // THE DORMANCY INVARIANT (task 1329): a link dormant in a snippet has a way
   // back. Liveness is read off the live document's structure index (O(1) per
@@ -1939,7 +1954,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       // hook mutation is the `mutate` step, and a `card-morphed` signal is
       // published (the D6 seam W2b consumes to re-key cardStore — REP-F6-02).
       const committed = await runCardLifecycleEvent(
-        { type: "morph", fromKind: fromCardKind, id, card: morphSource ?? undefined },
+        { type: "morph", fromKind: fromCardKind, id },
         {
           confirm: confirmMorph,
           // The SAME forwarder the delete leg uses — the executor decides the
@@ -1954,6 +1969,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
           // FINALIZE — a pending AI proposal morphed into a comment ends its
           // Task (task 1046).
           finalizeLeavingProposal: onProposalLeave,
+          readCard: readCardRecord,
           mutate: () => {
             // Dispatch to the owning panel hook with its expected data toKind.
             // Keyed on the RESOLVED TARGET, never on the FROM kind: the data
@@ -1988,7 +2004,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       // The popout-key remap is the `card-morphed` signal's float half, owned
       // by this pane's lifecycle sink (task 789) — not re-done here.
     },
-    [revisionsHookRaw, cutterHookRaw, reportsHookRaw, notesHookRaw, confirmMorph, appliedSpliceOps, unbridgeAiRequestRow, cardLifecycleSignal, onProposalLeave],
+    [revisionsHookRaw, cutterHookRaw, reportsHookRaw, notesHookRaw, confirmMorph, appliedSpliceOps, unbridgeAiRequestRow, cardLifecycleSignal, onProposalLeave, readCardRecord],
   );
   // The ONE kind-chevron handler every morphing card is wired to — docked,
   // omni and float chrome alike. It is the chokepoint itself, minus the promise.
@@ -2056,10 +2072,10 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
         unbridge: unbridgeAiRequestRow,
         appliedSplice: appliedSpliceOps,
         signal: cardLifecycleSignal,
-        resolveCard: (id) => revisionsHookRaw.getCards().find((r) => r.id === id),
+        readCard: readCardRecord,
         finalizeLeavingProposal: onProposalLeave,
       }),
-    [storedKindOf.revisions, revisionsHookRaw.deleteCard, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal, onProposalLeave],
+    [storedKindOf.revisions, revisionsHookRaw.deleteCard, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal, onProposalLeave, readCardRecord],
   );
   const deleteCutterCard = useMemo(
     () =>
@@ -2069,10 +2085,10 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
         unbridge: unbridgeAiRequestRow,
         appliedSplice: appliedSpliceOps,
         signal: cardLifecycleSignal,
-        resolveCard: (id) => cutterHookRaw.getCards().find((r) => r.id === id),
+        readCard: readCardRecord,
         finalizeLeavingProposal: onProposalLeave,
       }),
-    [storedKindOf.cutter, cutterHookRaw.deleteCard, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal, onProposalLeave],
+    [storedKindOf.cutter, cutterHookRaw.deleteCard, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal, onProposalLeave, readCardRecord],
   );
   const revisionsHook = useMemo(
     () => ({ ...revisionsHookRaw, convertCard: morphCard, deleteCard: deleteRevisionCard }),
@@ -2128,8 +2144,9 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
         unbridge: unbridgeAiRequestRow,
         appliedSplice: appliedSpliceOps,
         signal: cardLifecycleSignal,
+        readCard: readCardRecord,
       }),
-    [storedKindOf.reports, reportsHookRaw.deleteCard, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal],
+    [storedKindOf.reports, reportsHookRaw.deleteCard, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal, readCardRecord],
   );
   const reportsHook = useMemo(
     () => ({
@@ -2150,8 +2167,9 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
         unbridge: unbridgeAiRequestRow,
         appliedSplice: appliedSpliceOps,
         signal: cardLifecycleSignal,
+        readCard: readCardRecord,
       }),
-    [storedKindOf.notes, notesHookRaw.deleteNote, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal],
+    [storedKindOf.notes, notesHookRaw.deleteNote, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal, readCardRecord],
   );
   const notesHook = useMemo(
     () => ({ ...notesHookRaw, convertCard: morphCard, deleteNote: deleteNoteCard }),
@@ -2169,8 +2187,9 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
         unbridge: unbridgeAiRequestRow,
         appliedSplice: appliedSpliceOps,
         signal: cardLifecycleSignal,
+        readCard: readCardRecord,
       }),
-    [todosHookRaw.getItems, todosHookRaw.deleteItem, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal],
+    [todosHookRaw.getItems, todosHookRaw.deleteItem, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal, readCardRecord],
   );
   // The Todo panel's SECOND destructive door — "clear done" — composed from the
   // wired single delete above rather than re-implemented (task 681). It used to
@@ -2298,8 +2317,9 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
         unbridge: unbridgeAiRequestRow,
         appliedSplice: appliedSpliceOps,
         signal: cardLifecycleSignal,
+        readCard: readCardRecord,
       }),
-    [archiveHookRaw.getSnippets, archiveHookRaw.deleteSnippet, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal],
+    [archiveHookRaw.getSnippets, archiveHookRaw.deleteSnippet, unbridgeAiRequestRow, appliedSpliceOps, cardLifecycleSignal, readCardRecord],
   );
   // Task 1195: a deleted PASSAGE then RELEASES the cards that travelled with
   // it — the five stores drop their links dormant in it and clear
@@ -6856,16 +6876,8 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       // still in the paper under a now-hidden card), UNBRIDGE the card's own
       // flag + row, flip the flag, then FINALIZE an archived AI proposal's
       // Task through the leave rule (task 1046).
-      const bag = modeBCardsRef.current;
       await runCardLifecycleEvent(
-        {
-          type: "archive",
-          kind,
-          id,
-          card:
-            bag.comments.find((c) => c.id === id) ??
-            bag.cutterCards.find((c) => c.id === id),
-        },
+        { type: "archive", kind, id },
         {
           // Archive raises no content confirm (it is reversible).
           confirm: async () => true,
@@ -6877,6 +6889,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
           // Unused by archive (the record survives); required by the deps bag.
           signal: cardLifecycleSignal,
           finalizeLeavingProposal: onProposalLeave,
+          readCard: readCardRecord,
           mutate: () => setArchivedForKind(kind, id, true),
         },
       );
@@ -6887,6 +6900,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       appliedSpliceOps,
       cardLifecycleSignal,
       onProposalLeave,
+      readCardRecord,
       spliceAndArchiveAtom,
       confirmArchiveAtom,
     ],

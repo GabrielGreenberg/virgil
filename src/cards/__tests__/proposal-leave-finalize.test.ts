@@ -33,7 +33,9 @@ import {
  *       `finalizeLeavingProposal` exactly once after the mutation; a declined
  *       event, a SETTLE that already finalized, or an event with no record does
  *       not;
- *   (c) the delete door threads the record through `resolveCard`;
+ *   (c) the delete door threads the record through the executor's required
+ *       pre-image door `readCard` (task 1836 — it was an optional
+ *       per-door `resolveCard`);
  *   (d) the archive toggle in EditorPane applies the same rule (source scan —
  *       the toggle lives inside the pane).
  */
@@ -87,6 +89,7 @@ function deps(over: Partial<CardLifecycleDeps> = {}): {
       mutate: () => {
         order.push("mutate");
       },
+      readCard: () => undefined,
       finalizeLeavingProposal: finalize,
       ...over,
     },
@@ -107,8 +110,8 @@ describe("(b) the executor's FINALIZE step", () => {
     const { d, finalize, order } = deps();
     const card = proposal();
     const ok = await runCardLifecycleEvent(
-      { type: "delete", kind: "revision-suggestion", id: "s1", hasContent: false, card },
-      d,
+      { type: "delete", kind: "revision-suggestion", id: "s1", hasContent: false },
+      { ...d, readCard: () => ({ record: card, index: 0 }) },
     );
     expect(ok).toBe(true);
     expect(finalize).toHaveBeenCalledTimes(1);
@@ -120,8 +123,8 @@ describe("(b) the executor's FINALIZE step", () => {
     const { d, finalize } = deps();
     const card = proposal();
     const ok = await runCardLifecycleEvent(
-      { type: "morph", fromKind: "revision-suggestion", id: "s1", card },
-      d,
+      { type: "morph", fromKind: "revision-suggestion", id: "s1" },
+      { ...d, readCard: () => ({ record: card, index: 0 }) },
     );
     expect(ok).toBe(true);
     expect(finalize).toHaveBeenCalledTimes(1);
@@ -140,8 +143,8 @@ describe("(b) the executor's FINALIZE step", () => {
   it("a declined event does not finalize", async () => {
     const { d, finalize } = deps({ appliedSplice: spliceOps(false) });
     const ok = await runCardLifecycleEvent(
-      { type: "delete", kind: "revision-suggestion", id: "s1", hasContent: false, card: proposal({ status: "applied" }) },
-      d,
+      { type: "delete", kind: "revision-suggestion", id: "s1", hasContent: false },
+      { ...d, readCard: () => ({ record: proposal({ status: "applied" }), index: 0 }) },
     );
     expect(ok).toBe(false);
     expect(finalize).not.toHaveBeenCalled();
@@ -150,8 +153,8 @@ describe("(b) the executor's FINALIZE step", () => {
   it("a SETTLE that already resolved the status does not finalize a second time", async () => {
     const { d, finalize } = deps({ appliedSplice: spliceOps(true) });
     const ok = await runCardLifecycleEvent(
-      { type: "delete", kind: "revision-suggestion", id: "s1", hasContent: false, card: proposal({ status: "applied" }) },
-      d,
+      { type: "delete", kind: "revision-suggestion", id: "s1", hasContent: false },
+      { ...d, readCard: () => ({ record: proposal({ status: "applied" }), index: 0 }) },
     );
     expect(ok).toBe(true);
     expect(finalize).not.toHaveBeenCalled();
@@ -159,12 +162,12 @@ describe("(b) the executor's FINALIZE step", () => {
 });
 
 describe("(c) the delete door threads the record", () => {
-  it("makeUnbridgingDelete passes resolveCard's record to FINALIZE", async () => {
+  it("makeUnbridgingDelete passes readCard's record to FINALIZE", async () => {
     const card = proposal();
     const finalize = vi.fn();
     const del = makeUnbridgingDelete({
       resolveKind: () => "cutter-suggestion",
-      resolveCard: () => card,
+      readCard: () => ({ record: card, index: 0 }),
       rawDelete: () => {},
       unbridge: () => {},
       signal: () => {},
@@ -180,10 +183,17 @@ describe("(d) EditorPane wires every app door to the one rule", () => {
     join(process.cwd(), "src/components/EditorPane.tsx"),
     "utf8",
   );
-  it("both suggestion-family delete doors pass resolveCard + the leave rule", () => {
+  it("both suggestion-family delete doors pass the leave rule; EVERY executor door passes the one pre-image reader", () => {
     // morph + the two suggestion-family deletes + per-card archive (task 1154).
     expect(src.match(/finalizeLeavingProposal: onProposalLeave/g)?.length).toBe(4);
-    expect(src.match(/resolveCard: \(id\) =>/g)?.length).toBe(2);
+    // Task 1836: the record is read by the executor through ONE store-derived
+    // door, handed to every executor door in the pane — no per-door lookup.
+    const doors =
+      (src.match(/makeUnbridgingDelete\(\{/g)?.length ?? 0) +
+      (src.match(/await runCardLifecycleEvent\(/g)?.length ?? 0);
+    expect(doors).toBeGreaterThanOrEqual(8);
+    expect(src.match(/readCard: readCardRecord,/g)?.length).toBe(doors);
+    expect(src).not.toMatch(/resolveCard:/);
   });
   it("the archive door hands the leave rule to the executor's archive event", () => {
     // Since task 1154 the INTO-archived transition rides `runCardLifecycleEvent`

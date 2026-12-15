@@ -42,6 +42,7 @@ function makeDeps(): {
     unbridgeArgs,
     unbridgeModes,
     d: {
+      readCard: () => undefined,
       confirm: vi.fn(async () => true),
       signal: () => {},
       unbridgeAiRequest: vi.fn(

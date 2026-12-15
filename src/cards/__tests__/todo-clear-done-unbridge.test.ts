@@ -94,6 +94,7 @@ function answeredL3Row(cardId: string): AiRequest {
  */
 function buildDoor(items: Todo[]) {
   const deleteOne = makeUnbridgingDelete({
+    readCard: () => undefined,
     resolveKind: (id) => (items.some((t) => t.id === id) ? "todo" : null),
     rawDelete: (id) => {
       const at = items.findIndex((t) => t.id === id);

@@ -150,8 +150,27 @@ export interface CardLifecycleDeps {
    *  `src/links/proposal-finalize.ts`), which ends the Task an AI proposal
    *  answers and ignores every other record. OPTIONAL like `appliedSplice`: a
    *  host with no ai-request wiring omits it. Called only after a committed
-   *  mutation, and only when the event carried the record (`card`). */
+   *  mutation, and only when `readCard` found the record. */
   finalizeLeavingProposal?: (card: unknown) => void;
+  /** THE PRE-IMAGE DOOR (task 2026-12-15-1836): the record `kind`/`id` names
+   *  as it stands NOW in its store, or undefined when no store holds it. The
+   *  executor is the ONE place that asks "what card is this event about?" —
+   *  read at event START for GATE / CONFIRM / FINALIZE, and again just before
+   *  MUTATE for the SIGNAL's `before` (the record MUTATE removes, after any
+   *  SETTLE write). REQUIRED: pre-1836 the record rode the EVENT, filled per
+   *  door and optionally (a field invented for FINALIZE), so every note /
+   *  highlight / todo / report delete and archive signalled `before:
+   *  undefined`, the undo recorder recorded nothing, and Cmd-Z undid the
+   *  user's previous text edit instead. A door that cannot supply it is now a
+   *  compile error, not a silent hole in the undo timeline. */
+  readCard: (kind: CardKind, id: string) => CardPreImage | null | undefined;
+}
+
+/** What the pre-image door answers: the record and its list position in its
+ *  store (the shape of a record door's `read`). */
+export interface CardPreImage {
+  record: unknown;
+  index: number;
 }
 
 export type LifecycleEvent =
@@ -160,18 +179,11 @@ export type LifecycleEvent =
       kind: CardKind;
       id: string;
       hasContent: boolean;
-      /** The record as it stands before the delete, for FINALIZE (task 1046).
-       *  Omitted → FINALIZE is skipped (nothing to judge). */
-      card?: unknown;
     }
   | {
       type: "morph";
       fromKind: CardKind;
       id: string;
-      /** The FROM-kind record as it stands before the morph, so the CONFIRM can
-       *  name only what THIS card holds (task 755). Omitted → the confirm fails
-       *  safe to the full declared `drops` (never a silent loss). */
-      card?: unknown;
     }
   | {
       /** Per-card ARCHIVE — the INTO-archived transition only (task 1154).
@@ -186,8 +198,6 @@ export type LifecycleEvent =
       type: "archive";
       kind: CardKind;
       id: string;
-      /** The record as it stands before the archive, for FINALIZE. */
-      card?: unknown;
     };
 
 /**
@@ -440,22 +450,38 @@ export interface AppliedSpliceSettleHooks {
  *  terminal state (keep → accepted, revert → rejected), which finalized its Task
  *  through `withProposalFinalize` — so the leave rule must not run a second,
  *  possibly contradictory, finalize. */
+function kindOf(ev: LifecycleEvent): CardKind {
+  return ev.type === "morph" ? ev.fromKind : ev.kind;
+}
+
 async function settleAppliedSplice(
   ev: LifecycleEvent,
   deps: CardLifecycleDeps,
 ): Promise<AppliedSpliceSettleOutcome> {
-  const kind = ev.type === "morph" ? ev.fromKind : ev.kind;
-  return settleAppliedSpliceForCard(ev.type, kind, ev.id, deps.appliedSplice);
+  return settleAppliedSpliceForCard(ev.type, kindOf(ev), ev.id, deps.appliedSplice);
 }
 
 /** FINALIZE (task 1046). Runs after a committed mutation. */
 function finalizeEndedRecord(
-  ev: LifecycleEvent,
+  card: unknown,
   settled: AppliedSpliceSettleOutcome,
   deps: CardLifecycleDeps,
 ): void {
-  if (settled === "settled" || ev.card == null) return;
-  deps.finalizeLeavingProposal?.(ev.card);
+  if (settled === "settled" || card == null) return;
+  deps.finalizeLeavingProposal?.(card);
+}
+
+/** The record MUTATE is about to end — read just before it, so the SIGNAL's
+ *  `before` (the undo recorder's pre-image) is what the store held after any
+ *  SETTLE write, with its list position. Falls back to the start read if the
+ *  store has lost it. */
+function preImage(
+  ev: LifecycleEvent,
+  start: CardPreImage | null | undefined,
+  deps: CardLifecycleDeps,
+): { before?: unknown; beforeIndex?: number } {
+  const image = deps.readCard(kindOf(ev), ev.id) ?? start;
+  return image ? { before: image.record, beforeIndex: image.index } : {};
 }
 
 /**
@@ -467,6 +493,9 @@ export async function runCardLifecycleEvent(
   ev: LifecycleEvent,
   deps: CardLifecycleDeps,
 ): Promise<boolean> {
+  // The record this event is about, read ONCE from its store (task 1836).
+  const start = deps.readCard(kindOf(ev), ev.id);
+  const card = start?.record;
   if (ev.type === "morph") {
     const morph = CARD_REGISTRY[ev.fromKind].morph;
     if (!morph) return false; // non-morphing kind — defensive no-op
@@ -474,10 +503,10 @@ export async function runCardLifecycleEvent(
     //    trigger: the same `canMorphCard` the chevron's option list reads, so
     //    a morph the menu would never offer cannot be performed (task 898 — a
     //    settled suggestion must not round-trip into a pending one).
-    if (!canMorphCard(ev.fromKind, ev.card)) return false;
+    if (!canMorphCard(ev.fromKind, card)) return false;
 
     // CONFIRM (generated from drops).
-    const copy = morphConfirmMessage(ev.fromKind, ev.card);
+    const copy = morphConfirmMessage(ev.fromKind, card);
     if (copy) {
       const ok = await deps.confirm({
         title: copy.title,
@@ -511,6 +540,7 @@ export async function runCardLifecycleEvent(
     }
 
     // MUTATE (the per-doc hook flips the on-disk kind via the morph transform).
+    const pre = preImage(ev, start, deps);
     await deps.mutate();
 
     // SIGNAL — the D6 seam: the pane's sink re-keys ITS cardStore
@@ -521,12 +551,12 @@ export async function runCardLifecycleEvent(
       fromKind: ev.fromKind,
       toKind: morph.to,
       id: ev.id,
-      before: ev.card,
+      ...pre,
     });
 
     // FINALIZE — a pending proposal morphed out of the suggestion kind has
     //    stopped being a proposal; its Task ends (task 1046).
-    finalizeEndedRecord(ev, settled, deps);
+    finalizeEndedRecord(card, settled, deps);
     return true;
   }
 
@@ -542,13 +572,14 @@ export async function runCardLifecycleEvent(
       await deps.unbridgeAiRequest(ev.kind, ev.id, unbridgeModeFor(ev.type));
     }
     // MUTATE (flip the archived flag).
+    const pre = preImage(ev, start, deps);
     await deps.mutate();
     // SIGNAL — nothing in the card store is keyed on an archive, but the pane
     //    puts the action on the undo timeline from here (task 1677).
-    deps.signal({ type: "card-archived", kind: ev.kind, id: ev.id, before: ev.card });
+    deps.signal({ type: "card-archived", kind: ev.kind, id: ev.id, ...pre });
     // FINALIZE — an archived AI proposal ends the Task it answers (1046),
     //    unless SETTLE already finalized it.
-    finalizeEndedRecord(ev, settled, deps);
+    finalizeEndedRecord(card, settled, deps);
     return true;
   }
 
@@ -583,13 +614,14 @@ export async function runCardLifecycleEvent(
   }
 
   // MUTATE.
+  const pre = preImage(ev, start, deps);
   await deps.mutate();
 
   // SIGNAL — the D6 seam: the pane's sink prunes any ref keyed on {kind,id}
   //    in ITS cardStore (task 739) and closes the card's popped float (789).
-  deps.signal({ type: "card-deleted", kind: ev.kind, id: ev.id, before: ev.card });
+  deps.signal({ type: "card-deleted", kind: ev.kind, id: ev.id, ...pre });
 
   // FINALIZE — a deleted AI proposal ends the Task it answers (task 1046).
-  finalizeEndedRecord(ev, settled, deps);
+  finalizeEndedRecord(card, settled, deps);
   return true;
 }

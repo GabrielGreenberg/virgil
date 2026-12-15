@@ -50,6 +50,10 @@ export interface CardDeletedSignal {
   /** The record as it was BEFORE the event (task 1677) — what an Undo of the
    *  action puts back. Absent when the executor had no record in hand. */
   before?: unknown;
+  /** The record's list position before the event (task 2026-12-15-1836), read
+   *  with `before` from the same store, so an Undo puts the card back WHERE it
+   *  was even when the store has already dropped it. */
+  beforeIndex?: number;
 }
 
 /** A card morphed in place (kind flipped, id preserved). Consumers RE-KEY any
@@ -62,6 +66,10 @@ export interface CardMorphedSignal {
   id: string;
   /** The FROM-kind record before the morph (task 1677). */
   before?: unknown;
+  /** The record's list position before the event (task 2026-12-15-1836), read
+   *  with `before` from the same store, so an Undo puts the card back WHERE it
+   *  was even when the store has already dropped it. */
+  beforeIndex?: number;
 }
 
 /** A card was archived (set aside; the record survives with its flag flipped).
@@ -74,6 +82,10 @@ export interface CardArchivedSignal {
   kind: CardKind;
   id: string;
   before?: unknown;
+  /** The record's list position before the event (task 2026-12-15-1836), read
+   *  with `before` from the same store, so an Undo puts the card back WHERE it
+   *  was even when the store has already dropped it. */
+  beforeIndex?: number;
 }
 
 export type CardLifecycleSignal = CardDeletedSignal | CardMorphedSignal | CardArchivedSignal;

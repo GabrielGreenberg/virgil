@@ -45,7 +45,7 @@
  */
 
 import type { CardKind } from "../types";
-import { runCardLifecycleEvent } from "./run-event";
+import { runCardLifecycleEvent, type CardLifecycleDeps } from "./run-event";
 import type { AppliedSpliceOps } from "./applied-splice";
 import type { CardLifecycleSink } from "./card-lifecycle-signal";
 import type { AiRequestSyncMode } from "@/lib/ai-request-bridge";
@@ -78,11 +78,13 @@ export interface UnbridgingDeleteDeps {
    *  Required: the pane that owns the delete is the only one whose `cardStore`
    *  it may prune (task 739). */
   signal: CardLifecycleSink;
-  /** The record being deleted, for the executor's FINALIZE obligation (task
-   *  1046 — a deleted AI proposal ends the Task it answers). Wired by the doors
-   *  whose panels hold proposals (the suggestion families); omitted elsewhere,
-   *  where the step has nothing to judge. */
-  resolveCard?: (id: string) => unknown;
+  /** The executor's PRE-IMAGE door, forwarded (task 2026-12-15-1836): the
+   *  record a kind/id names in its store. REQUIRED — it feeds FINALIZE (task
+   *  1046) AND the undo timeline's pre-image (task 1677), and pre-1836 it was
+   *  an optional per-door `resolveCard` that only the two proposal doors wired,
+   *  so a note / todo / report delete never reached Cmd-Z. The pane passes its
+   *  ONE store-derived reader to every door. */
+  readCard: CardLifecycleDeps["readCard"];
   /** Forwarded to the executor's FINALIZE step (`finalizeLeavingProposal`). */
   finalizeLeavingProposal?: (card: unknown) => void;
 }
@@ -123,7 +125,7 @@ export function makeUnbridgingDelete(
       return false;
     }
     return runCardLifecycleEvent(
-      { type: "delete", kind, id, hasContent: false, card: deps.resolveCard?.(id) },
+      { type: "delete", kind, id, hasContent: false },
       {
         confirm: async () => true, // upstream already confirmed
         unbridgeAiRequest: deps.unbridge,
@@ -131,6 +133,7 @@ export function makeUnbridgingDelete(
         appliedSplice: deps.appliedSplice,
         signal: deps.signal,
         finalizeLeavingProposal: deps.finalizeLeavingProposal,
+        readCard: deps.readCard,
       },
     );
   };
