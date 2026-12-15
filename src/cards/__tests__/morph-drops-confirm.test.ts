@@ -56,7 +56,7 @@ function deps(over: Partial<CardLifecycleDeps> = {}): {
   const unbridge = vi.fn(async () => {});
   const mutate = vi.fn(() => {});
   return {
-    d: { confirm, unbridgeAiRequest: unbridge, mutate, signal: (s) => activeSink(s), ...over },
+    d: { confirm, unbridgeAiRequest: unbridge, mutate, signal: (s) => activeSink(s), readCard: () => undefined, ...over },
     confirm,
     unbridge,
     mutate,
@@ -177,9 +177,8 @@ describe("runCardLifecycleEvent — morph", () => {
         type: "morph",
         fromKind: "revision-suggestion",
         id: "s1",
-        card: { id: "s1", author: "human", status: "pending" },
       },
-      d,
+      { ...d, readCard: () => ({ record: { id: "s1", author: "human", status: "pending" }, index: 0 }) },
     );
     cap.stop();
     expect(ok).toBe(true);
@@ -193,6 +192,7 @@ describe("runCardLifecycleEvent — morph", () => {
         toKind: "revision-comment",
         id: "s1",
         before: { id: "s1", author: "human", status: "pending" },
+        beforeIndex: 0,
       },
     ]);
   });
@@ -359,8 +359,8 @@ describe("morphConfirmMessage — value-aware (task 755)", () => {
     const ok = await runCardLifecycleEvent(
       // A Mode-B anchored note — the note's morph GATE (task 898 registered
       // `canMorphNoteToHighlight` with the executor) refuses a range-less one.
-      { type: "morph", fromKind: "note", id: "n1", card: { id: "n1", content: emptyBody, title: "", links: [modeBLink()] } },
-      d,
+      { type: "morph", fromKind: "note", id: "n1" },
+      { ...d, readCard: () => ({ record: { id: "n1", content: emptyBody, title: "", links: [modeBLink()] }, index: 0 }) },
     );
     expect(ok).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
@@ -370,8 +370,8 @@ describe("morphConfirmMessage — value-aware (task 755)", () => {
   it("UNBRIDGE stays declaration-driven: an unticked request's in-flight row is still cleared", async () => {
     const { d, confirm, unbridge } = deps();
     await runCardLifecycleEvent(
-      { type: "morph", fromKind: "report-request", id: "q1", card: { id: "q1", aiRequest: false } },
-      d,
+      { type: "morph", fromKind: "report-request", id: "q1" },
+      { ...d, readCard: () => ({ record: { id: "q1", aiRequest: false }, index: 0 }) },
     );
     expect(confirm).not.toHaveBeenCalled();
     expect(unbridge).toHaveBeenCalledWith("report-request", "q1", "terminate");
@@ -398,8 +398,8 @@ describe("settled suggestions offer no morph (task 898)", () => {
     it(`${kind}: the executor refuses to morph an ACCEPTED suggestion from any trigger`, async () => {
       const { d, confirm, mutate } = deps();
       const ok = await runCardLifecycleEvent(
-        { type: "morph", fromKind: kind, id: "s1", card: { id: "s1", author: "human", status: "accepted" } },
-        d,
+        { type: "morph", fromKind: kind, id: "s1" },
+        { ...d, readCard: () => ({ record: { id: "s1", author: "human", status: "accepted" }, index: 0 }) },
       );
       expect(ok).toBe(false);
       expect(confirm).not.toHaveBeenCalled();

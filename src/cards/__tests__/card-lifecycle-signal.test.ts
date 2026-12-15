@@ -24,6 +24,7 @@ import { cardPopKey } from "@/panels/panel-registry";
 
 function depsFor(sink: CardLifecycleSink): CardLifecycleDeps {
   return {
+    readCard: () => undefined,
     confirm: async () => true,
     unbridgeAiRequest: async () => {},
     mutate: () => {},
@@ -124,6 +125,7 @@ describe("two open papers sharing a card id (task 739 — per-pane by constructi
 
   it("the wrapped delete door (makeUnbridgingDelete) carries the same isolation", async () => {
     const del = makeUnbridgingDelete({
+      readCard: () => undefined,
       resolveKind: () => "note",
       rawDelete: () => {},
       unbridge: async () => {},
@@ -203,6 +205,7 @@ describe("the sink's FLOAT half (task 789 — a deleted card's popped window clo
   it("every delete door reaches it — a todo deleted through makeUnbridgingDelete closes its float", async () => {
     const floats = makeFloats([cardPopKey("todo", "t1")]);
     const del = makeUnbridgingDelete({
+      readCard: () => undefined,
       resolveKind: () => "todo",
       rawDelete: () => {},
       unbridge: async () => {},
@@ -221,6 +224,7 @@ describe("the sink's FLOAT half (task 789 — a deleted card's popped window clo
     store.select({ kind: "archive", id: "a1" });
     const removed: string[] = [];
     const del = makeUnbridgingDelete({
+      readCard: () => undefined,
       resolveKind: () => "archive",
       rawDelete: (id) => {
         removed.push(id);

@@ -44,6 +44,7 @@ function harness(opts: {
     settle,
   } as unknown as AppliedSpliceOps;
   const d: CardLifecycleDeps = {
+    readCard: () => undefined,
     confirm: vi.fn(async () => true),
     unbridgeAiRequest: vi.fn(async (_k: CardKind, _id: string, mode: string) => {
       order.push(`unbridge:${mode}`);
@@ -67,8 +68,8 @@ describe("archive of an APPLIED suggestion settles first (task 1154)", () => {
     it(`${kind}: Keep → settle, then archive; leave-finalize skipped`, async () => {
       const h = harness({ answer: "keep" });
       const ok = await runCardLifecycleEvent(
-        { type: "archive", kind, id: "s1", card: CARD },
-        h.d,
+        { type: "archive", kind, id: "s1" },
+        { ...h.d, readCard: () => ({ record: CARD, index: 0 }) },
       );
       expect(ok).toBe(true);
       expect(h.ask).toHaveBeenCalledTimes(1);
@@ -79,15 +80,15 @@ describe("archive of an APPLIED suggestion settles first (task 1154)", () => {
       expect(h.d.finalizeLeavingProposal).not.toHaveBeenCalled();
       // The record survives an archive: nothing to prune — the signal only puts
       // the action on the undo timeline (task 1677), carrying the pre-image.
-      expect(h.d.signal).toHaveBeenCalledWith({ type: "card-archived", kind, id: "s1", before: CARD });
+      expect(h.d.signal).toHaveBeenCalledWith({ type: "card-archived", kind, id: "s1", before: CARD, beforeIndex: 0 });
       expect(h.d.confirm).not.toHaveBeenCalled();
     });
 
     it(`${kind}: Revert → settle(revert), then archive`, async () => {
       const h = harness({ answer: "revert" });
       const ok = await runCardLifecycleEvent(
-        { type: "archive", kind, id: "s1", card: CARD },
-        h.d,
+        { type: "archive", kind, id: "s1" },
+        { ...h.d, readCard: () => ({ record: CARD, index: 0 }) },
       );
       expect(ok).toBe(true);
       expect(h.settle).toHaveBeenCalledWith(kind, "s1", "revert");
@@ -98,8 +99,8 @@ describe("archive of an APPLIED suggestion settles first (task 1154)", () => {
     it(`${kind}: Cancel → nothing changes`, async () => {
       const h = harness({ answer: null });
       const ok = await runCardLifecycleEvent(
-        { type: "archive", kind, id: "s1", card: CARD },
-        h.d,
+        { type: "archive", kind, id: "s1" },
+        { ...h.d, readCard: () => ({ record: CARD, index: 0 }) },
       );
       expect(ok).toBe(false);
       expect(h.order).toEqual(["ask"]);
@@ -111,8 +112,8 @@ describe("archive of an APPLIED suggestion settles first (task 1154)", () => {
   it("a refused settle (no editor) aborts the archive", async () => {
     const h = harness({ settleOk: false });
     const ok = await runCardLifecycleEvent(
-      { type: "archive", kind: "revision-suggestion", id: "s1", card: CARD },
-      h.d,
+      { type: "archive", kind: "revision-suggestion", id: "s1" },
+      { ...h.d, readCard: () => ({ record: CARD, index: 0 }) },
     );
     expect(ok).toBe(false);
     expect(h.d.mutate).not.toHaveBeenCalled();
@@ -122,8 +123,8 @@ describe("archive of an APPLIED suggestion settles first (task 1154)", () => {
   it("a PENDING (never-applied) proposal: no prompt, archive + leave rule", async () => {
     const h = harness({ splice: null });
     const ok = await runCardLifecycleEvent(
-      { type: "archive", kind: "revision-suggestion", id: "s1", card: CARD },
-      h.d,
+      { type: "archive", kind: "revision-suggestion", id: "s1" },
+      { ...h.d, readCard: () => ({ record: CARD, index: 0 }) },
     );
     expect(ok).toBe(true);
     expect(h.ask).not.toHaveBeenCalled();

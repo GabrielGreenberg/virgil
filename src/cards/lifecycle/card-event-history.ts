@@ -67,10 +67,10 @@ export function swapSlotsFor(
   if (!isUndoableCardImage(kind, signal.before)) return null;
   const door = doorOf(kind);
   if (!door) return null;
-  // The store has not re-rendered yet when the executor signals, so its read
-  // usually still answers the card's list position; the record itself is the
-  // executor's pre-image either way.
-  const index = door.read(signal.id)?.index ?? Number.MAX_SAFE_INTEGER;
+  // The executor read the card's list position with its record, before the
+  // mutation (task 1836); a signal without one falls back to the store, which
+  // usually has not re-rendered yet when the executor signals.
+  const index = signal.beforeIndex ?? door.read(signal.id)?.index ?? Number.MAX_SAFE_INTEGER;
   const slots: CardSwapSlot[] = [
     { door, id: signal.id, image: { record: signal.before, index } },
   ];

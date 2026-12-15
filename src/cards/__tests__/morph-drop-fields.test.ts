@@ -138,6 +138,7 @@ describe("the executor FORWARDS the tone (the guard that catches the original sh
     const confirm = vi.fn(async () => true);
     return {
       d: {
+        readCard: () => undefined,
         confirm,
         unbridgeAiRequest: vi.fn(async () => {}),
         mutate: vi.fn(() => {}),

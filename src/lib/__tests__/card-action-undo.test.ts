@@ -56,7 +56,9 @@ import type { CardLifecycleSignal } from "@/cards/lifecycle/card-lifecycle-signa
 import { reconcileCardFloat } from "@/cards/lifecycle/useCardLifecycleReconciler";
 import { cardPopKey } from "@/panels/panel-registry";
 import { deleteMarginItem, type MarginItemHandlers } from "@/cards/delete-margin-item";
-import { makeUnbridgingBulkDelete } from "@/cards/lifecycle/unbridging-delete";
+import { makeUnbridgingBulkDelete, makeUnbridgingDelete } from "@/cards/lifecycle/unbridging-delete";
+import { runCardLifecycleEvent } from "@/cards/lifecycle/run-event";
+import type { CardKind } from "@/cards/types";
 import {
   handleTimelineUndoKey,
   ownsItsOwnUndo,
@@ -767,5 +769,138 @@ describe("the app-level Cmd-Z", () => {
     Object.defineProperty(e, "target", { value: input });
     expect(handleTimelineUndoKey(e, () => ed)).toBe(false);
     expect(undo).not.toHaveBeenCalled();
+  });
+});
+
+// Task 2026-12-15-1836 — the executor reads the pre-image ITSELF. Pre-1836 the
+// record rode the EVENT, supplied per door and optionally, and only the two
+// proposal doors supplied it: every note / highlight / todo / report delete and
+// archive signalled `before: undefined`, the recorder recorded nothing, and
+// Cmd-Z undid the previous TEXT edit instead. These drive the REAL doors
+// (`makeUnbridgingDelete`, `runCardLifecycleEvent`) wired the way EditorPane
+// wires them — `readCard` derived from the same record doors the recorder swaps
+// through — and no caller hands the executor a record.
+describe("task 1836 — delete / archive through the real doors reach the undo timeline", () => {
+  function pane(stores: Record<string, ReturnType<typeof memStore>>, kindStore: Partial<Record<CardKind, string>>) {
+    const ed = mount([P("p1", T("the text"))]);
+    const doorOf = (kind: CardKind) => (kindStore[kind] ? stores[kindStore[kind]!].door : null);
+    const signal = makeCardEventRecorder({ base: () => {}, doorOf, getEditor: () => ed });
+    // EditorPane's `readCardRecord`, verbatim in shape.
+    const readCard = (kind: CardKind, id: string) => doorOf(kind)?.read(id) ?? null;
+    const deleteDoor = (kind: CardKind, store: ReturnType<typeof memStore>) =>
+      makeUnbridgingDelete({
+        resolveKind: (id) => (store.get(id) ? kind : null),
+        rawDelete: (id) => {
+          store.remove(id); // the store drops it at once — the index must survive
+        },
+        unbridge: () => {},
+        signal,
+        readCard,
+      });
+    const archive = (kind: CardKind, id: string, store: ReturnType<typeof memStore>) =>
+      runCardLifecycleEvent(
+        { type: "archive", kind, id },
+        {
+          confirm: async () => true,
+          unbridgeAiRequest: () => {},
+          signal,
+          readCard,
+          mutate: () => {
+            store.replace({ ...(store.get(id) as object), id, archived: true } as { id: string });
+          },
+        },
+      );
+    return { ed, deleteDoor, archive };
+  }
+  const text = (ed: Editor) => ed.state.doc.textContent;
+
+  it("a note with a body: one Undo restores it AT ITS INDEX and leaves the earlier text edit alone; Redo removes it", async () => {
+    const notes = memStore([note("n0"), note("n1"), note("n2")]);
+    const { ed, deleteDoor } = pane({ notes }, { note: "notes" });
+    typeAtEnd(ed, " typed");
+    const del = deleteDoor("note", notes);
+    expect(await del("n1")).toBe(true);
+    expect(notes.ids()).toEqual(["n0", "n2"]);
+
+    ed.commands.undo();
+    expect(notes.ids()).toEqual(["n0", "n1", "n2"]);
+    expect(text(ed)).toBe("the text typed"); // the text edit was NOT the one undone
+
+    ed.commands.redo();
+    expect(notes.ids()).toEqual(["n0", "n2"]);
+  });
+
+  it("a todo and a report: each delete is one Undo away", async () => {
+    const todos = memStore([{ id: "t1", text: "call back" }]);
+    const reports = memStore([{ id: "r1", title: "A report", content: null }]);
+    const { ed, deleteDoor } = pane({ todos, reports }, { todo: "todos", report: "reports" });
+    await deleteDoor("todo", todos)("t1");
+    await deleteDoor("report", reports)("r1");
+    expect(todos.ids()).toEqual([]);
+    expect(reports.ids()).toEqual([]);
+    ed.commands.undo();
+    expect(reports.ids()).toEqual(["r1"]);
+    expect(todos.ids()).toEqual([]);
+    ed.commands.undo();
+    expect(todos.ids()).toEqual(["t1"]);
+    expect(text(ed)).toBe("the text");
+  });
+
+  it("archive of a note and of a todo: Undo flips the flag back", async () => {
+    const notes = memStore([note("n1")]);
+    const todos = memStore([{ id: "t1", text: "call back" }]);
+    const { ed, archive } = pane({ notes, todos }, { note: "notes", todo: "todos" });
+    expect(await archive("note", "n1", notes)).toBe(true);
+    expect(await archive("todo", "t1", todos)).toBe(true);
+    ed.commands.undo();
+    expect((todos.get("t1") as { archived?: boolean }).archived).toBeUndefined();
+    ed.commands.undo();
+    expect(notes.get("n1")).toEqual(note("n1"));
+    ed.commands.redo();
+    expect((notes.get("n1") as { archived?: boolean }).archived).toBe(true);
+  });
+
+  it("clear-done over 3 todos (task 1812's group, now non-empty): ONE Undo restores all 3 in order", async () => {
+    const todos = memStore([
+      { id: "t1", text: "a", done: true },
+      { id: "keep", text: "b" },
+      { id: "t2", text: "c", done: true },
+      { id: "t3", text: "d", done: true },
+    ]);
+    const { ed, deleteDoor } = pane({ todos }, { todo: "todos" });
+    const clearDone = makeUnbridgingBulkDelete(deleteDoor("todo", todos), (run) => withCardEventGroup(ed, run));
+    const depth0 = undoDepth(ed.state);
+    expect(await clearDone(["t1", "t2", "t3"])).toEqual(["t1", "t2", "t3"]);
+    expect(todos.ids()).toEqual(["keep"]);
+    expect(undoDepth(ed.state)).toBe(depth0 + 1);
+    ed.commands.undo();
+    expect(todos.ids()).toEqual(["t1", "keep", "t2", "t3"]);
+  });
+
+  it("a highlight: one Undo restores the record AND its mark (ownership join, task 1751)", async () => {
+    const ed0 = mount([P("p1", T("the passage here"))]);
+    const notes = memStore([]);
+    const doorOf = (kind: CardKind) => (kind === "highlight" ? notes.door : null);
+    const signal = makeCardEventRecorder({ base: () => {}, doorOf, getEditor: () => ed0 });
+    const rec = createLinkedAnchor(ed0, "highlight", { from: 2, to: 12 }, "h1")!;
+    const hl = setTextAnchorLink({ id: "h1", kind: "highlight", links: [] } as never, "highlight", rec.anchorId, rec.text);
+    notes.door.put("h1", { record: hl, index: 0 });
+    const del = makeUnbridgingDelete({
+      resolveKind: (id) => (notes.get(id) ? "highlight" : null),
+      rawDelete: (id) => {
+        notes.remove(id);
+      },
+      unbridge: () => {},
+      signal,
+      readCard: (kind, id) => doorOf(kind)?.read(id) ?? null,
+    });
+    const depth = undoDepth(ed0.state);
+    expect(await del("h1")).toBe(true);
+    removeLinkedAnchor(ed0, rec.anchorId); // the delete door's strip, after the delete
+    expect(anchorIds(ed0)).toEqual([]);
+    expect(undoDepth(ed0.state)).toBe(depth + 1);
+    ed0.commands.undo();
+    expect(notes.ids()).toEqual(["h1"]);
+    expect(anchorIds(ed0)).toEqual([rec.anchorId]);
   });
 });
