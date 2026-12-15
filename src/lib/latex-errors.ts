@@ -64,13 +64,21 @@ export interface LatexError {
    */
   file?: string;
   /**
-   * COMPILE records only: the trimmed text of the main-file line `line`
-   * indexed in the source pdfTeX actually ran (stamped by `stampSourceLines`
-   * inside the compile service). A compile's line numbers are a SNAPSHOT
-   * coordinate — they index the compiled text, not the live document the user
-   * keeps editing — so this is the identity the record is relocated by
-   * (`relocateCompileDiagnostics`, task 1549). Absent ⇒ the line is trusted as
-   * live (lint, cross-file, line-less, or an undecodable main file).
+   * The trimmed text of the main-file line `line` in the source the record was
+   * MEASURED against — its line IDENTITY, because a line number alone is a
+   * snapshot coordinate.
+   *
+   *   - COMPILE: the text pdfTeX actually ran (stamped by `stampSourceLines`
+   *     inside the compile service). The document moves on while the record
+   *     persists, so this is the identity the record is relocated by
+   *     (`relocateCompileDiagnostics`, task 1549).
+   *   - LINT: the text of the lint pass (stamped by `assignContentIds`). Lint
+   *     lags the live text by a debounce + worker parse, so the lint/compile
+   *     dedup compares identities, not bare numbers (task 1830). Lint records
+   *     are never relocated — the next pass re-measures them.
+   *
+   * Absent ⇒ the line is trusted as-is (cross-file, line-less, an undecodable
+   * main file, or a hand-built record).
    */
   lineText?: string;
   /**
@@ -118,35 +126,66 @@ export function diagnosticLocationLabel(
 
 /**
  * Merge lint + compile diagnostics into one sorted list, de-duplicating
- * overlap: when a COMPILE error sits on a line, any LINT diagnostic on the
- * SAME line is dropped (the compiler is authoritative there; the linter's
- * guess is noise). Compile diagnostics are always kept. Sorted by line then
- * column.
- *
- * The dedup is **main-file scoped**. Lint runs only over the main `.tex`
- * `sourceText`, so its records never carry a `file`; compile diagnostics DO
- * carry a non-main `file` in multi-file papers (the tex-log parser stamps the
- * innermost open `( ... )` input file). Only a main-file compile diagnostic
- * (`file == null`) is authoritative on the main file's line N — a cross-file
- * compile error at `chapters/intro.tex:12` must NOT suppress a legitimate
- * main-file lint on line 12. So the suppression set is built from main-file
- * compile lines only (`mainFileLine`; `file == null` ⇔ main by the producer's
- * invariant — task 1208, which made it true of real logs).
+ * overlap. Compile diagnostics are always kept; a LINT record is dropped only
+ * when `compileSupersedesLint` says a compile record is the compiler's
+ * authoritative word on that same line. Sorted by line then column.
  */
 export function mergeLatexErrors(
   lint: LatexError[],
   compile: LatexError[],
 ): LatexError[] {
-  const compileLines = new Set(
-    compile.map(mainFileLine).filter((line) => line > 0),
-  );
-  const keptLint = lint.filter((e) => e.line <= 0 || !compileLines.has(e.line));
+  // Main-file compile ERRORS by line → the line texts they were measured on
+  // (`null` = unstamped: the number is all we know).
+  const authority = new Map<number, (string | null)[]>();
+  for (const c of compile) {
+    if (c.severity !== "error") continue;
+    const line = mainFileLine(c);
+    if (line <= 0) continue;
+    const at = authority.get(line);
+    if (at) at.push(c.lineText ?? null);
+    else authority.set(line, [c.lineText ?? null]);
+  }
+  const keptLint =
+    authority.size === 0
+      ? lint
+      : lint.filter((e) => !compileSupersedesLint(e, authority));
   // An unlocated compile record (line 0) keeps its last-compile place in the
   // order rather than jumping to the top on the edit that orphaned it.
   const at = (e: LatexError) => (e.line > 0 ? e.line : (e.compiledLine ?? 0));
   return [...keptLint, ...compile].sort(
     (a, b) => at(a) - at(b) || (a.column ?? 0) - (b.column ?? 0),
   );
+}
+
+/**
+ * THE dedup question (task 1830): is this lint record noise next to a compile
+ * record that already speaks for its line? Yes only when ALL hold:
+ *
+ *   - the compile record is an ERROR. A compile WARNING (undefined citation,
+ *     font substitution, overfull box) is about something else on the line; it
+ *     must never hide a distinct, more severe lint finding there.
+ *   - it sits on the lint record's MAIN-FILE line. Lint runs only over the main
+ *     `.tex`, so a cross-file compile error at `chapters/intro.tex:12` says
+ *     nothing about main-file line 12 (`mainFileLine`; task 1208). A compile
+ *     record relocation orphaned (`line: 0`) suppresses nothing.
+ *   - it is the same LINE, by identity, not merely the same number. Lint lags
+ *     the live text (debounce + worker parse) while compile records are
+ *     relocated onto it, so for a moment the two number DIFFERENT texts; when
+ *     both carry a `lineText`, they must agree. When either lacks one, the
+ *     number is all there is and it decides.
+ *
+ * `authority` maps each main-file line to the line texts of the compile
+ * ERRORS on it (`null` for an unstamped record) — built once per merge.
+ */
+function compileSupersedesLint(
+  lint: LatexError,
+  authority: ReadonlyMap<number, readonly (string | null)[]>,
+): boolean {
+  if (lint.line <= 0) return false;
+  const texts = authority.get(lint.line);
+  if (!texts) return false;
+  if (lint.lineText === undefined) return true;
+  return texts.some((t) => t === null || t === lint.lineText);
 }
 
 // ── Compile diagnostics across the edit gap (task 1549) ─────────────────────
@@ -199,8 +238,9 @@ export function buildLiveLineIndex(text: string): LiveLineIndex {
 
 /**
  * The diagnostic's line in the LIVE main source, or 0 when it has none there.
- * An unstamped record (lint — its line IS live; cross-file; line-less) answers
- * `mainFileLine`. A stamped record answers its recorded line when the live
+ * An unstamped record (cross-file; line-less) answers `mainFileLine`. Callers
+ * pass COMPILE records only — a lint record's stamp names its own pass's text
+ * and the next pass re-measures it. A stamped record answers its recorded line when the live
  * line there still carries the stamped text, else the NEAREST live line that
  * does (ties → the earlier), else 0 — unlocated.
  */
@@ -325,7 +365,11 @@ export function assignContentIds(
     const key = `${e.source}:${e.ruleId ?? ""}:${hash36(message)}:${hash36(lineText)}`;
     const occurrence = seen.get(key) ?? 0;
     seen.set(key, occurrence + 1);
-    return { ...e, id: `${key}#${occurrence}`, twinKey: key };
+    // `lineText` rides along only for a record that HAS a line: it is the
+    // record's line identity for the lint/compile dedup (task 1830).
+    return e.line > 0 && e.line <= lines.length
+      ? { ...e, id: `${key}#${occurrence}`, twinKey: key, lineText }
+      : { ...e, id: `${key}#${occurrence}`, twinKey: key };
   });
 }
 
