@@ -354,7 +354,7 @@ export function collectCarriedAnchorIds(
 }
 
 /** One sidecar-bearing card the walk found inside a range. */
-export interface RangeCardTarget {
+interface RangeCardTarget {
   kind: CardKind;
   id: string;
 }
@@ -456,9 +456,10 @@ function walkRangeCards(doc: PMNode, from: number, to: number): RangeCardHit[] {
  * of these, and the only way to hold one is to have awaited the ask.
  */
 export interface RangeSettlement {
-  /** Every sidecar-bearing card the range TOUCHES, as the ask saw it (the
-   *  delete itself destroys only the contained subset — task 897). */
-  readonly targets: readonly RangeCardTarget[];
+  // No card list rides this value (task 1833). The delete phase must
+  // re-enumerate anyway — against the SETTLED doc and range, where a revert can
+  // change what is contained — and both phases read the one walker
+  // (`walkRangeCards`), so a list carried here could only ever be read by tests.
   /** The deletion range, MAPPED through any settlement that moved the
    *  document. May be empty: a selection wholly inside an applied span the user
    *  reverted has nothing of theirs left to delete. */
@@ -515,8 +516,7 @@ export async function settleRangeCardObligations(
 ): Promise<RangeSettlement | null> {
   const walked = editor.state.doc;
   const hits = walkRangeCards(walked, from, to);
-  const targets = hits.map(({ kind, id }) => ({ kind, id }));
-  const unmoved: RangeSettlement = { targets, from, to, docMoved: false };
+  const unmoved: RangeSettlement = { from, to, docMoved: false };
   if (!ops || hits.length === 0) return unmoved;
   let range: { from: number; to: number } | null = { from, to };
   let settledAny = false;
@@ -572,7 +572,7 @@ export async function settleRangeCardObligations(
   if (carrier && range) range = carrier.follow(range);
   if (!range) return null;
   if (editor.state.doc === walked) return unmoved;
-  return { targets, from: range.from, to: range.to, docMoved: true };
+  return { from: range.from, to: range.to, docMoved: true };
 }
 
 /**

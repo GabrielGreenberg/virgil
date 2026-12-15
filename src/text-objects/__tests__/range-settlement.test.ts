@@ -9,10 +9,11 @@
 //   • ONE ENUMERATION. The ask phase and the delete phase must see the same
 //     population, or the gesture asks about one set of cards and destroys
 //     another. Both read the module's one private walker (`walkRangeCards`),
-//     so this suite pins it through the two phases' OWN outputs — the ask's
-//     `RangeSettlement.targets` and the delete's lifecycle calls — never a
-//     test-only view of it (task 1201 deleted `collectRangeCardTargets`, an
-//     export only this suite called).
+//     so this suite pins it through the two phases' OWN outputs — the cards
+//     the ask puts to its applied-splice ops bag and the delete's lifecycle
+//     calls — never a test-only view of it (task 1201 deleted
+//     `collectRangeCardTargets`, an export only this suite called; task 1833
+//     deleted `RangeSettlement.targets`, a field only this suite read).
 //   • ONE MAPPING. A settlement's `revert` splices the pre-suggestion
 //     original back over the applied text, and the original may be LONGER than
 //     what replaced it. The range is carried across it by
@@ -89,11 +90,21 @@ function splitMarkDoc(): JSONContent[] {
   ];
 }
 
-/** The ask phase's population: what `settleRangeCardObligations` would ask
- *  about. With no applied-splice ops it returns before dispatching anything,
- *  so this is a pure read of the TOUCHED set. */
+/** The ask phase's population: the cards `settleRangeCardObligations` really
+ *  asks its ops bag about — the TOUCHED set. The bag owes nothing (`get` →
+ *  null), so the ask dispatches nothing and this is a pure read. */
 async function askedTargets(editor: Editor, from: number, to: number) {
-  return (await settleRangeCardObligations(editor, from, to, undefined))!.targets;
+  const asked: { kind: string; id: string }[] = [];
+  const inert: AppliedSpliceOps = {
+    get: (kind, id) => {
+      asked.push({ kind, id });
+      return null;
+    },
+    ask: async () => null,
+    settle: () => true,
+  };
+  expect(await settleRangeCardObligations(editor, from, to, inert)).not.toBeNull();
+  return asked;
 }
 
 /** The delete phase's population: the ids `cleanupLinksInRange` destroys —
@@ -211,12 +222,11 @@ describe("settleRangeCardObligations — the ask phase", () => {
     expect(settlement).toBeNull();
   });
 
-  it("with no ops bag it is a pure no-op that still reports the targets", async () => {
+  it("with no ops bag it is a pure no-op that returns the range unchanged", async () => {
     const editor = mountDoc(splitMarkDoc());
     const to = editor.state.doc.content.size;
     const settlement = await settleRangeCardObligations(editor, 0, to, undefined);
     expect(settlement).toEqual({
-      targets: [{ kind: "revision-suggestion", id: "sugg-1" }],
       from: 0,
       to,
       docMoved: false,
@@ -257,7 +267,6 @@ describe("settleRangeCardObligations — the ask phase", () => {
     };
     const settlement = await settleRangeCardObligations(editor, 0, to, inert);
     expect(settlement).toEqual({
-      targets: [{ kind: "revision-suggestion", id: "sugg-1" }],
       from: 0,
       to,
       docMoved: false,
@@ -423,7 +432,10 @@ describe("task 897 — clipping a note's anchor does not delete the note", () =>
     const editor = mountDoc(noteDoc());
     expect(editor.state.doc.textBetween(27, 38)).toBe("here after.");
     expect(deletedIds(editor, 27, 38)).toEqual([]);
-    expect(await askedTargets(editor, 27, 38)).toEqual([{ kind: "note", id: "note-1" }]);
+    // A note owns no applied splice, so the ask puts nothing to its ops bag —
+    // it is TOUCHED, never owed. (That the ask settles a span the range only
+    // clips is pinned by the "clipping an applied span" suite above.)
+    expect(await askedTargets(editor, 27, 38)).toEqual([]);
     const deleted: string[] = [];
     expect(commitRangeDelete(editor, 27, 38, recordingLifecycle(deleted))).toBe(true);
     expect(deleted).toEqual([]);
