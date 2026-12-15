@@ -20,7 +20,7 @@ import { TEXT_OBJECT_REGISTRY, kindNoun } from "@/text-objects/text-object-regis
 import type { ConfirmDescriptor, TextObjectKind } from "@/text-objects/types";
 import { writeSourcePodAttrs } from "@/lib/tiptap/source-pod-write";
 import { useIsFloatPopped } from "@/hooks/usePoppedCards";
-import { WriteRefusedBanner } from "@/lib/float-sync";
+import { WriteRefusedBanner } from "@/floats/float-status-strip";
 import { useSourcePodWriteVoice } from "./use-source-pod-write-voice";
 import { isCommitEnter, isCancelEscape } from "@/lib/key-intent";
 import { parTitleAffordance } from "@/lib/par-title-affordance";

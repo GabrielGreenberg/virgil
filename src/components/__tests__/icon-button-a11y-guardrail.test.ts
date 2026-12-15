@@ -830,7 +830,6 @@ const UNRINGED_TEXT_BUTTON_RATCHET: Record<string, number> = {
   "src/components/library/open-library-entry.tsx": 1,
   "src/components/panel-primitives.tsx": 1,
   "src/components/status/BarStatusPill.tsx": 1,
-  "src/lib/float-sync.tsx": 1,
   "src/panels/Outline/OutlinePanel.tsx": 2,
   "library/components/BibCard.tsx": 1,
   "library/components/LeftList.tsx": 2,

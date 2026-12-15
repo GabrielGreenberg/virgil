@@ -44,7 +44,6 @@
  */
 
 import {
-  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -53,119 +52,13 @@ import {
 } from "react";
 import type { Editor, JSONContent } from "@tiptap/react";
 import { reseedPreservingCaret } from "@/lib/reseed-caret";
-import { useReportFloatSourceMissing } from "@/floats/float-source-report";
 import { trackSourceRange, type SourceRange } from "@/lib/float-source-range";
 import { nextWriteRefusal, type FloatWriteOutcome } from "@/lib/float-write-back";
-import { InlineError } from "@/components/InlineError";
 import { useMainEditable } from "@/components/editor-layout/contexts/use-main-editable";
-import { kindNoun } from "@/text-objects/text-object-registry";
-import type { TextObjectKind } from "@/text-objects/types";
 
 export type { SourceRange };
 
-/**
- * What the source-missing banner names. NOT a vocabulary of its own: the
- * float's text-object kind, whose in-sentence name the registry row owns
- * (`kindNoun`) — the same row the float HEADER above the banner reads, so the
- * strip and the header name one thing (task 1694; the banner used to keep a
- * private `KIND_LABEL` table that said "Source quote deleted" under a header
- * that said "Block quote"). `noun` overrides it only where the float's body is
- * WIDER than its kind: the heading float edits the whole section.
- */
-export interface FloatSourceName {
-  kind: TextObjectKind;
-  noun?: string;
-}
-
-/** The banner's sentence for a float whose source is gone. */
-export function sourceMissingText({ kind, noun }: FloatSourceName): string {
-  return `Source ${noun ?? kindNoun(kind)} deleted — edits here no longer reach the paper.`;
-}
-
-/**
- * Strip rendered when the float's source no longer exists in the main
- * doc. Edits in the float won't propagate; closing the float drops it
- * cleanly. Lives across all three float types so the chrome stays
- * uniform.
- *
- * It is ALSO the report (task 435): mounted iff the user is being told the
- * source is gone, it declares that fact up to the enclosing `FloatWindow`,
- * which withdraws the jump chevron for as long as the banner stands. Binding
- * the two to one mount is what makes the header and the body agree
- * structurally rather than by two call sites staying in step — see
- * `floats/float-source-report.tsx` for the whole argument. A banner rendered
- * outside a float resolves no channel and the hook is inert.
- */
-export function SourceMissingBanner({
-  kind,
-  noun,
-  onClose,
-}: FloatSourceName & {
-  onClose: () => void;
-}) {
-  useReportFloatSourceMissing();
-  return (
-    <FloatStatusStrip
-      action={
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-2xs underline underline-offset-2 hover:opacity-80"
-        >
-          Close
-        </button>
-      }
-    >
-      {sourceMissingText({ kind, noun })}
-    </FloatStatusStrip>
-  );
-}
-
-/**
- * The ONE amber strip a float body states a STANDING condition through —
- * the float is showing something it cannot write back (its source is gone:
- * `SourceMissingBanner`; its range holds what it cannot represent:
- * linked-range-body's refusal notice). One primitive so a retone reaches
- * every such strip at once (task 1346 — linked-range's strip used to be a
- * byte copy of this class string). A one-off REFUSED write is a different
- * fact with its own voice: `WriteRefusedBanner`.
- */
-export function FloatStatusStrip({
-  children,
-  action,
-}: {
-  children: ReactNode;
-  /** Trailing control (e.g. the source-missing "Close"). */
-  action?: ReactNode;
-}) {
-  return (
-    <div
-      role="status"
-      className="flex items-center gap-2 px-2 h-6 text-2xs bg-[var(--surface-warning,#fdf3d1)] border-b border-[var(--edge-warning,#e7d49a)] text-[var(--ink-warning,#7a5a16)]"
-    >
-      <span className="flex-1 truncate">{children}</span>
-      {action}
-    </div>
-  );
-}
-
 export const FLOAT_WRITE_META = "from-float";
-
-/**
- * Strip rendered when this float's last write-back was REFUSED (task 1170) —
- * the edit has no faithful representation in main, so main kept what it had.
- * The float-side twin of the Example card's EX-F5-03 banner: a refusal is
- * never silent. Cleared by the next write that lands, or by a re-seed from
- * main (which replaces the refused content with what the paper holds).
- */
-export function WriteRefusedBanner({ message }: { message: string | null }) {
-  if (!message) return null;
-  return (
-    <InlineError className="px-2 py-1 border-b border-[var(--edge-warning,#e7d49a)]">
-      {message}
-    </InlineError>
-  );
-}
 
 export interface UseMainTransactionSyncArgs {
   mainEditor: Editor | null;
