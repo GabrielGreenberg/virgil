@@ -113,7 +113,7 @@ export function FloatStatusStrip({
         <button
           type="button"
           onClick={action.onClick}
-          className={chromeOnly("text-2xs underline underline-offset-2 hover:opacity-80")}
+          className={chromeOnly("focus-ring text-2xs underline underline-offset-2 hover:opacity-80")}
         >
           {action.label}
         </button>
