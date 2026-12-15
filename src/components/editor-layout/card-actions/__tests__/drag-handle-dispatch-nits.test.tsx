@@ -467,8 +467,9 @@ describe("task 066 — empty latexComment archive (facet split)", () => {
 // These tests drive the DISPATCHER directly with the post-fix REAL-kind ref —
 // the contract the fixed `runAction` now produces — and assert the card lands
 // (the dispatcher's resolve+create chain was always correct; BUG2 only ever
-// fed it the wrong ref). The negative test re-feeds the PRE-FIX flattened
-// paragraph ref and locks in that it no-ops, documenting the bug's mechanism.
+// fed it the wrong ref). The former negative test re-fed the PRE-FIX flattened
+// paragraph ref and locked in a no-op; since task 2026-12-14-1822 the
+// dispatcher re-addresses a ref's kind by uuid, so that ref now LANDS.
 // ---------------------------------------------------------------------------
 
 describe("BUG2 — collapsed-caret card action on a non-paragraph block", () => {
@@ -561,14 +562,13 @@ describe("BUG2 — collapsed-caret card action on a non-paragraph block", () => 
     expect(h.notify).not.toHaveBeenCalled();
   });
 
-  it("Negative (RED-lock) — the PRE-FIX flattened {kind:paragraph, id:headingUuid} silently no-ops", async () => {
-    // This is the exact ref the OLD `runAction` produced for a caret on a
-    // heading: a paragraph ref carrying the HEADING's uuid. `resolveRefRange`
-    // cannot match it (no paragraph node carries a heading uuid) → null →
-    // silent annotation bail. The fix is UPSTREAM in `runAction` (it now emits
-    // the real kind), so at the dispatcher level a genuinely-mislabeled
-    // annotation ref correctly resolves to nothing. This documents the no-op
-    // the flattening produced and stays GREEN before AND after the fix.
+  it("Task 1822 — a FROZEN kind is re-addressed by uuid: {kind:paragraph, id:headingUuid} lands on the heading", async () => {
+    // This was once the RED-lock for BUG2's flattened ref (it no-oped). Since
+    // task 2026-12-14-1822 the dispatcher treats a ref's KIND as snapshot data
+    // and its uuid as identity: the lightning menu captures the kind at open,
+    // and its own ¶ cell can convert the block in place (uuid kept) while the
+    // menu stays open. The dispatcher re-reads the live kind by uuid, so the
+    // card lands on the heading instead of silently vanishing.
     const editor = mountDoc([
       {
         type: "heading",
@@ -580,12 +580,99 @@ describe("BUG2 — collapsed-caret card action on a non-paragraph block", () => 
 
     await h.dispatch("suggest-edit", { kind: "paragraph", id: "head-A" });
 
-    // No card created (the silent annotation bail) ...
-    expect(h.createRevisionCalls).toHaveLength(0);
-    expect(h.createNoteCalls).toHaveLength(0);
-    // ... no user feedback (annotation actions don't notifyStaleRef) ...
+    expect(h.createRevisionCalls).toHaveLength(1);
+    expect(h.createRevisionCalls[0].paragraphId).toBe("head-A");
+    expect(h.createRevisionCalls[0].targetKind).toBe("heading");
     expect(h.notify).not.toHaveBeenCalled();
-    // ... and no mark.
-    expect(hasAnyLinkedAnchor(editor)).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Task 2026-12-14-1822 — the lightning menu's ¶ cell converts the caret's block
+// in place (paragraph ⇄ heading, uuid kept) while the menu stays open, so the
+// menu's card rows dispatch the kind it OPENED on. Drive the real conversion
+// commands, then dispatch the frozen-kind ref: every row must land on the
+// converted block, and a lifecycle row must never claim the block was removed.
+// ---------------------------------------------------------------------------
+
+describe("Task 1822 — card rows after an in-place block-type change", () => {
+  it("paragraph → heading (uuid kept), then a NOTE with the frozen paragraph kind lands on the heading", async () => {
+    const editor = mountDoc([
+      {
+        type: "paragraph",
+        attrs: { uuid: "blk-1" },
+        content: [{ type: "text", text: "Becomes a heading" }],
+      },
+    ]);
+    const h = makeHarness(editor);
+    editor.chain().setTextSelection(3).setNode("heading", { level: 2 }).run();
+    const first = editor.state.doc.firstChild!;
+    expect(first.type.name).toBe("heading");
+    expect(first.attrs.uuid).toBe("blk-1");
+
+    await h.dispatch("note", { kind: "paragraph", id: "blk-1" });
+
+    expect(h.createNoteCalls).toHaveLength(1);
+    expect(h.createNoteCalls[0].paragraphId).toBe("blk-1");
+    expect(h.createNoteCalls[0].targetKind).toBe("heading");
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  it("heading → Body text (uuid kept), then a NOTE with the frozen heading kind lands on the paragraph", async () => {
+    const editor = mountDoc([
+      {
+        type: "heading",
+        attrs: { level: 2, uuid: "blk-2" },
+        content: [{ type: "text", text: "Becomes body text" }],
+      },
+    ]);
+    const h = makeHarness(editor);
+    editor.chain().setTextSelection(3).setParagraph().run();
+    const first = editor.state.doc.firstChild!;
+    expect(first.type.name).toBe("paragraph");
+    expect(first.attrs.uuid).toBe("blk-2");
+
+    await h.dispatch("note", { kind: "heading", id: "blk-2" });
+
+    expect(h.createNoteCalls).toHaveLength(1);
+    expect(h.createNoteCalls[0].paragraphId).toBe("blk-2");
+    expect(h.createNoteCalls[0].targetKind).toBe("paragraph");
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  it("a lifecycle row (duplicate) with the frozen kind duplicates the converted block — no false 'already removed'", async () => {
+    const editor = mountDoc([
+      {
+        type: "paragraph",
+        attrs: { uuid: "blk-3" },
+        content: [{ type: "text", text: "Copy me" }],
+      },
+    ]);
+    const h = makeHarness(editor);
+    editor.chain().setTextSelection(3).setNode("heading", { level: 2 }).run();
+
+    await h.dispatch("duplicate", { kind: "paragraph", id: "blk-3" });
+
+    expect(h.notify).not.toHaveBeenCalled();
+    const texts: string[] = [];
+    editor.state.doc.forEach((n) => texts.push(n.textContent));
+    expect(texts.filter((t) => t === "Copy me")).toHaveLength(2);
+  });
+
+  it("a uuid no longer in the document still refuses loudly (re-addressing never invents a target)", async () => {
+    const editor = mountDoc([
+      {
+        type: "paragraph",
+        attrs: { uuid: "blk-4" },
+        content: [{ type: "text", text: "Still here" }],
+      },
+    ]);
+    const h = makeHarness(editor);
+
+    await h.dispatch("archive", { kind: "heading", id: "gone" });
+
+    expect(h.notify).toHaveBeenCalled();
+    expect(editor.state.doc.firstChild!.textContent).toBe("Still here");
+  });
+});
+

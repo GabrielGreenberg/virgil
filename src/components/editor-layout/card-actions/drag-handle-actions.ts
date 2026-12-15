@@ -60,6 +60,7 @@ import {
 import { LIFECYCLE_DELETE_META } from "@/lib/tiptap/linked-anchor";
 import type { CardCreationApi } from "./card-creation";
 import { trackDispatchTarget, type DispatchTargetTracker } from "./grab-menu-target";
+import { readdressTextObjectRef } from "@/lib/anchor-uuid";
 import type { EditorHandle } from "../../Editor";
 import type { ViewPrefs, PanelId } from "@/hooks/useViewPrefs";
 import { omniSideToReveal } from "@/hooks/view-prefs-derived";
@@ -1300,10 +1301,21 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
   // therefore never rejects: a failure reaches the user through the same
   // `notify` door the refusals use.
   const dispatch = useCallback(
-    async (action: DragHandleAction, ref: DragHandleRef): Promise<void> => {
+    async (action: DragHandleAction, clicked: DragHandleRef): Promise<void> => {
+      const ed = editorRef.current?.getEditor();
+      // The ref's KIND is snapshot data; its uuid is the identity (task
+      // 2026-12-14-1822). A menu that stays open across an in-place block-type
+      // change (the lightning menu's ¶ cell: paragraph ⇄ heading, uuid kept)
+      // still holds the kind it opened on, and every resolver below matches on
+      // `type.name === ref.kind`. Re-address by uuid against the live doc HERE,
+      // the one door both menus pass through, so no surface's frozen kind can
+      // turn a live block into a silent no-op or a false "already removed".
+      const ref: DragHandleRef =
+        ed && !ed.isDestroyed && clicked.kind !== "selection"
+          ? readdressTextObjectRef(ed.state.doc, clicked)
+          : clicked;
       // Follow the target for as long as the dispatch is in flight (task 1181)
       // — its awaits are where the document moves under a ref.
-      const ed = editorRef.current?.getEditor();
       const tracker = ed && !ed.isDestroyed ? trackDispatchTarget(ed, ref) : null;
       try {
         await dispatchUnguarded(action, ref, tracker);
