@@ -25,6 +25,11 @@
  * - Labels: text runs, `{…}` groups (one level stripped, as forest does),
  *   inline math `$…$`, and the char escapes (`\$`, `\%`, `\&`, `\_`, `\#`,
  *   `\{`, `\}`). Whitespace runs collapse to one space, as they do in TeX.
+ * - forest's protection model, stated ONCE (task 1826): ONLY a `{…}` group
+ *   protects `,` `[` `]` from the bracket parser. `$…$` does NOT — forest
+ *   tokenizes before TeX ever sees math — so a bare delimiter inside top-level
+ *   math refuses (`unprotected-in-math`) and names the `{…}` fix, rather than
+ *   drawing the node the user meant over source forest would split.
  * - Exactly ONE node option, `roof` — the linguistics triangle-over-a-phrase.
  * - Line comments are inert wherever they may start (`skipLineCommentAt`, the
  *   narrow rule every byte-walking scan on this surface reads — task 378).
@@ -101,6 +106,7 @@ export type ForestRefusalKind =
   | "command"
   | "unterminated-math"
   | "display-math"
+  | "unprotected-in-math"
   | "unbalanced"
   | "multiple-roots"
   | "trailing"
@@ -178,6 +184,8 @@ export function describeForestRefusal(kind: ForestRefusalKind, token: string): s
       return "unterminated `$` in a node label";
     case "display-math":
       return "display math `$$` in a node label (only inline `$…$` is supported)";
+    case "unprotected-in-math":
+      return `\`${t}\` inside \`$…$\` in a node label — forest reads it as a delimiter; wrap the label in braces: \`[{$…$}]\``;
     case "unbalanced":
       return `unbalanced \`${t}\``;
     case "multiple-roots":
@@ -338,8 +346,21 @@ interface LabelScan {
 
 /**
  * Read a node label from `i` up to the first `[`, `]` or `,` that is not inside
- * a `{…}` group or a `$…$` run. Whitespace runs collapse to a single space and
- * the result is trimmed, so a label broken across source lines renders as one.
+ * a `{…}` group. Whitespace runs collapse to a single space and the OUTERMOST
+ * label's edges are trimmed, so a label broken across source lines renders as
+ * one.
+ *
+ * The protection model is forest's, stated once (task 1826): ONLY a brace group
+ * protects the three delimiters. Math is not a shield — forest's bracket parser
+ * reads tokens before TeX enters math mode — so where a `$…$` run at the
+ * delimiter-stopping level holds a bare `,` `[` `]`, the label REFUSES
+ * (`unprotected-in-math`) rather than painting one node over source forest
+ * would break apart (`[$\langle e,t\rangle$]`: forest reads `t\rangle$` as an
+ * option key). Inside a group (`stopAtDelims` false) math is already protected.
+ *
+ * The edge trim is a fact about the NODE, not about every group: `{the }dog`
+ * typesets "the dog", and trimming each group's own edges painted "thedog".
+ * So it runs only where `stopAtDelims` is true — the call that reads a node.
  *
  * `stopAtDelims` is false for the recursion INSIDE a `{…}` group, where those
  * three characters are exactly what the braces were written to protect. It is a
@@ -444,6 +465,25 @@ function scanLabel(
         j++;
       }
       if (close < 0) refuse("unterminated-math", "$", i);
+      // Math is not a shield (see the docblock): at the delimiter-stopping
+      // level, a bare `,` `[` `]` outside a brace group within the math is one
+      // forest's parser would act on. Escapes (`\,` is a thin space, a control
+      // symbol — not a comma token) are stepped over whole.
+      if (stopAtDelims) {
+        let braces = 0;
+        for (let k = i + 1; k < close; k++) {
+          const m = src[k];
+          if (m === "\\") {
+            k++;
+            continue;
+          }
+          if (m === "{") braces++;
+          else if (m === "}") braces = Math.max(0, braces - 1);
+          else if (braces === 0 && (m === "," || m === "[" || m === "]")) {
+            refuse("unprotected-in-math", m, k);
+          }
+        }
+      }
       flush();
       const latex = src.slice(i + 1, close);
       segments.push({ kind: "math", value: latex });
@@ -484,9 +524,11 @@ function scanLabel(
   }
 
   flush();
-  // Trim the edges of the assembled label (a leading/trailing space is layout
-  // whitespace in the source, not ink).
-  if (segments.length > 0) {
+  // Trim the edges of the assembled NODE label (a leading/trailing space is
+  // layout whitespace in the source, not ink). Only at the node level: a
+  // group's own edge space is interior to the label (`{the }dog` → "the dog",
+  // `a{ }b` → "a b"), and trimming it per group drew words TeX keeps apart.
+  if (stopAtDelims && segments.length > 0) {
     const first = segments[0];
     if (first.kind === "text") first.value = first.value.replace(/^ +/, "");
     const last = segments[segments.length - 1];
@@ -677,7 +719,6 @@ function renderNode(
 // ── The door ────────────────────────────────────────────────────────────────
 
 const BEGIN_RE = new RegExp(`^\\s*\\\\begin\\{${FOREST_ENV_NAME}\\}`);
-const END_RE = new RegExp(`\\\\end\\{${FOREST_ENV_NAME}\\}\\s*$`);
 
 /**
  * Read a `forestBlock`'s `source` into a render tree, or refuse naming the
@@ -690,39 +731,33 @@ export function parseForestSource(source: string): ForestParse {
   noteForestWork("parse");
   try {
     const begin = BEGIN_RE.exec(source);
-    // Bytes past the environment's own closer, named for what they ARE.
-    //
-    // The two doors over this one attr used to disagree about where the
-    // environment ends — `END_RE` is `\end{forest}\s*$`, so it resolves to the
-    // LAST closer in the string, while the parser (and now the emitter, task
-    // 405) stop at the FIRST properly-matched one. That gap is what made both
-    // messages wrong: a trailing `% note` refused as "not a
-    // \begin{forest}…\end{forest} environment" (it is one, plus a note), and a
-    // second pasted tree refused as "content after the tree", naming tree A's
-    // own closer as the offending content. `carriedEnvEnd` is the shared
-    // answer — the same `matchBeginEnvAt` + `findMatchingEnv` pair the parser
-    // dispatcher and the serializer read — so the renderer, the reader and the
-    // writer can no longer come to three views of one boundary.
-    if (begin) {
-      const envEnd = carriedEnvEnd(source);
-      if (envEnd !== null) {
-        const rest = source.slice(envEnd);
-        const token = rest.trimStart();
-        if (token !== "") {
-          refuse(
-            BEGIN_RE.test(token) ? "second-environment" : "after-environment",
-            token.slice(0, TOKEN_CLIP),
-            envEnd + (rest.length - token.length),
-          );
-        }
-      }
-    }
-    const end = END_RE.exec(source);
-    if (!begin || !end) {
+    // ONE closer door (task 1826). The environment's end is the LIVE
+    // `\end{forest}` that `carriedEnvEnd` finds — the same `matchBeginEnvAt` +
+    // `findMatchingEnv` pair the parser dispatcher and the serializer read
+    // (task 405), comment-aware. The renderer used to carry a second answer, a
+    // `\end{forest}\s*$` regex, which resolved to the LAST closer in the
+    // string and could not see comments: `[S [NP]]\n%\end{forest}` has no
+    // closer TeX would read, yet the regex matched the commented one, the body
+    // ran to it, the trailing `%` swallowed the rest, and the pod drew a tree
+    // under no badge. Before that, the same gap made a trailing `% note`
+    // refuse as "not an environment" and named tree A's own closer as the
+    // content after it. With one door, there is one boundary.
+    const envEnd = begin ? carriedEnvEnd(source) : null;
+    if (!begin || envEnd === null) {
       refuse("delimiters", source.slice(0, 24), 0);
     }
+    // Bytes past the environment's own closer, named for what they ARE.
+    const rest = source.slice(envEnd);
+    const token = rest.trimStart();
+    if (token !== "") {
+      refuse(
+        BEGIN_RE.test(token) ? "second-environment" : "after-environment",
+        token.slice(0, TOKEN_CLIP),
+        envEnd + (rest.length - token.length),
+      );
+    }
     const bodyStart = begin[0].length;
-    const bodyEnd = end.index;
+    const bodyEnd = envEnd - `\\end{${FOREST_ENV_NAME}}`.length;
     if (bodyEnd < bodyStart) refuse("delimiters", source.slice(0, 24), 0);
 
     let i = skipInert(source, bodyStart);

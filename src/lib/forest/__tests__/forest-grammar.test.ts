@@ -349,6 +349,12 @@ describe("refusals — each names its own construct", () => {
       token: "$$",
     },
     {
+      name: "a bare comma inside unprotected math (task 1826)",
+      body: "[S [$\\langle e,t\\rangle$]]",
+      kind: "unprotected-in-math",
+      token: ",",
+    },
+    {
       name: "a second root tree",
       body: "[S [NP]]\n[S [VP]]",
       kind: "multiple-roots",
@@ -424,6 +430,7 @@ describe("refusals — each names its own construct", () => {
       "command",
       "unterminated-math",
       "display-math",
+      "unprotected-in-math",
       "unbalanced",
       "multiple-roots",
       "trailing",
@@ -496,5 +503,46 @@ describe("the refusal costs nothing", () => {
     expect(a.ok).toBe(false);
     expect(b.ok).toBe(false);
     if (!a.ok && !b.ok) expect(a.refusal).toEqual(b.refusal);
+  });
+});
+
+describe("forest's protection model — only a brace group shields `,` `[` `]` (task 1826)", () => {
+  it("bare delimiters inside top-level math refuse, naming the `{…}` fix", () => {
+    for (const [body, token] of [
+      ["[$\\langle e,t\\rangle$]", ","],
+      ["[$x[1]$]", "["],
+      ["[S [$a]b$]]", "]"],
+    ] as const) {
+      const r = refusal(body);
+      expect(r.kind).toBe("unprotected-in-math");
+      expect(r.token).toBe(token);
+      expect(r.message).toContain("[{$…$}]");
+    }
+  });
+
+  it("a brace group protects them — around the label, or within the math", () => {
+    expect(accept("[{$\\langle e,t\\rangle$}]").labelText).toBe("$\\langle e,t\\rangle$");
+    expect(accept("[$\\langle e{,}t\\rangle$]").labelText).toBe("$\\langle e{,}t\\rangle$");
+    expect(accept("[NP, roof]").roofed).toBe(true);
+  });
+
+  it("a control symbol is not a delimiter token (`\\,` is a thin space)", () => {
+    expect(accept("[$a\\,b$]").labelText).toBe("$a\\,b$");
+  });
+
+  it("a group's edge whitespace is interior to the label — only the NODE's edges trim", () => {
+    expect(accept("[{the }dog]").labelText).toBe("the dog");
+    expect(accept("[a{ }b]").labelText).toBe("a b");
+    expect(accept("[ NP ]").labelText).toBe("NP");
+    expect(accept("[{ NP }]").labelText).toBe("NP");
+  });
+
+  it("a commented-out closer is not the environment's end", () => {
+    const parse = parseForestSource("\\begin{forest}[S [NP]]\n%\\end{forest}");
+    expect(parse.ok).toBe(false);
+    if (parse.ok) return;
+    expect(parse.refusal.kind).toBe("delimiters");
+    // …while a real closer followed by whitespace still reads.
+    expect(parseForestSource("\\begin{forest}[S [NP]]\n\\end{forest}\n\n").ok).toBe(true);
   });
 });
