@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * Color-picker popover spawned from the right-side SelectionActionsMenu's
- * Color button (and from the lightning grid's text-color cell). Shows 7
+ * Color-picker popover opened from ONE place: the lightning grid's text-colour
+ * cell in `ActionsMenuPanel`, where it mounts NESTED inside the panel's own
+ * `<MenuProvider>` (so it is always a child menu of the lightning panel, never
+ * a standalone surface). Shows 7
  * swatches + a native custom-color picker + a Clear action. Picking a custom
  * color replaces the least-recently-used slot. Palette + MRU order persist via
  * localStorage on the parent.
@@ -83,19 +85,27 @@ interface Props {
   onPickCustom: (color: string) => void;
   onClose: () => void;
   /** The element that OPENS this menu (the lightning grid's text-colour cell).
+   *  REQUIRED (pass `null` only before the cell has mounted): the one opener
+   *  always has a trigger, and a defaulted-away trigger silently reverts to
+   *  the click-outside-close + re-open remount on a second press.
    *  It goes into the provider's `excludeRefs`, so pressing it while the menu is
    *  open reaches the trigger's own `open ? close : open` toggle instead of the
    *  click-outside close + re-open remount (the menu-trigger contract,
    *  `menu/menu-trigger.ts`; task 2026-12-06-1704 made this a `role="menu"`). */
-  triggerEl?: HTMLElement | null;
+  triggerEl: HTMLElement | null;
   /**
    * Surface the popover's container element to a parent (the lightning
    * `<MenuProvider>`) so it can register it into the menu's click-outside
    * `excludeRefs` set — the menu stays open while you use the color popover.
-   * Called with the live element on mount and `null` on unmount. Optional, so
-   * the standalone SelectionActionsMenu caller is unaffected.
+   * Called with the live element on mount and `null` on unmount. REQUIRED:
+   * the popover's one opener (`ActionsMenuPanel`) always nests it inside the
+   * lightning provider, and without this registration a press inside the
+   * popover reads as a click-outside of the lightning panel. (The parent's
+   * provider ALSO auto-registers nested containers — see the comment at the
+   * mount in `ActionsMenuPanel.tsx` — this explicit wire covers the one
+   * setTimeout(0) tick before that lands.)
    */
-  onContainerRef?: (el: HTMLDivElement | null) => void;
+  onContainerRef: (el: HTMLDivElement | null) => void;
 }
 
 export function SelectionColorPopover({
@@ -107,7 +117,7 @@ export function SelectionColorPopover({
   onPickCustom,
   onClose,
   onContainerRef,
-  triggerEl = null,
+  triggerEl,
 }: Props) {
   if (typeof document === "undefined") return null;
 
@@ -157,7 +167,7 @@ interface BodyProps {
   onApply: (color: string) => void;
   onClear: () => void;
   onPickCustom: (color: string) => void;
-  onContainerRef?: (el: HTMLDivElement | null) => void;
+  onContainerRef: (el: HTMLDivElement | null) => void;
 }
 
 /** The popover body — lives INSIDE the provider so the swatches + clear can
@@ -180,8 +190,8 @@ function ColorPopoverBody({
   const rowRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const container = rowRef.current?.closest<HTMLDivElement>(MENU_CONTAINER) ?? null;
-    onContainerRef?.(container);
-    return () => onContainerRef?.(null);
+    onContainerRef(container);
+    return () => onContainerRef(null);
   }, [onContainerRef]);
 
   return (

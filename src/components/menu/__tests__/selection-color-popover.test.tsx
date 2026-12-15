@@ -80,6 +80,8 @@ function renderPopover(
       onClear={() => {}}
       onPickCustom={() => {}}
       onClose={() => {}}
+      onContainerRef={() => {}}
+      triggerEl={null}
       {...overrides}
     />,
   );
