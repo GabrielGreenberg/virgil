@@ -5,8 +5,8 @@
  * renders a single whole top-level block (identified by `uuid`) and
  * round-trips edits back to the source node in the main doc. Parametrized
  * by kind exactly as `ListBody` serves both list kinds: register the same
- * component for every kind it covers and resolve the per-kind config from
- * the popout `cardKey` (`textobject:<kind>:<id>`). This is the FCU endgame
+ * component for every kind it covers; the dispatcher hands it its `kind`
+ * (task 1832), which selects the per-kind config. This is the FCU endgame
  * — register a prose-shaped bodyless kind and it renders faithfully
  * through the shared `buildEditorExtensions({surface:"float"})` factory,
  * instead of hand-rolling one near-identical body per kind.
@@ -75,19 +75,26 @@ import {
 } from "@/lib/float-sync";
 import { soleRoot } from "@/lib/tiptap/bound-root";
 import { landFloatWrite, refuseWrite, wrongRootReason } from "@/lib/float-write-back";
-import { parseTextObjectPopoutKey } from "../text-object-registry";
-import type { TextObjectFloatBodyProps, TextObjectKind } from "../types";
+import type { TextObjectFloatBodyProps } from "../types";
 import { FloatBodyFrame, FLOAT_PROSE_EDITOR_CLASS } from "./float-body-frame";
 
 /**
- * Per-kind knobs that drive the otherwise-identical body. `schemaType` is
- * the node `type.name` to seed/find/write back; `floatIdPrefix` namespaces
- * the `FLOAT_WRITE_META` tag. `schemaType` IS the text-object kind, so it
- * also names the source in the SourceMissingBanner (through the registry
- * row's name, task 1694) — there is no second per-kind banner field.
+ * Per-kind knobs that drive the otherwise-identical body. The KIND itself is
+ * not one of them: the body receives it as a prop (task 1832), and it is the
+ * node `type.name` to seed/find/write back AND — through the registry row's
+ * name — what both float strips call the source (tasks 1694, 1832).
+ * `floatIdPrefix` namespaces the `FLOAT_WRITE_META` tag.
  */
+/** The kinds this one body serves — `registerFloatBody` only accepts it for
+ *  these (its props are typed by them), so there is no "unknown kind" branch. */
+export type SingleBlockKind =
+  | "blockquote"
+  | "codeBlock"
+  | "displayMath"
+  | "latexComment"
+  | "titleField";
+
 interface SingleBlockKindConfig {
-  schemaType: TextObjectKind;
   floatIdPrefix: string;
   /** Editable kinds (blockquote/codeBlock/latexComment prose, titleField) seed →
    *  sync → write back on `onUpdate`. Read-only kinds
@@ -105,16 +112,12 @@ interface SingleBlockKindConfig {
 // Exported for the deterministic wiring lock (single-block-lift-wiring.test.ts):
 // the read-only contract (displayMath `editable:false`, blockquote/codeBlock
 // `editable:true`) is pinned without rendering the body.
-export const SINGLE_BLOCK_CONFIG: Partial<
-  Record<TextObjectKind, SingleBlockKindConfig>
-> = {
+export const SINGLE_BLOCK_CONFIG: Record<SingleBlockKind, SingleBlockKindConfig> = {
   blockquote: {
-    schemaType: "blockquote",
     floatIdPrefix: "bq",
     editable: true,
   },
   codeBlock: {
-    schemaType: "codeBlock",
     floatIdPrefix: "code",
     editable: true,
   },
@@ -123,7 +126,6 @@ export const SINGLE_BLOCK_CONFIG: Partial<
   // scaffold as the prose kinds, minus write-back (editable:false → no
   // onUpdate); the empty fallback is the attr-based atom `{displayMath,{latex}}`.
   displayMath: {
-    schemaType: "displayMath",
     floatIdPrefix: "math",
     editable: false,
     emptyAttrs: { latex: "" },
@@ -138,7 +140,6 @@ export const SINGLE_BLOCK_CONFIG: Partial<
   // float; edits round-trip via the float's onUpdate → writeBackToMain
   // (whole-node `replaceWith` by uuid, rebuilt from `toJSON()`).
   latexComment: {
-    schemaType: "latexComment",
     floatIdPrefix: "cmt",
     editable: true,
   },
@@ -154,16 +155,9 @@ export const SINGLE_BLOCK_CONFIG: Partial<
   // annotation; the whole-node write-back preserves main's attrs
   // (field/rawPrefix/uuid).
   titleField: {
-    schemaType: "titleField",
     floatIdPrefix: "title",
     editable: true,
   },
-};
-
-const DEFAULT_CONFIG: SingleBlockKindConfig = {
-  schemaType: "blockquote",
-  floatIdPrefix: "bq",
-  editable: true,
 };
 
 interface BlockSource {
@@ -187,33 +181,29 @@ function findBlockByUuid(
  *  schema accepts). An atom kind (`emptyAttrs` set) has no children, so its
  *  fallback is attr-based (`{displayMath, {latex:""}}`). A blockquote needs at
  *  least one child block; a codeBlock is `text*`, so empty is valid. */
-function emptyBlockFor(config: SingleBlockKindConfig): JSONContent {
-  if (config.emptyAttrs) {
-    return { type: config.schemaType, attrs: config.emptyAttrs };
+function emptyBlockFor(kind: SingleBlockKind): JSONContent {
+  const { emptyAttrs } = SINGLE_BLOCK_CONFIG[kind];
+  if (emptyAttrs) {
+    return { type: kind, attrs: emptyAttrs };
   }
-  if (config.schemaType === "blockquote") {
+  if (kind === "blockquote") {
     return { type: "blockquote", content: [{ type: "paragraph", content: [] }] };
   }
-  return { type: config.schemaType, content: [] };
+  return { type: kind, content: [] };
 }
 
 export function SingleBlockBody({
+  kind,
   cardKey,
   id: uuid,
   editorRef,
-}: TextObjectFloatBodyProps) {
+}: TextObjectFloatBodyProps<SingleBlockKind>) {
   const ref = editorRef as RefObject<EditorHandle | null>;
   const mainEditor = ref.current?.getEditor() ?? null;
 
-  // Resolve the per-kind config from the popout key (`textobject:<kind>:<id>`),
-  // the ListBody-twin pattern with no prop-contract change. Falls back to the
-  // blockquote config only if the key is somehow unparseable — this body is
-  // registered solely for kinds present in SINGLE_BLOCK_CONFIG, so the
-  // fallback is never hit in practice (it just keeps hooks unconditional).
-  const config = useMemo<SingleBlockKindConfig>(() => {
-    const parsed = parseTextObjectPopoutKey(cardKey);
-    return (parsed && SINGLE_BLOCK_CONFIG[parsed.kind]) || DEFAULT_CONFIG;
-  }, [cardKey]);
+  // The kind arrives as a prop (task 1832) — no re-parse of `cardKey`, and no
+  // fallback config: the prop's type admits only the kinds configured here.
+  const config = SINGLE_BLOCK_CONFIG[kind];
 
   // Seed once from main on mount: the FULL block node (attrs incl. `uuid`),
   // so write-back can resolve the source by uuid and any nested chrome
@@ -222,13 +212,13 @@ export function SingleBlockBody({
   const initial = useMemo(() => {
     let blockJson: JSONContent | null = null;
     if (mainEditor) {
-      const src = findBlockByUuid(mainEditor.state.doc, config.schemaType, uuid);
+      const src = findBlockByUuid(mainEditor.state.doc, kind, uuid);
       if (src) blockJson = src.node.toJSON() as JSONContent;
     }
     return {
       doc: {
         type: "doc",
-        content: [blockJson ?? emptyBlockFor(config)],
+        content: [blockJson ?? emptyBlockFor(kind)],
       } as JSONContent,
     };
     // `mainEditor` (a `ref.current` read) is intentionally omitted, like
@@ -238,7 +228,7 @@ export function SingleBlockBody({
     // callback refs during render — that the react-hooks compiler otherwise
     // flags, same as every sibling body.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, uuid]);
+  }, [kind, uuid]);
 
   const floatId = `${config.floatIdPrefix}:${uuid}`;
 
@@ -260,9 +250,9 @@ export function SingleBlockBody({
       // Virgil's own spellchecker (task 518) — see `EditorExtensionsCtx`.
       spellcheckPortRef,
       surface: "float",
-      // Task 1170: the doc is exactly one config.schemaType node — no edit can leave
+      // Task 1170: the doc is exactly one `kind` node — no edit can leave
       // the float without it.
-      boundRoot: soleRoot(config.schemaType),
+      boundRoot: soleRoot(kind),
       // Read-only kinds (displayMath) build the float editor non-editable;
       // floats gate editability via TipTap's own `editable` flag (the main
       // surface uses the readOnlyEnforcer plugin instead — see editor-extensions).
@@ -309,14 +299,14 @@ export function SingleBlockBody({
       // 140), so the float→main direction stops walking the doc per keystroke.
       const src = findBlockByUuid(
         ed.state.doc,
-        config.schemaType,
+        kind,
         uuid,
         sourceRangeRef.current,
       );
       if (!src) return null;
       const first = (doc.content ?? [])[0];
-      if (!first || first.type !== config.schemaType) {
-        return refuseWrite(wrongRootReason("block"));
+      if (!first || first.type !== kind) {
+        return refuseWrite(wrongRootReason({ kind }));
       }
       // Rebuild over MAIN's own attrs (the source uuid always pinned), with
       // the float's content + changed attrs winning.
@@ -335,12 +325,12 @@ export function SingleBlockBody({
 
   const readSource = useCallback(
     (doc: PMNode, hint: SourceRange | null) => {
-      const src = findBlockByUuid(doc, config.schemaType, uuid, hint);
+      const src = findBlockByUuid(doc, kind, uuid, hint);
       if (!src) {
         return {
           doc: {
             type: "doc",
-            content: [emptyBlockFor(config)],
+            content: [emptyBlockFor(kind)],
           } as JSONContent,
           missing: true,
         };
@@ -354,7 +344,7 @@ export function SingleBlockBody({
         range: { from: src.start, to: src.end },
       };
     },
-    [config, uuid],
+    [kind, uuid],
   );
 
   const {
@@ -374,7 +364,7 @@ export function SingleBlockBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind={config.schemaType}
+      source={{ kind }}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

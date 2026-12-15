@@ -52,6 +52,7 @@ import type {
   ConfirmDestructiveContext,
   DragHandleAction,
   MoveSource,
+  TextObjectFloatBodyProps,
   TextObjectKind,
   TextObjectMeta,
   TextObjectRef,
@@ -1970,6 +1971,12 @@ export function parseTextObjectPopoutKey(key: string): TextObjectRef | null {
  * kind's other concerns without forcing the registry to import every
  * React component. Phase D5 wires this up.
  */
-export function registerFloatBody(kind: TextObjectKind, component: unknown): void {
+export function registerFloatBody<K extends TextObjectKind>(
+  kind: K,
+  // A function body (React-free shape — the dispatcher mounts it as a
+  // component). Typed by the kinds it serves, so registering a body for a
+  // kind it was not written for is a TYPE error (task 1832).
+  component: (props: TextObjectFloatBodyProps<NoInfer<K>>) => unknown,
+): void {
   TEXT_OBJECT_REGISTRY[kind].floatBodyComponent = component;
 }

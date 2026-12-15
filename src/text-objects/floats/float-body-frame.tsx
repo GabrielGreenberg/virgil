@@ -37,6 +37,7 @@ import {
 } from "@/floats/float-status-strip";
 import { TEXT_OBJECT_REGISTRY } from "../text-object-registry";
 import type { TextObjectKind } from "../types";
+import type { FloatSourceName } from "@/floats/float-source-name";
 
 /** Root class of every float body's TipTap sub-editor — the main editor's
  *  prose styling minus its page geometry (the float body owns the padding). */
@@ -54,8 +55,7 @@ const FLOAT_BODY_CLASS = `par-float-body flex-1 overflow-auto ${TEXT_FLOAT_BODY_
 
 export function FloatBodyFrame({
   cardKey,
-  sourceKind,
-  sourceNoun,
+  source,
   sourceMissing,
   writeRefusal = null,
   notice = null,
@@ -63,12 +63,11 @@ export function FloatBodyFrame({
 }: {
   /** The popped-card key — the source-missing strip's Close closes it. */
   cardKey: string;
-  /** The float's text-object kind — names what went missing in the
-   *  source-missing strip, through the kind's registry name (task 1694). */
-  sourceKind: TextObjectKind;
-  /** Override for a float whose body is wider than its kind (the heading
-   *  float edits a whole "section"). */
-  sourceNoun?: string;
+  /** What the float edits — its text-object kind (plus the heading float's
+   *  "section" override). Names the source in the source-missing strip, and
+   *  is the SAME name the body hands `wrongRootReason`, so both strips call
+   *  the source one thing (tasks 1694, 1832). */
+  source: FloatSourceName;
   sourceMissing: boolean;
   /** The last write-back's refusal (task 1170), if any. */
   writeRefusal?: string | null;
@@ -84,8 +83,8 @@ export function FloatBodyFrame({
     <>
       {sourceMissing ? (
         <SourceMissingBanner
-          kind={sourceKind}
-          noun={sourceNoun}
+          kind={source.kind}
+          noun={source.noun}
           onClose={() => popped?.close(cardKey)}
         />
       ) : (

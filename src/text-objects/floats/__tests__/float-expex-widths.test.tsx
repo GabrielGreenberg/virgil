@@ -94,6 +94,7 @@ function floatDom(container: HTMLElement): HTMLElement | null {
 function renderSectionFloat(editor: TiptapEditor) {
   return render(
     <HeadingBody
+      kind="heading"
       cardKey={`textobject:heading:${HEADING_UUID}`}
       id={HEADING_UUID}
       editorRef={{ current: handleFor(editor) }}

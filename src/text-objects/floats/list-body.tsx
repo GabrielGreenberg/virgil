@@ -81,11 +81,12 @@ function findListByUuid(
 }
 
 export function ListBody({
+  kind,
   cardKey,
   id: uuid,
   editorRef,
   setHeaderLabel,
-}: TextObjectFloatBodyProps) {
+}: TextObjectFloatBodyProps<"bulletList" | "orderedList">) {
   const ref = editorRef as RefObject<EditorHandle | null>;
   const mainEditor = ref.current?.getEditor() ?? null;
 
@@ -194,7 +195,7 @@ export function ListBody({
         !first ||
         (first.type !== "bulletList" && first.type !== "orderedList")
       ) {
-        return refuseWrite(wrongRootReason("list"));
+        return refuseWrite(wrongRootReason({ kind }));
       }
       const newNode = ed.state.schema.nodeFromJSON({
         ...first,
@@ -260,7 +261,7 @@ export function ListBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind={initial.typeName}
+      source={{ kind }}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

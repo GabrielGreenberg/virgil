@@ -129,6 +129,7 @@ describe("expex column widths are doc-wide on every surface (task 1666)", () => 
     act(() => {
       ({ container } = render(
         <ExampleBlockBody
+          kind="exampleBlock"
           cardKey="textobject:exampleBlock:ex8"
           id="ex8"
           editorRef={{ current: handleFor(main) }}

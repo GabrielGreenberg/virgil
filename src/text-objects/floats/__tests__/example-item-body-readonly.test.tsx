@@ -150,6 +150,7 @@ function renderItemFloat(editor: TiptapEditor) {
   const handle = handleFor(editor);
   return render(
     <ExampleItemBody
+      kind="exampleItem"
       cardKey={`textobject:exampleItem:${ITEM_UUID}`}
       id={ITEM_UUID}
       editorRef={{ current: handle }}

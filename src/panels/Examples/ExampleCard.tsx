@@ -219,7 +219,7 @@ function ExampleCardEditor({
       if (!src) return null;
       const first = (doc.content ?? [])[0];
       if (!first || first.type !== "exampleBlock") {
-        return refuseWrite(wrongRootReason("example"));
+        return refuseWrite(wrongRootReason({ kind: "exampleBlock" }));
       }
       const newNode = ed.state.schema.nodeFromJSON({
         ...first,

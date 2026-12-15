@@ -81,6 +81,7 @@ async function mountBody(main: Editor): Promise<Editor> {
   const editorRef = createRef<EditorHandle | null>() as RefObject<EditorHandle | null>;
   editorRef.current = { getEditor: () => main } as unknown as EditorHandle;
   const props = {
+    kind: "linkedRange",
     id: "a1",
     editorRef,
     setHeaderLabel: () => {},

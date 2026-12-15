@@ -64,10 +64,11 @@ function findExampleBlockByUuid(
 }
 
 export function ExampleBlockBody({
+  kind,
   cardKey,
   id: uuid,
   editorRef,
-}: TextObjectFloatBodyProps) {
+}: TextObjectFloatBodyProps<"exampleBlock">) {
   const ref = editorRef as RefObject<EditorHandle | null>;
   const mainEditor = ref.current?.getEditor() ?? null;
   // Read-only gate (#39 nit 2): mirror the MAIN editor's editability so a
@@ -172,7 +173,7 @@ export function ExampleBlockBody({
       if (!src) return null;
       const first = (doc.content ?? [])[0];
       if (!first || first.type !== "exampleBlock") {
-        return refuseWrite(wrongRootReason("example"));
+        return refuseWrite(wrongRootReason({ kind }));
       }
       const newNode = ed.state.schema.nodeFromJSON({
         ...first,
@@ -246,7 +247,7 @@ export function ExampleBlockBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind="exampleBlock"
+      source={{ kind }}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >

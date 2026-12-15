@@ -215,7 +215,14 @@ export interface TextObjectTransportPayload {
  * Chrome unified; body sync stays per-kind. Abstracting CodeMirror-vs-
  * TipTap sync would create false unification.
  */
-export interface TextObjectFloatBodyProps {
+export interface TextObjectFloatBodyProps<
+  K extends TextObjectKind = TextObjectKind,
+> {
+  /** The float's text-object kind — handed in by the dispatcher, which holds
+   *  it, so a body serving several kinds (list, single-block, figure) never
+   *  re-parses it from `cardKey` (task 1832). Its name, through the registry
+   *  row, is what the body's strips call its source. */
+  kind: K;
   /** The popout key, shaped `textobject:<kind>:<id>`. */
   cardKey: string;
   /** The TextObject id (uuid for persistent nodes, anchorId for

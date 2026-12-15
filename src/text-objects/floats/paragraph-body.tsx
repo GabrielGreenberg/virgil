@@ -52,10 +52,11 @@ import type { TextObjectFloatBodyProps } from "../types";
 import { FloatBodyFrame, FLOAT_PROSE_EDITOR_CLASS } from "./float-body-frame";
 
 export function ParagraphBody({
+  kind,
   cardKey,
   id: uuid,
   editorRef,
-}: TextObjectFloatBodyProps) {
+}: TextObjectFloatBodyProps<"paragraph">) {
   const ref = editorRef as RefObject<EditorHandle | null>;
   const chrome = useEditorChrome();
   const mainEditor = ref.current?.getEditor() ?? null;
@@ -148,7 +149,7 @@ export function ParagraphBody({
       if (!src) return null;
       const firstPar = (doc.content ?? [])[0];
       if (!firstPar || firstPar.type !== "paragraph" || (doc.content ?? []).length !== 1) {
-        return refuseWrite(wrongRootReason("paragraph"));
+        return refuseWrite(wrongRootReason({ kind }));
       }
       const found: PMNode = src.node;
       const fragment = (firstPar.content ?? []).map((c) =>
@@ -208,7 +209,7 @@ export function ParagraphBody({
   return (
     <FloatBodyFrame
       cardKey={cardKey}
-      sourceKind="paragraph"
+      source={{ kind }}
       sourceMissing={sourceMissing}
       writeRefusal={writeRefusal}
     >
