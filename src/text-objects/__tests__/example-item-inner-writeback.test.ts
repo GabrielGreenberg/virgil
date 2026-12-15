@@ -33,8 +33,8 @@ import {
 import { buildWrap } from "../drop-adapters";
 import {
   findExampleItemByUuid,
-  resolveInnerWriteback,
-  wrapItemForFloat,
+  resolveExampleItemWriteback,
+  wrapExampleItemForFloat,
 } from "../floats/example-item-body";
 
 function floatCtx(): EditorExtensionsCtx {
@@ -103,8 +103,8 @@ function exampleBlockUuid(doc: PMNode): unknown {
 /** Apply the body's write-back exactly as the component does:
  *  `state.tr.replaceWith(from, to, items)`. */
 function applyWriteback(doc: PMNode, uuid: string, floatDoc: JSONContent): PMNode {
-  const wb = resolveInnerWriteback(doc, uuid, floatDoc);
-  if (!wb) throw new Error("resolveInnerWriteback returned null");
+  const wb = resolveExampleItemWriteback(doc, uuid, floatDoc);
+  if (!wb) throw new Error("resolveExampleItemWriteback returned null");
   const state = EditorState.create({ schema, doc });
   const tr = state.tr.replaceWith(wb.from, wb.to, wb.items);
   return tr.doc;
@@ -174,7 +174,7 @@ describe("exampleItem inner-targeted write-back (L3l)", () => {
       type: "doc",
       content: [{ type: "exampleBlock", content: [exItemList(exItem("gone", "x"))] }],
     };
-    expect(resolveInnerWriteback(doc, "gone", floatDoc)).toBeNull();
+    expect(resolveExampleItemWriteback(doc, "gone", floatDoc)).toBeNull();
   });
 
   it("guards the TWO-level unwrap — a wrong-shaped float doc writes nothing", () => {
@@ -184,19 +184,19 @@ describe("exampleItem inner-targeted write-back (L3l)", () => {
       type: "doc",
       content: [{ type: "bulletList", content: [exItem("it1", "x")] }],
     };
-    expect(resolveInnerWriteback(doc, "it1", wrongOuter)).toBeNull();
+    expect(resolveExampleItemWriteback(doc, "it1", wrongOuter)).toBeNull();
     // exampleBlock present but the inner level is not an exampleItemList → no write.
     const wrongInner: JSONContent = {
       type: "doc",
       content: [{ type: "exampleBlock", content: [para(text("x"))] }],
     };
-    expect(resolveInnerWriteback(doc, "it1", wrongInner)).toBeNull();
+    expect(resolveExampleItemWriteback(doc, "it1", wrongInner)).toBeNull();
     // exampleBlock > exampleItemList present but EMPTY → no write.
     const emptyList: JSONContent = {
       type: "doc",
       content: [{ type: "exampleBlock", content: [exItemList()] }],
     };
-    expect(resolveInnerWriteback(doc, "it1", emptyList)).toBeNull();
+    expect(resolveExampleItemWriteback(doc, "it1", emptyList)).toBeNull();
   });
 
   it("seed and sync wrap identically for a default-numbered source (anti-thrash)", () => {
@@ -209,13 +209,13 @@ describe("exampleItem inner-targeted write-back (L3l)", () => {
     const doc = makeDoc(exBlock("ex", exItem("it2", "two")));
     const src = findExampleItemByUuid(doc, "it2")!;
     const wrapped = buildWrap(schema, src.node, "exampleBlock");
-    const seed = wrapItemForFloat(
+    const seed = wrapExampleItemForFloat(
       schema,
       src.node,
       wrapped.attrs.uuid as string,
       src.numbering,
     );
-    const resync = wrapItemForFloat(
+    const resync = wrapExampleItemForFloat(
       schema,
       src.node,
       wrapped.attrs.uuid as string,
@@ -241,10 +241,10 @@ describe("exampleItem inner-targeted write-back (L3l)", () => {
       tag: "T1",
     });
 
-    // Seed and every readSource re-wrap call wrapItemForFloat with the SAME
+    // Seed and every readSource re-wrap call wrapExampleItemForFloat with the SAME
     // (uuid, numbering) → byte-identical JSON, so useFloatMainSync never thrashes.
-    const seed = wrapItemForFloat(schema, src.node, "WUID", src.numbering);
-    const resync = wrapItemForFloat(schema, src.node, "WUID", src.numbering);
+    const seed = wrapExampleItemForFloat(schema, src.node, "WUID", src.numbering);
+    const resync = wrapExampleItemForFloat(schema, src.node, "WUID", src.numbering);
     expect(seed).toEqual(resync);
 
     // The wrapper exampleBlock renders the REAL number (2) + kind, not the

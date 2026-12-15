@@ -8,7 +8,7 @@
  * `content:"block+"` — so a bare item CANNOT be a top-level float-doc child.
  * Where listItem seeds `doc > bulletList|orderedList > listItem` (2 levels),
  * exampleItem seeds the FULL expex envelope `doc > exampleBlock >
- * exampleItemList > exampleItem` (3 levels) via `wrapItemForFloat` (the
+ * exampleItemList > exampleItem` (3 levels) via `wrapExampleItemForFloat` (the
  * float-side wrapper builder that inherits the source block's numbering, so
  * the float renders the real `(N)` not `(?)`). The wrapper provides the
  * example context, so the float renders the item's `subLabel` marker (a./i./…,
@@ -67,12 +67,18 @@ import { landFloatWrite, refuseWrite, wrongRootReason } from "@/lib/float-write-
 import { generateShortId } from "@/lib/uuid";
 import type { TextObjectFloatBodyProps } from "../types";
 import { FloatBodyFrame, FLOAT_PROSE_EDITOR_CLASS } from "./float-body-frame";
+import {
+  EXAMPLE_ITEM_ENVELOPE,
+  resolveItemWriteback,
+  wrapItemInEnvelope,
+  type InnerWriteback,
+} from "./item-float";
 
 /** The enclosing exampleBlock's render attrs — the numbering context the
  *  float wrapper inherits so it renders the real `(N)` (and the right
  *  single/multi styling + any custom tag/override), not the default `(?)`.
  *  Everything EXCEPT the synthetic wrapper `uuid`, which is minted per-float
- *  (the anti-thrash invariant — see `wrapItemForFloat`). */
+ *  (the anti-thrash invariant — see `wrapExampleItemForFloat`). */
 export interface ExampleBlockNumbering {
   number: number;
   kind: string;
@@ -162,72 +168,38 @@ function enclosingBlock(
  *  numbering on purpose — a dropped item must renumber to its new context.
  *  `exampleItemList` carries no uuid attr → `{}`. Returns the exampleBlock node
  *  JSON; callers nest it in a `doc`. */
-export function wrapItemForFloat(
+export function wrapExampleItemForFloat(
   schema: Schema,
   itemNode: PMNode,
   wrapperUuid: string | null,
   numbering: ExampleBlockNumbering | null,
 ): JSONContent {
-  const block = schema.nodes.exampleBlock;
-  const itemList = schema.nodes.exampleItemList;
-  const inner = itemList.create({}, [itemNode]);
   const blockAttrs = numbering
     ? { ...numbering, uuid: wrapperUuid }
     : { uuid: wrapperUuid };
-  return block.create(blockAttrs, [inner]).toJSON() as JSONContent;
+  return wrapItemInEnvelope(schema, itemNode, [
+    { type: "exampleBlock", attrs: blockAttrs },
+    { type: "exampleItemList", attrs: {} },
+  ]);
 }
 
-export interface InnerWriteback {
-  /** Source item's own range in main — the replace target. */
-  from: number;
-  to: number;
-  /** The edited item(s) rebuilt as main-schema nodes; the primary preserves
-   *  the source item's uuid. */
-  items: PMNode[];
-}
-
-/** Pure inner-targeted write-back transform: resolve the source item by uuid,
- *  unwrap the float's `exampleBlock > exampleItemList > item(s)` (TWO levels),
- *  and rebuild each item as a main-schema node — the primary (index 0) keeps
- *  the source item's uuid (and any attrs the float doesn't model, e.g.
- *  `subLabel`), split-off siblings pass through (main's backfill re-mints a
- *  clone that copied the uuid). Returns the range + nodes to `replaceWith`, or
- *  null when nothing should be written. Exported as the testable seam for the
- *  round-trip lock. */
-export function resolveInnerWriteback(
+/** Inner-targeted write-back for an exampleItem float: resolve the source item
+ *  by uuid and unwrap the float's `exampleBlock > exampleItemList > item(s)`
+ *  (TWO levels) through the shared `resolveItemWriteback` (item-float.ts) —
+ *  the ONE rebuild both item floats use; the primary keeps the source item's
+ *  uuid and any attrs the float doesn't model (e.g. `subLabel`). Exported as
+ *  the testable seam for the round-trip lock. */
+export function resolveExampleItemWriteback(
   doc: PMNode,
   uuid: string,
   floatDoc: JSONContent,
   hint?: SourceRange | null,
 ): InnerWriteback | null {
-  const src = findExampleItemByUuid(doc, uuid, hint);
-  if (!src) return null;
-  const block = (floatDoc.content ?? [])[0];
-  if (!block || block.type !== "exampleBlock") return null;
-  const itemList = (block.content ?? [])[0];
-  if (!itemList || itemList.type !== "exampleItemList") return null;
-  const itemsJson = itemList.content ?? [];
-  if (itemsJson.length === 0) return null;
-  const schema = src.node.type.schema;
-  try {
-    const items = itemsJson.map((item, i) =>
-      schema.nodeFromJSON(
-        i === 0
-          ? {
-              ...item,
-              attrs: {
-                ...src.node.attrs,
-                ...(item.attrs ?? {}),
-                uuid: src.node.attrs.uuid,
-              },
-            }
-          : item,
-      ),
-    );
-    return { from: src.start, to: src.end, items };
-  } catch {
-    return null;
-  }
+  return resolveItemWriteback(
+    findExampleItemByUuid(doc, uuid, hint),
+    floatDoc,
+    EXAMPLE_ITEM_ENVELOPE,
+  );
 }
 
 const EMPTY_ITEM: JSONContent = {
@@ -259,12 +231,12 @@ export function ExampleItemBody({
   // float's current content and `useFloatMainSync` would fire a spurious,
   // float-resetting `setContent` on every foreign main edit. Minting once and
   // reusing it in the seed AND every `readSource` re-wrap keeps the synced
-  // wrapper JSON byte-identical (anti-thrash — see `wrapItemForFloat`).
+  // wrapper JSON byte-identical (anti-thrash — see `wrapExampleItemForFloat`).
   const wrapperUuidRef = useRef<string | null>(null);
   if (wrapperUuidRef.current === null) wrapperUuidRef.current = generateShortId();
 
   // Seed once from main on mount: find the source item by uuid and seed the
-  // float doc WRAPPED in the full expex envelope via `wrapItemForFloat`, which
+  // float doc WRAPPED in the full expex envelope via `wrapExampleItemForFloat`, which
   // inherits the enclosing exampleBlock's numbering (so the float renders the
   // real `(N)`). A bare exampleItem (group:"textObject") can't be a top-level
   // doc child; the `exampleBlock > exampleItemList` wrapper provides the example
@@ -276,12 +248,12 @@ export function ExampleItemBody({
     if (mainEditor) {
       const src = findExampleItemByUuid(mainEditor.state.doc, uuid);
       if (src) {
-        // Build via `wrapItemForFloat` (NOT `buildWrap`) so the seed inherits the
+        // Build via `wrapExampleItemForFloat` (NOT `buildWrap`) so the seed inherits the
         // source block's numbering identically to the `readSource` sync path —
         // byte-identical JSON, no `sameDoc` thrash. The wrapper uuid is the
         // stable, mint-once `wrapperUuidRef` (above), so re-running this memo
         // never changes it.
-        wrapperJson = wrapItemForFloat(
+        wrapperJson = wrapExampleItemForFloat(
           mainEditor.state.schema,
           src.node,
           wrapperUuidRef.current,
@@ -363,7 +335,7 @@ export function ExampleItemBody({
     const outcome = landFloatWrite(ref.current?.getEditor(), floatId, (ed) => {
       // The live source range doubles as this write's position hint (task
       // 140), so the float→main direction stops walking the doc per keystroke.
-      const wb = resolveInnerWriteback(
+      const wb = resolveExampleItemWriteback(
         ed.state.doc,
         uuid,
         floatDoc,
@@ -400,7 +372,7 @@ export function ExampleItemBody({
         doc: {
           type: "doc",
           content: [
-            wrapItemForFloat(
+            wrapExampleItemForFloat(
               src.node.type.schema,
               src.node,
               wrapperUuidRef.current,

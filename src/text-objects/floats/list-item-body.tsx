@@ -7,7 +7,7 @@
  * `content:"block+"` — so a bare item CANNOT be a top-level float-doc child.
  * The float therefore seeds the item WRAPPED in a minimal parent list
  * (`doc > bulletList|orderedList > listItem`, matching the item's REAL parent
- * type in main) via `wrapItemForFloat`, the float-side builder that — for an
+ * type in main) via `wrapListItemForFloat`, the float-side builder that — for an
  * orderedList parent — sets the wrapper's `start` to the item's ordinal in its
  * source list (so a popped 2nd item renders "2.", not "1."). The wrapper list
  * provides the list context, so the float renders the item's marker (disc /
@@ -54,12 +54,18 @@ import { landFloatWrite, refuseWrite, wrongRootReason } from "@/lib/float-write-
 import { generateShortId } from "@/lib/uuid";
 import type { TextObjectFloatBodyProps } from "../types";
 import { FloatBodyFrame, FLOAT_PROSE_EDITOR_CLASS } from "./float-body-frame";
+import {
+  LIST_ITEM_ENVELOPE,
+  resolveItemWriteback,
+  wrapItemInEnvelope,
+  type InnerWriteback,
+} from "./item-float";
 
 type ListKind = "bulletList" | "orderedList";
 
 /** The numbering context an orderedList wrapper inherits so the float marker
  *  matches the page. `bulletList` items are unnumbered (disc), so this rides
- *  along as `{ ordinal: 1, listType: null }` and `wrapItemForFloat` ignores it
+ *  along as `{ ordinal: 1, listType: null }` and `wrapListItemForFloat` ignores it
  *  for the bullet branch. */
 export interface ListNumbering {
   /** The item's 1-based ordinal in its source list = `(sourceList.start ?? 1)`
@@ -133,74 +139,35 @@ export function findListItemByUuid(
  *  The DROP path keeps using `buildWrap` (drop-adapters), which DEFAULTS the
  *  `start` on purpose — a dropped item must renumber to its new context.
  *  Returns the wrapper node JSON; callers nest it in a `doc`. */
-export function wrapItemForFloat(
+export function wrapListItemForFloat(
   schema: Schema,
   itemNode: PMNode,
   parentKind: ListKind,
   wrapperUuid: string | null,
   numbering: ListNumbering,
 ): JSONContent {
-  const parent = schema.nodes[parentKind];
   const attrs =
     parentKind === "orderedList"
       ? { uuid: wrapperUuid, start: numbering.ordinal, type: numbering.listType }
       : { uuid: wrapperUuid };
-  return parent.create(attrs, [itemNode]).toJSON() as JSONContent;
+  return wrapItemInEnvelope(schema, itemNode, [{ type: parentKind, attrs }]);
 }
 
-export interface InnerWriteback {
-  /** Source item's own range in main — the replace target. */
-  from: number;
-  to: number;
-  /** The edited item(s) rebuilt as main-schema nodes; the primary preserves
-   *  the source item's uuid. */
-  items: PMNode[];
-}
-
-/** Pure inner-targeted write-back transform: resolve the source item by uuid,
- *  unwrap the float's `list > item(s)`, and rebuild each item as a main-schema
- *  node — the primary (index 0) keeps the source item's uuid (and any attrs
- *  the float doesn't model), split-off siblings pass through (main's backfill
- *  re-mints a clone that copied the uuid). Returns the range + nodes to
- *  `replaceWith`, or null when nothing should be written. Exported as the
- *  testable seam for the round-trip lock. */
-export function resolveInnerWriteback(
+/** Inner-targeted write-back for a listItem float: resolve the source item by
+ *  uuid and unwrap the float's `list > item(s)` through the shared
+ *  `resolveItemWriteback` (item-float.ts) — the ONE rebuild both item floats
+ *  use. Exported as the testable seam for the round-trip lock. */
+export function resolveListItemWriteback(
   doc: PMNode,
   uuid: string,
   floatDoc: JSONContent,
   hint?: SourceRange | null,
 ): InnerWriteback | null {
-  const src = findListItemByUuid(doc, uuid, hint);
-  if (!src) return null;
-  const wrapper = (floatDoc.content ?? [])[0];
-  if (
-    !wrapper ||
-    (wrapper.type !== "bulletList" && wrapper.type !== "orderedList")
-  ) {
-    return null;
-  }
-  const itemsJson = wrapper.content ?? [];
-  if (itemsJson.length === 0) return null;
-  const schema = src.node.type.schema;
-  try {
-    const items = itemsJson.map((item, i) =>
-      schema.nodeFromJSON(
-        i === 0
-          ? {
-              ...item,
-              attrs: {
-                ...src.node.attrs,
-                ...(item.attrs ?? {}),
-                uuid: src.node.attrs.uuid,
-              },
-            }
-          : item,
-      ),
-    );
-    return { from: src.start, to: src.end, items };
-  } catch {
-    return null;
-  }
+  return resolveItemWriteback(
+    findListItemByUuid(doc, uuid, hint),
+    floatDoc,
+    LIST_ITEM_ENVELOPE,
+  );
 }
 
 const EMPTY_ITEM: JSONContent = {
@@ -223,13 +190,13 @@ export function ListItemBody({
   // float's current content and `useFloatMainSync` would fire a spurious,
   // float-resetting `setContent` on every foreign main edit. Minting once and
   // reusing it in the seed AND every `readSource` re-wrap keeps the synced
-  // wrapper JSON byte-identical (anti-thrash — see `wrapItemForFloat`).
+  // wrapper JSON byte-identical (anti-thrash — see `wrapListItemForFloat`).
   const wrapperUuidRef = useRef<string | null>(null);
   if (wrapperUuidRef.current === null) wrapperUuidRef.current = generateShortId();
 
   // Seed once from main on mount: find the source item by uuid, detect its
   // REAL parent list kind, and seed the float doc WRAPPED in that parent via
-  // `wrapItemForFloat`, which inherits the source list's numbering (so a popped
+  // `wrapListItemForFloat`, which inherits the source list's numbering (so a popped
   // orderedList item renders its real ordinal). A bare listItem
   // (group:"textObject") can't be a top-level doc child; the wrapper provides
   // the list context that renders the marker. Thereafter `useFloatMainSync`
@@ -242,12 +209,12 @@ export function ListItemBody({
       const src = findListItemByUuid(mainEditor.state.doc, uuid);
       if (src) {
         parentKind = src.parentKind;
-        // Build via `wrapItemForFloat` (NOT `buildWrap`) so the seed inherits the
+        // Build via `wrapListItemForFloat` (NOT `buildWrap`) so the seed inherits the
         // source list's numbering identically to the `readSource` sync path —
         // byte-identical JSON, no `sameDoc` thrash. The wrapper uuid is the
         // stable, mint-once `wrapperUuidRef` (above), so re-running this memo
         // never changes it.
-        wrapperJson = wrapItemForFloat(
+        wrapperJson = wrapListItemForFloat(
           mainEditor.state.schema,
           src.node,
           parentKind,
@@ -331,7 +298,7 @@ export function ListItemBody({
     const outcome = landFloatWrite(ref.current?.getEditor(), floatId, (ed) => {
       // The live source range doubles as this write's position hint (task
       // 140), so the float→main direction stops walking the doc per keystroke.
-      const wb = resolveInnerWriteback(
+      const wb = resolveListItemWriteback(
         ed.state.doc,
         uuid,
         floatDoc,
@@ -368,7 +335,7 @@ export function ListItemBody({
         doc: {
           type: "doc",
           content: [
-            wrapItemForFloat(
+            wrapListItemForFloat(
               src.node.type.schema,
               src.node,
               src.parentKind,
