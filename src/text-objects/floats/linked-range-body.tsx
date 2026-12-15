@@ -46,7 +46,6 @@ import { useMainLabelRenameConfirm } from "@/hooks/useMainLabelRenameConfirm";
 import {
   type RefObject,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -117,8 +116,9 @@ export function LinkedRangeBody({
     // No range write here: `useFloatMainSync` seeds (and thereafter tracks)
     // the live range itself on attach, and this memo runs during render —
     // before the hook exists.
-    // A cut that cannot be taken seeds nothing — and the seed check below
-    // refuses it, so an empty float can never write over the range.
+    // A cut that cannot be taken seeds nothing — and the attach re-read
+    // (`readSource`) refuses it, so an empty float can never write over the
+    // range.
     return {
       doc: linkedRangeAsDoc(mainEditor.state.doc, range),
       missing: false,
@@ -255,6 +255,11 @@ export function LinkedRangeBody({
   // of `floatEditable`, and `useFloatMainSync` keeps the editor at that gate.
   // Calling `setEditable` here would be a second door, and one that emits
   // `update` — re-entering `onUpdate`, this refusal, and the stack (task 1569).
+  //
+  // A write-time refusal is an EVENT, but it does not latch: the next re-read
+  // of main (below) re-derives the verdict, so it clears the moment main and
+  // the float converge on representable content — the same convergence the
+  // sibling `writeRefusal` banner follows (task 1825).
   function reportRefusal(r: LinkedRangeRefusal) {
     console.warn(
       "[linkedRange] refused — the popout cannot represent this range; the " +
@@ -264,15 +269,32 @@ export function LinkedRangeBody({
     setRefusal((prev) => prev ?? r);
   }
 
-  // Seed half of the door: a range the float schema cannot hold mounts BLANK
-  // (TipTap swallows the mismatch), so say so up front and keep the float
-  // read-only rather than wait for a keystroke the write door would refuse.
-  useEffect(() => {
-    if (!floatEditor || seed.missing) return;
-    const held = checkLinkedRangeRepresentable(floatEditor.schema, seed.doc);
-    if (!held.ok) reportRefusal(held);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [floatEditor, seed]);
+  // Representability is a DERIVED property of what main holds right now, not a
+  // latched mount-time event (task 1825). Every re-read — the attach seed
+  // included, which is why there is no separate mount check — sets the refusal
+  // to this read's verdict: null when the float schema can hold the range, the
+  // refusal when it cannot. So a range that turns unrepresentable after mount
+  // goes read-only BEFORE a keystroke is typed into a lossy view (and silently
+  // discarded by the write door), and one that turns representable again
+  // becomes editable with its stale notice gone. Identity-bailed so an
+  // unchanged verdict costs no render. O(range), and it rides `readSource`,
+  // which the source-touch gate already keeps off unrelated keystrokes.
+  const settleRepresentability = useCallback(
+    (verdict: { ok: true } | LinkedRangeRefusal) => {
+      setRefusal((prev) => {
+        if (verdict.ok) return prev === null ? prev : null;
+        if (
+          prev &&
+          prev.reason === verdict.reason &&
+          prev.constructs.join("\u0000") === verdict.constructs.join("\u0000")
+        ) {
+          return prev;
+        }
+        return verdict;
+      });
+    },
+    [],
+  );
 
   // Re-derive from the live mark whenever a transaction touched the range —
   // the mark's extent is the truth, and only it can tell us the run grew at a
@@ -289,13 +311,21 @@ export function LinkedRangeBody({
           missing: true,
         };
       }
+      const sliced = linkedRangeAsDoc(doc, range);
+      // `useFloatMainSync` only reads once the float editor exists, so its
+      // schema is in hand here.
+      if (floatEditor) {
+        settleRepresentability(
+          checkLinkedRangeRepresentable(floatEditor.schema, sliced),
+        );
+      }
       return {
-        doc: linkedRangeAsDoc(doc, range) ?? EMPTY_FLOAT_DOC,
+        doc: sliced ?? EMPTY_FLOAT_DOC,
         missing: false,
         range,
       };
     },
-    [anchorId],
+    [anchorId, floatEditor, settleRepresentability],
   );
 
   const { sourceMissing, sourceRangeRef, writeRefusal, reportWrite } = useFloatMainSync({
