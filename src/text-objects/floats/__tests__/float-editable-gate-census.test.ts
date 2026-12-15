@@ -150,3 +150,60 @@ function silentGateReturns(code: string): string[] {
     (m) => m[0].replace(/\s+/g, " "),
   );
 }
+
+// Task 1824 — the census above held only the FLOAT twin, which is why the
+// in-place `SourcePodNodeView` kept throwing the door's `"refused"` away (and
+// CodeMirror kept showing bytes main never received) after task 1700 fixed the
+// float. The population here is BOTH twins: every module in `src` that mounts
+// the shared pod CodeMirror. Each must answer its writes through the ONE voice.
+const podTwinModules = [...walkFiles(SRC, { skipDirs: ["__tests__"] })]
+  .filter((f) => /\.tsx?$/.test(f))
+  .filter((f) => /<SourcePodCodeMirror\b/.test(codeOnly(readFileSync(f, "utf8"))))
+  .map((f) => relative(SRC, f))
+  .sort();
+
+/** Every reason `code` breaks the shared-voice rule; empty when it holds. */
+function voiceViolations(code: string): string[] {
+  const out: string[] = [];
+  if (!/\buseSourcePodWriteVoice\(/.test(code)) out.push("never calls useSourcePodWriteVoice(");
+  const cm = /<SourcePodCodeMirror\b[^>]*>/.exec(code)?.[0] ?? "";
+  if (!/\bkey=\{\s*podEpoch\s*\}/.test(cm)) out.push("CodeMirror is not keyed by podEpoch");
+  // Every door call sits INSIDE an `answer(…)` — its result is answered, never
+  // discarded as a bare statement.
+  const answered: Array<[number, number]> = [];
+  for (const m of code.matchAll(/\banswer\(/g)) {
+    const open = m.index! + m[0].length - 1;
+    answered.push([open, matchFrom(code, open, "(", ")")]);
+  }
+  for (const m of code.matchAll(/\bwriteSourcePodAttrs\(/g)) {
+    if (!answered.some(([a, b]) => m.index! > a && m.index! < b)) {
+      out.push("a writeSourcePodAttrs( result is not answered");
+    }
+  }
+  return out;
+}
+
+describe("source-pod refusal voice CENSUS — both twins (task 1824)", () => {
+  it("derived a population holding the in-place pod AND its float", () => {
+    expect(podTwinModules.some((m) => m.endsWith("components/SourcePodNodeView.tsx"))).toBe(true);
+    expect(podTwinModules.some((m) => m.endsWith("floats/source-pod-body.tsx"))).toBe(true);
+  });
+
+  it.each(podTwinModules)("%s answers every write through the shared voice", (rel) => {
+    const code = codeOnly(readFileSync(join(SRC, rel), "utf8"));
+    expect(voiceViolations(code)).toEqual([]);
+  });
+
+  it("goes RED when the in-place pod discards the door's result again", () => {
+    const rel = podTwinModules.find((m) => m.endsWith("components/SourcePodNodeView.tsx"))!;
+    const code = codeOnly(readFileSync(join(SRC, rel), "utf8"));
+    const regressed = code.replace(
+      /const writeAttrs = useCallback\(/,
+      'const bare = () => writeSourcePodAttrs(editor.view, 0, live, {}, { kind: "in-place" });\n  $&',
+    );
+    expect(regressed).not.toBe(code);
+    expect(voiceViolations(regressed)).toContain("a writeSourcePodAttrs( result is not answered");
+    const unkeyed = code.replace(/key=\{podEpoch\}\s*/, "");
+    expect(voiceViolations(unkeyed)).toContain("CodeMirror is not keyed by podEpoch");
+  });
+});
