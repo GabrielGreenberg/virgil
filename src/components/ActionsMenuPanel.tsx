@@ -362,7 +362,10 @@ export function ActionsMenuPanel({
     // item content range and the card lands. The grey-out probe below stays a
     // `{kind:"cursor"}` ref ON PURPOSE — see the `cardRows` comment; both derive
     // from the ONE `menuTarget` (uuid + kind), so probe and dispatch can never
-    // diverge on identity.
+    // diverge on identity. `nodeKind` is the kind AT OPEN: the ¶ cell can
+    // convert the block in place while this menu stays open, so the dispatcher
+    // re-addresses the kind by uuid against the live doc (task 2026-12-14-1822,
+    // `readdressTextObjectRef`) — the uuid is the identity, the kind a hint.
     const ref =
       mode === "cursor"
         ? { kind: nodeKind, id: paragraphUuid }

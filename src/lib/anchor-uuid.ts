@@ -25,8 +25,8 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { isAnchorableNode } from "@/lib/marginalia";
 import { generateShortId } from "@/lib/uuid";
 import { markAnchorMint } from "@/lib/anchor-mint-signal";
-import { isTextObjectKind } from "@/text-objects/text-object-registry";
-import type { TextObjectKind } from "@/text-objects/types";
+import { isRangeKind, isTextObjectKind } from "@/text-objects/text-object-registry";
+import type { TextObjectKind, TextObjectRef } from "@/text-objects/types";
 
 /**
  * The SSOT set of container kinds whose DIRECT-child `paragraph` defers its
@@ -214,4 +214,61 @@ export function resolveAnchorUuidAndKind(
     uuid: resolved.uuid,
     kind: isTextObjectKind(name) ? name : "paragraph",
   };
+}
+
+/**
+ * Re-address a block `TextObjectRef` against the LIVE document by its durable
+ * identity — the uuid — and return it carrying the block's CURRENT kind
+ * (task 2026-12-14-1822).
+ *
+ * A ref's `kind` is snapshot data; only its `id` is identity. A surface that
+ * captured `{kind, id}` at open time and dispatches on a later gesture can be
+ * outlived by an in-place block-type change that KEEPS the uuid — the lightning
+ * menu's own ¶ cell turns a paragraph into a heading (or back) while the menu
+ * stays open. Downstream resolvers (`resolveRefRange`, `outerRangeFor`, the
+ * fate / confirm probes) match on `type.name === ref.kind`, so the frozen kind
+ * resolved null: annotation rows silently did nothing and Duplicate / Archive /
+ * Delete reported "already removed" for a block that was right there. This is
+ * the "Addressing the live document across an async gap" law applied to the
+ * KIND field: resolve by identity at apply time, never trust the snapshot.
+ *
+ * Rules:
+ *  - An exact `(kind, uuid)` match in the live doc → the ref, unchanged.
+ *  - Else the first ANCHORABLE text-object block carrying that uuid (not a
+ *    deferred inner paragraph) → the ref re-issued with that node's kind.
+ *  - Range kinds (`linkedRange`) address a mark, not a node, and are returned
+ *    unchanged; so is a uuid no longer in the document (the stale-ref door
+ *    downstream reports it — this never invents a different target).
+ *
+ * Cost: one doc walk, on a human-paced dispatch (a menu click), never on the
+ * keystroke path — the same walk `resolveRefRange` already pays.
+ */
+export function readdressTextObjectRef(
+  doc: PMNode,
+  ref: TextObjectRef,
+): TextObjectRef {
+  if (!ref.id || !isTextObjectKind(ref.kind) || isRangeKind(ref.kind)) return ref;
+  let exact = false;
+  let liveKind: TextObjectKind | null = null;
+  doc.descendants((node, _pos, parent) => {
+    if (exact) return false;
+    if ((node.attrs?.uuid as string | null | undefined) !== ref.id) return true;
+    const name = node.type.name;
+    if (name === ref.kind) {
+      exact = true;
+      return false;
+    }
+    if (
+      liveKind === null &&
+      isTextObjectKind(name) &&
+      !isRangeKind(name) &&
+      isAnchorableNode(node.type) &&
+      !isDeferredInnerParagraph(node, parent)
+    ) {
+      liveKind = name;
+    }
+    return true;
+  });
+  if (exact || liveKind === null || liveKind === ref.kind) return ref;
+  return { ...ref, kind: liveKind };
 }
