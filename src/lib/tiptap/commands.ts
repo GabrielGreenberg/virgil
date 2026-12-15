@@ -28,6 +28,8 @@ import {
 } from "@/lib/actions/action-registry";
 import { CARD_ATOM_REGISTRY } from "@/lib/tiptap/atom-registry";
 import { markSlashNames, SLASH_MARK_TYPES } from "@/lib/mark-composition";
+// Task 1835: the escape question every slash door asks is the lexer SSOT's.
+import { isEscaped } from "@/lib/latex-lexer";
 // Task 398: the slash surface's applicability DOOR. `runViewOnlyAction` builds
 // its ctx here rather than inline, so the OFFER (the popup's greyed rows +
 // `executeSelection`'s pre-delete refusal) and this COMMIT ask the registry the
@@ -393,6 +395,24 @@ export const COMMAND_MAP = new Map(VIRGIL_COMMANDS.map((c) => [c.name, c]));
  * `mutate` lets the popup fold its own close-meta into the delete transaction,
  * so a successful command still costs exactly the transactions it did before.
  */
+/**
+ * Is a backslash AT `pos` escaped — i.e. preceded, in its own textblock, by an
+ * ODD run of backslashes (task 1835)? Then it is the second half of a literal
+ * `\\` pair, not the start of a command, and no slash door may treat it as one.
+ *
+ * Asked of the position where the command's `\` sits (or, from the popup's
+ * `handleTextInput`, where it is about to be inserted — the characters BEFORE
+ * `pos` are the same either way). Parity is the lexer's `isEscaped`, the one
+ * place the codebase counts a backslash run (tasks 206 / 242 / 1368); this only
+ * supplies the textblock text. Cost: O(parent offset), read on a `\` keystroke
+ * or a commit gesture — never per transaction.
+ */
+export function isSlashEscapedAt(view: EditorView, pos: number): boolean {
+  const $pos = view.state.doc.resolve(pos);
+  const text = $pos.parent.textBetween(0, $pos.parentOffset, undefined, "\ufffc");
+  return isEscaped(text, text.length);
+}
+
 export function commitSlashCommand(
   view: EditorView,
   name: string,
@@ -404,6 +424,10 @@ export function commitSlashCommand(
   if (!cmd) return false;
   const sel = view.state.selection;
   if (!sel.empty || sel.from !== to) return false;
+  // An ESCAPED backslash is not a command start (task 1835): after a literal
+  // `\`, the typed `\name` would delete only half the pair and strand the
+  // first `\`. Asked HERE, in the one door, so no caller has to remember it.
+  if (isSlashEscapedAt(view, from)) return false;
   // ASK FIRST — this ordering IS the fix. Nothing below runs on a refusal.
   if (!slashCommandEnabled(view, name)) return false;
   const tr = view.state.tr.delete(from, to);
