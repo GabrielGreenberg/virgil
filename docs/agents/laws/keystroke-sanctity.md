@@ -1,4 +1,4 @@
-<!-- last-verified: ae364f68 2026-11-16 -->
+<!-- last-verified: 149a5624 2026-12-15 -->
 <!-- derives-from: AGENTS.md#laws -->
 <!-- covers-code: src/lib/tiptap/doc-structure, src/hooks/useStructuralRevisions.ts, src/hooks/useInTextPositions.ts -->
 
