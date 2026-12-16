@@ -8,9 +8,9 @@
 //   - with `onArrowHorizontal` set: a PLAIN Left/Right CALLS it (with the right
 //     dir) and does NOT move the roving cursor (the controller never sees it);
 //   - Up/Down STILL move the cursor (untouched by the override);
-//   - without `onArrowHorizontal`: Left/Right are forwarded to the controller
-//     and are inert in a `list`/combobox layout (cursor unchanged), exactly as
-//     before — backward-compatible (LabelRefPopover passes none).
+//   - without `onArrowHorizontal`: Left/Right — and Home/End always — are the
+//     field's CARET keys (task 1844): never `preventDefault`ed, never moving
+//     the roving cursor (LabelRefPopover passes none).
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, cleanup, fireEvent, screen } from "@testing-library/react";
@@ -129,17 +129,47 @@ describe("useMenuCombobox — onArrowHorizontal", () => {
     expect(onArrowHorizontal).not.toHaveBeenCalled();
   });
 
-  it("WITHOUT onArrowHorizontal, Left/Right are inert in the list (cursor unchanged) — backward-compatible", () => {
+  it("WITHOUT onArrowHorizontal, Left/Right are caret keys: not prevented, cursor unchanged (task 1844)", () => {
     const input = renderCombobox(undefined);
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(activeId()).toBe("a");
-    // Left/Right forwarded to the controller, which makes them no-ops in a list.
-    fireEvent.keyDown(input, { key: "ArrowRight" });
-    expect(activeId()).toBe("a");
-    fireEvent.keyDown(input, { key: "ArrowLeft" });
-    expect(activeId()).toBe("a");
+    for (const key of ["ArrowRight", "ArrowLeft"]) {
+      const notPrevented = fireEvent.keyDown(input, { key });
+      expect(notPrevented, key).toBe(true); // the caret moves
+      expect(activeId(), key).toBe("a");
+    }
     // And Up/Down still move (proving the input is wired to the controller).
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(activeId()).toBe("b");
+  });
+});
+
+describe("useMenuCombobox — caret keys belong to the field (task 1844)", () => {
+  for (const withOverride of [false, true]) {
+    it(`Home/End are never prevented and never move the cursor (onArrowHorizontal ${withOverride ? "set" : "absent"})`, () => {
+      const input = renderCombobox(withOverride ? vi.fn() : undefined);
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      expect(activeId()).toBe("b");
+      for (const key of ["Home", "End"]) {
+        const notPrevented = fireEvent.keyDown(input, { key });
+        expect(notPrevented, key).toBe(true);
+        expect(activeId(), key).toBe("b");
+      }
+    });
+  }
+
+  it("Up/Down are still prevented (the controller owns them)", () => {
+    const input = renderCombobox(undefined);
+    expect(fireEvent.keyDown(input, { key: "ArrowDown" })).toBe(false);
+    expect(fireEvent.keyDown(input, { key: "ArrowUp" })).toBe(false);
+  });
+
+  it("with onArrowHorizontal set, plain Left/Right ARE prevented (claimed for the list)", () => {
+    const input = renderCombobox(vi.fn());
+    expect(fireEvent.keyDown(input, { key: "ArrowLeft" })).toBe(false);
+    expect(fireEvent.keyDown(input, { key: "ArrowRight" })).toBe(false);
+    // A modified Left/Right (word-jump / select) stays the field's.
+    expect(fireEvent.keyDown(input, { key: "ArrowLeft", altKey: true })).toBe(true);
   });
 });

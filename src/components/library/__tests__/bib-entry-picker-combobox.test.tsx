@@ -215,12 +215,13 @@ describe("BibEntryPickerMenu combobox — nav over a filtered list", () => {
     );
   });
 
-  it("Home / End jump to the first / last option (controller-provided)", () => {
+  it("Home / End are the filter field's caret keys — not prevented, highlight unchanged (task 1844)", () => {
     const { input } = setup();
-    fireEvent.keyDown(input!, { key: "End" });
-    expect(keyOf(activeOption())).toBe("lewis1986");
-    fireEvent.keyDown(input!, { key: "Home" });
-    expect(keyOf(activeOption())).toBe("burge1977");
+    const before = keyOf(activeOption());
+    expect(fireEvent.keyDown(input!, { key: "End" })).toBe(true);
+    expect(keyOf(activeOption())).toBe(before);
+    expect(fireEvent.keyDown(input!, { key: "Home" })).toBe(true);
+    expect(keyOf(activeOption())).toBe(before);
   });
 });
 
