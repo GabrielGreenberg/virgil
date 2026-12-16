@@ -354,7 +354,13 @@ describe("ActionsMenuPanel — Delete row answers to Backspace / Delete", () => 
   it("Backspace runs Delete in cursor mode, on the caret's block", () => {
     const { dispatch } = renderPanel({ mode: "cursor" });
     key("Backspace");
-    expect(dispatch).toHaveBeenCalledWith("delete", { kind: "paragraph", id: "p7" });
+    // Task 2026-12-16-1847: the caret rides along (the dispatcher honours it
+    // only for the inline-insert family; a delete acts on the block).
+    expect(dispatch).toHaveBeenCalledWith(
+      "delete",
+      { kind: "paragraph", id: "p7" },
+      { caret: 3 },
+    );
   });
 
   it("a greyed Delete row's Backspace is inert (read-only)", () => {

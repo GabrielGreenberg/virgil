@@ -1352,7 +1352,11 @@ export function blockKindAllowsAction(
  *     permit a footnote at a caret ALREADY INSIDE a caption (the caret seeds
  *     its own textblock, below) — the one divergence in this class 148 leaves
  *     standing, deliberately, because closing it means TIGHTENING a surface the
- *     resolved decision said to leave permissive.
+ *     resolved decision said to leave permissive. Since task 2026-12-16-1847
+ *     the lightning bolt's dispatch honours that permission rather than only
+ *     painting it: it carries the caret, so the footnote / citation lands IN
+ *     the caption (it used to gate on the figure, skip the caption, and
+ *     no-op silently on an enabled row).
  */
 export const NO_INLINE_LANDING_INSIDE: ReadonlySet<string> = new Set([
   "exampleGloss",

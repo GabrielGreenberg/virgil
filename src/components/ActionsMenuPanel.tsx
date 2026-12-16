@@ -190,15 +190,16 @@ export interface ActionsMenuPanelProps {
    * In cursor mode `runAction` emits the dispatch ref with THIS kind (not a
    * flattened "paragraph") so `resolveRefRange` lands a non-null range for
    * non-paragraph carets — the BUG2 fix (see
-   * docs/memos/action-menu-anchor-bugs/). The grey-out probe intentionally stays
-   * a `{kind:"cursor"}` ref (see `cardRows` below); both derive from one source.
+   * docs/memos/action-menu-anchor-bugs/). The grey-out probe is a
+   * `{kind:"cursor"}` ref at the caret, and the dispatch carries that SAME
+   * caret (`opts.caret`) for the inline-insert family — see `cardRows` below.
    */
   nodeKind: TextObjectKind;
   /** Live selection range; used for `kind: "selection"` dispatch. */
   range: { from: number; to: number };
   /** "selection" → dispatch with `kind: "selection"` + range.
-   *  "cursor" → dispatch with `kind: nodeKind` (the real node kind) and grey
-   *  out Highlight. */
+   *  "cursor" → dispatch with `kind: nodeKind` (the real node kind) plus the
+   *  caret `range.from`, and grey out Highlight. */
   mode: "selection" | "cursor";
   /** The trigger element's bounding rect — the panel computes its own
    *  placement (below / above flip + viewport clamp) from this. */
@@ -359,10 +360,14 @@ export function ActionsMenuPanel({
     // to emit `{kind:"paragraph", id:<headingUuid>}`, which `resolveRefRange`
     // could never match (no paragraph carries a heading uuid) → null → silent
     // annotation bail. With the real kind it resolves the heading line / list
-    // item content range and the card lands. The grey-out probe below stays a
-    // `{kind:"cursor"}` ref ON PURPOSE — see the `cardRows` comment; both derive
-    // from the ONE `menuTarget` (uuid + kind), so probe and dispatch can never
-    // diverge on identity. `nodeKind` is the kind AT OPEN: the ¶ cell can
+    // item content range and the card lands. The grey-out probe below is a
+    // `{kind:"cursor"}` ref AT the caret, and the dispatch carries that same
+    // caret (`opts.caret`, task 2026-12-16-1847): for footnote / citation /
+    // suggest-edit the dispatcher gates on it and lands AT it, so probe and act
+    // name ONE position — a caret in a caption or gloss cell lands there, and a
+    // mid-sentence footnote lands mid-sentence, exactly as slash `/footnote`
+    // does. Block-card and lifecycle actions ignore the caret and act on the
+    // block the ref names. `nodeKind` is the kind AT OPEN: the ¶ cell can
     // convert the block in place while this menu stays open, so the dispatcher
     // re-addresses the kind by uuid against the live doc (task 2026-12-14-1822,
     // `readdressTextObjectRef`) — the uuid is the identity, the kind a hint.
@@ -376,7 +381,11 @@ export function ActionsMenuPanel({
             to: range.to,
           };
     // Never rejects — the dispatcher reports its own failures (task 735).
-    void dragHandleMenu.dispatch(action, ref);
+    if (mode === "cursor") {
+      void dragHandleMenu.dispatch(action, ref, { caret: range.from });
+    } else {
+      void dragHandleMenu.dispatch(action, ref);
+    }
     onClose();
   };
 
@@ -563,15 +572,17 @@ export function ActionsMenuPanel({
   // `highlight` — selection-`"required"` — greys); selection mode → the live
   // range. `canEdit` greys EVERY row when the partner holds the pen.
   //
-  // BUG2 / Path A — INTENTIONAL probe↔dispatch asymmetry: this applicability
-  // PROBE uses a `{kind:"cursor"}` ref while `runAction`'s DISPATCH uses the
-  // real `{kind: nodeKind}` ref. The probe MUST stay `cursor` so
+  // BUG2 / Path A — the probe and the dispatch are different ref SHAPES but
+  // name ONE position. This applicability PROBE uses a `{kind:"cursor"}` ref so
   // `refHasLiveRange`/`kindAllowsCardAction` correctly grey `highlight` at a
-  // caret (a cursor has no live range). The dispatch must carry the real node
-  // kind so `resolveRefRange` lands a non-null range (the heading line / list
-  // item content). The asymmetry is by design, not a bug to "fix" — and since
-  // BOTH derive from the ONE `menuTarget` (same `paragraphUuid`, same
-  // `nodeKind`/`range`), they cannot diverge on anchor identity.
+  // caret (a cursor has no live range); `runAction`'s DISPATCH uses the real
+  // `{kind: nodeKind}` ref so `resolveRefRange` lands a non-null range (the
+  // heading line / list item content). Task 2026-12-16-1847: the shapes were
+  // once taken to be all that differed, but the probe asked the CARET's
+  // textblock while the dispatch gated and landed on the BLOCK — an enabled
+  // footnote in a figure caption no-opped silently. The dispatch now carries
+  // the caret (`opts.caret`), and the inline-insert family gates and lands on
+  // it, so the question the row was greyed by is the one the click acts on.
   const cardRowCtx = (): ActionContext => {
     const applyRef =
       mode === "cursor"

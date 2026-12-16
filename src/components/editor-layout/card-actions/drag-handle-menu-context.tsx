@@ -36,7 +36,28 @@ export interface DragHandleMenuApi {
   /** Run a ref action directly without opening the menu first.
    *  Used by SelectionActionsMenu (which renders its own button row and
    *  doesn't need the popover step). */
-  dispatch: (action: DragHandleAction, ref: DragHandleRef) => void;
+  dispatch: (
+    action: DragHandleAction,
+    ref: DragHandleRef,
+    opts?: DragHandleDispatchOptions,
+  ) => void;
+}
+
+/**
+ * Per-dispatch options (task 2026-12-16-1847).
+ *
+ * `caret` — the collapsed caret the gesture was made AT, for a surface that
+ * opens on a caret but addresses the BLOCK (the lightning bolt in cursor mode).
+ * The dispatcher honours it only for the `INLINE_INSERT_ACTIONS` family
+ * (footnote / citation / suggest-edit), which act at an inline POSITION: their
+ * defence-in-depth gate asks the caret's own textblock — the SAME question the
+ * menu's grey-out probe asked — and footnote / citation land AT the caret, as
+ * slash `/footnote` and `/cite` do. Every block-card and lifecycle action keeps
+ * acting on the block the ref names. A caret outside the ref's live range is a
+ * loud refusal, never a guess.
+ */
+export interface DragHandleDispatchOptions {
+  caret?: number;
 }
 
 /** Whether two refs name the same target — the toggle's identity test. */
