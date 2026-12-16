@@ -66,6 +66,8 @@ interface Props {
   /** F#4: authoritative reference-universe states (bib-index projection),
    *  used so fileless synthetic rows show the real state, not a hardcode. */
   bibStateByKey?: ReadonlyMap<string, BibAuthState>;
+  /** master.bib revision (useMasterBib) — keys the reader's full-entry read (task 1839). */
+  bibRevision?: number;
   selectedKeys: ReadonlySet<string>;
   anchorKey: string | null;
   /** Commit a new selection set + anchor. The anchor is the pivot for
@@ -124,6 +126,7 @@ export default function TabbedLibraryPanel({
   entries,
   bibByKey,
   bibStateByKey,
+  bibRevision,
   selectedKeys,
   anchorKey,
   onSelectKeys,
@@ -549,6 +552,7 @@ export default function TabbedLibraryPanel({
               entries={entries}
               bibByKey={bibByKey}
               bibStateByKey={bibStateByKey}
+              bibRevision={bibRevision}
               onBibChanged={onBibChanged}
               scope={scope}
               panel={panel}

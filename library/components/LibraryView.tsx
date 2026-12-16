@@ -141,7 +141,7 @@ export default function LibraryView({
   // pickers, this tab) — see catalog-store.ts. refreshCatalogStore() forces an
   // immediate re-read after a local mutation (drag-drop).
   const { entries: catalogEntries } = useCatalogItems();
-  const { entries: bibEntries, bibStateByKey, reload: reloadBib } = useMasterBib(handle);
+  const { entries: bibEntries, bibStateByKey, reload: reloadBib, revision: bibRevision } = useMasterBib(handle);
   const { files: unsortedFiles, reload: reloadUnsorted } = useUnsortedPdfs(handle);
   const { byFile: unsortedBibByFile, reload: reloadUnsortedBib } =
     useUnsortedBibEntries(handle);
@@ -848,6 +848,7 @@ export default function LibraryView({
       entries={mergedEntries}
       bibByKey={bibByKey}
       bibStateByKey={bibStateByKey}
+      bibRevision={bibRevision}
       selectedKeys={sel.selectedKeys}
       anchorKey={sel.anchorKey}
       // Pass the store setter directly — it's already referentially stable

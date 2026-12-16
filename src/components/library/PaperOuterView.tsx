@@ -49,7 +49,7 @@ function ReadyView({
   useCardStoreLease(libraryPaperDocId(citekey));
   // Shared catalog poll (catalog-store) rather than a second per-view loop.
   const { entries: catalogEntries } = useCatalogItems();
-  const { entries: bibEntries, reload: reloadBib } = useMasterBib(handle);
+  const { entries: bibEntries, reload: reloadBib, revision: bibRevision } = useMasterBib(handle);
 
   const bibByKey = useMemo(() => {
     const m = new Map<string, BibEntry>();
@@ -67,6 +67,7 @@ function ReadyView({
         citekey={citekey}
         entries={catalogEntries}
         bibByKey={bibByKey}
+        bibRevision={bibRevision}
         onBibChanged={() => {
           void reloadBib();
           void refreshCatalogStore();

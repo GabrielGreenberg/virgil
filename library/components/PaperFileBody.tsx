@@ -8,6 +8,13 @@ import { getFullLibraryBibEntry } from "@library/lib/bib-entry-full";
 import { withSynthesizedRaw } from "@library/lib/reconstruct-bibtex";
 import RightDetail from "./RightDetail";
 
+/** Two full entries are the same block when their key and raw BibTeX match. */
+function sameBibEntry(a: BibEntry | null, b: BibEntry | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.key === b.key && a.raw === b.raw;
+}
+
 interface Props {
   handle: FileSystemDirectoryHandle;
   citekey: string | null;
@@ -17,6 +24,12 @@ interface Props {
    *  Optional — the outer-tab mount has none, so a fileless synthesized
    *  entry defaults to "none" there. */
   bibStateByKey?: ReadonlyMap<string, BibAuthState>;
+  /** master.bib's revision as `useMasterBib` observed it (task 1839). The
+   *  full-entry read is keyed on it, so a kept-alive reader re-reads the
+   *  block after a skill lands an edit or re-authenticates the entry,
+   *  instead of holding the block it read at mount. Optional: a mount with
+   *  no master.bib reader reads once per citekey, as before. */
+  bibRevision?: number;
   onBibChanged?: () => void;
   /** View-session scope + panel — threaded into the Reader scroll key. */
   scope: string;
@@ -35,6 +48,7 @@ export default function PaperFileBody({
   entries,
   bibByKey,
   bibStateByKey,
+  bibRevision = 0,
   onBibChanged,
   scope,
   panel,
@@ -83,9 +97,17 @@ export default function PaperFileBody({
     // (permission lapse, IO), and an unsettled fetch would leave the BibTeX
     // panel on "Loading…" with Edit disabled forever. A failure lands in the
     // same settled-null branch as "not found" — edit hidden, slim record shown.
+    //
+    // Keyed on `bibRevision` too (task 1839): the entry FOLLOWS master.bib, not
+    // the mount. A re-read keeps the previous entry on screen until it settles
+    // (same citekey → still `fetchSettled`), so it never flashes "Loading…",
+    // and an unchanged block keeps its object identity (no downstream churn).
     void getFullLibraryBibEntry(handle, citekey).then(
       (full) => {
-        if (!cancelled) setFullBibState({ citekey, entry: full });
+        if (cancelled) return;
+        setFullBibState((prev) =>
+          prev?.citekey === citekey && sameBibEntry(prev.entry, full) ? prev : { citekey, entry: full },
+        );
       },
       (err) => {
         console.warn(`[library] couldn't read master.bib for ${citekey}`, err);
@@ -95,7 +117,7 @@ export default function PaperFileBody({
     return () => {
       cancelled = true;
     };
-  }, [handle, citekey]);
+  }, [handle, citekey, bibRevision]);
   const fetchSettled = fullBibState?.citekey === citekey;
   const fullBib = fetchSettled ? (fullBibState?.entry ?? undefined) : undefined;
   // Prefer the freshly-fetched FULL entry (authoritative raw); fall back to the
