@@ -47,6 +47,13 @@ function Fonts({ onClose }: { onClose: () => void }) {
 
 const escape = () => fireEvent.keyDown(window, { key: "Escape" });
 
+/** The first FontPicker trigger in the window (Editor body → Family) — found
+ *  by the listbox it announces, not by its class string. */
+const firstFontPicker = () =>
+  screen
+    .getByRole("dialog")
+    .querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+
 describe("Fonts… carries the dialog behaviour contract (task 1304)", () => {
   it("is a dialog labelled by its own title", () => {
     render(<Fonts onClose={() => {}} />);
@@ -104,18 +111,71 @@ describe("Fonts… carries the dialog behaviour contract (task 1304)", () => {
     const onClose = vi.fn();
     render(<Fonts onClose={onClose} />);
     // The first FontPicker trigger in the window (Editor body → Family).
-    const picker = Array.from(
-      screen.getByRole("dialog").querySelectorAll<HTMLButtonElement>("button"),
-    ).find((b) => b.className.startsWith("w-full flex"))!;
+    const picker = firstFontPicker();
     act(() => {
-      (picker as HTMLButtonElement).click();
+      picker.click();
     });
     const search = screen.getByPlaceholderText("Search fonts…");
+    act(() => search.focus());
     fireEvent.keyDown(search, { key: "Escape" });
     expect(screen.queryByPlaceholderText("Search fonts…")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
+    // Task 2026-12-15-1845: the list's search field unmounted holding focus,
+    // and focus used to fall to <body> — outside the window. It returns to
+    // the picker's trigger.
+    expect(document.activeElement).toBe(picker);
     escape();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("the font list is a combobox: Up/Down rove, Enter picks and returns focus to the trigger", () => {
+    const onChange = vi.fn();
+    render(
+      <FontsDialog
+        open
+        onClose={() => {}}
+        prefs={DEFAULT_PREFS}
+        onUpdate={onChange}
+      />,
+    );
+    const picker = firstFontPicker();
+    expect(picker.getAttribute("aria-haspopup")).toBe("listbox");
+    act(() => {
+      picker.click();
+    });
+    expect(picker.getAttribute("aria-expanded")).toBe("true");
+    const search = screen.getByPlaceholderText("Search fonts…");
+    act(() => search.focus());
+    expect(search.getAttribute("role")).toBe("combobox");
+    // The highlight starts on the CURRENT font; ArrowDown moves it one on.
+    const before = search.getAttribute("aria-activedescendant");
+    expect(before).toBeTruthy();
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    const after = search.getAttribute("aria-activedescendant");
+    expect(after).toBeTruthy();
+    expect(after).not.toBe(before);
+    const option = document.getElementById(after!)!;
+    const fontName = option.querySelector("span")!.textContent;
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(onChange.mock.calls[0])).toContain(fontName!);
+    expect(screen.queryByPlaceholderText("Search fonts…")).toBeNull();
+    expect(document.activeElement).toBe(picker);
+  });
+
+  it("typing filters the font list", () => {
+    render(<Fonts onClose={() => {}} />);
+    act(() => {
+      firstFontPicker().click();
+    });
+    const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]')!;
+    const all = listbox().querySelectorAll('[role="option"]').length;
+    fireEvent.change(screen.getByPlaceholderText("Search fonts…"), {
+      target: { value: "garamond" },
+    });
+    const some = listbox().querySelectorAll('[role="option"]').length;
+    expect(some).toBeGreaterThan(0);
+    expect(some).toBeLessThan(all);
   });
 
   it("gives focus back to whatever held it when it opened", () => {

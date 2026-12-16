@@ -18,8 +18,8 @@ import { ARIA_DOOR, DECLARES_MENU, menuDeclarations } from "./_menu-census";
  * roving `aria-activedescendant` to publish. The set may only SHRINK.
  */
 const PERMITTED_UNANNOUNCED_MENUS: Record<string, string> = {
-  "src/components/FontPicker.tsx::FontPicker":
-    "HOLDOUT (the same one `_menu-census.ts` lists on PLACEMENT + KEYBOARD). The font dropdown is a combobox whose filter `<input>` TAKES DOM focus, and its options have no roving keyboard nav at all — so there is no active row to announce yet. Its migration onto `layout=\"combobox\"` / `useMenuCombobox` (the `LabelRefPopover` pattern) brings the door with it and removes this entry.",
+  // Empty since task 2026-12-15-1845: `FontPicker`, the one holdout, moved
+  // onto `layout="combobox"` / `useMenuCombobox` and publishes the door.
 };
 
 describe("menu ARIA CENSUS (task 1702)", () => {

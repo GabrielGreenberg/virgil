@@ -289,8 +289,10 @@ describe("menu row tones — consumer census (task 986)", () => {
 // rows take their state paint from `row-tone.ts`, so it IMPORTS it.
 describe("menu row tones — a holdout's rows are on the vocabulary (task 1361)", () => {
   it("every declared holdout exists and paints its rows from row-tone.ts", () => {
+    // EMPTY since task 2026-12-15-1845 moved the last holdout (`FontPicker`)
+    // onto the combobox path — the drained state. The leg stays for the next
+    // declared holdout: it answers on rows the moment it is listed.
     const files = holdoutFiles();
-    expect(files.length).toBeGreaterThan(0);
     for (const f of files) {
       const code = stripComments(readFileSync(f, "utf8"));
       expect(code, `${path.relative(SRC, f)} must import row-tone.ts`).toMatch(

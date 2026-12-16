@@ -76,8 +76,10 @@ import path from "node:path";
 import { commentsStripped, elementsNamed, cssRuleBodies, cssCommentsStripped, walkFiles } from "@/lib/__tests__/_source-scan";
 import {
   ROLE_MENU,
+  censusBothSilos,
   declaresAnchoredSurface,
   handRolledMenus,
+  isNotAnAnchoredMenu,
   surfaceCensusPopulation,
 } from "./_menu-census";
 
@@ -466,12 +468,12 @@ describe("menu surface — the primitive owns the container chrome", () => {
     // The live population no longer holds a declared-only menu: `OverflowPill`
     // left it in task 997 and the library pod's "+ Add paper" in task 1361,
     // both by moving onto `AnchoredMenu`, and `SlashCommandPopup` left it in
-    // task 1364 by moving its placement onto `useFloatingMenuPosition`. What it
-    // still holds is the placement holdout — so the union is live, and the
-    // declared-menu leg is pinned by the fixture above rather than by a menu
-    // left unmigrated.
+    // task 1364 by moving its placement onto `useFloatingMenuPosition`; the last
+    // placement holdout, `FontPicker`, left in task 2026-12-15-1845 onto the
+    // combobox path. The declared-menu leg is pinned by the fixture above
+    // rather than by a menu left unmigrated.
     const keys = surfaceCensusPopulation().map((h) => h.key);
-    expect(keys).toContain("src/components/FontPicker.tsx::FontPicker");
+    expect(keys).not.toContain("src/components/FontPicker.tsx::FontPicker");
     expect(keys).not.toContain("src/components/SlashCommandPopup.tsx::SlashCommandPopup");
     expect(keys).not.toContain("src/components/library/MyPapersPod.tsx::MyPapersPod");
     expect(keys).not.toContain("src/components/Marginalia.tsx::OverflowPill");
@@ -482,9 +484,19 @@ describe("menu surface — the primitive owns the container chrome", () => {
     // anchored census MINUS the entries whose own justification classifies them
     // away as non-menus. If that classification is deleted or the population is
     // narrowed back to `<MenuProvider>` mounts, this leg names it rather than
-    // letting leg 4 pass on an empty set.
+    // letting leg 4 pass on an empty set. Since task 2026-12-15-1845 drained
+    // the last real holdout (`FontPicker`) the population IS empty — so the
+    // leg pins the DERIVATION (census minus self-declared non-menus, exactly)
+    // over a census that is itself non-empty, not a member left unmigrated.
+    const census = censusBothSilos();
+    expect(census.length).toBeGreaterThan(0);
     const keys = handRolledMenus().map((h) => h.key);
-    expect(keys).toContain("src/components/FontPicker.tsx::FontPicker");
+    expect(keys).toEqual(
+      census.filter((h) => !isNotAnAnchoredMenu(h.key)).map((h) => h.key),
+    );
+    expect(census.map((h) => h.key)).toContain(
+      "src/components/editor-layout/split-with-code.tsx::SplitWithCode",
+    );
     // …and the non-menus really are excluded, or leg 4 would be demanding menu
     // chrome from a pane divider.
     expect(keys).not.toContain("src/components/editor-layout/split-with-code.tsx::SplitWithCode");
