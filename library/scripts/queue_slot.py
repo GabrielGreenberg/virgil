@@ -84,8 +84,9 @@ The contract, stated once:
    `queue-slot-parity.test.ts`.
 
 10. **Every request has a door — triage included** (task 1431). A `triage`
-   request has no citekey: the app files it as `_triage-<slug>.json`, the
-   slug derived from the dropped file's name (`triage_slot_filename`,
+   request has no citekey: the app files it as `_triage-<slug>-<hash>.json`,
+   derived from the dropped file's EXACT name — a readable slug plus a hash
+   that makes it injective (task 1838) — (`triage_slot_filename`,
    mirroring queue.ts `queueFilename`, pinned by `queue-slot-parity.test.ts`).
    `claim`/`retire --kind triage --file <unsorted filename>` address it, so a
    triage run touches only ITS request — never a glob over every pending
@@ -143,6 +144,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -180,7 +182,7 @@ SLOT_SUFFIX: dict[str, Optional[str]] = {
 LEGACY_BARE_SLOT_KINDS = ("authenticate",)
 
 # The one request kind with no citekey slot: a dropped file awaiting triage,
-# filed as `_triage-<slug>.json` (contract item 10). Mirrored by queue.ts.
+# filed as `_triage-<slug>-<hash>.json` (contract item 10). Mirrored by queue.ts.
 TRIAGE_KIND = "triage"
 TRIAGE_PREFIX = "_triage-"
 
@@ -331,15 +333,49 @@ def slot_filename(kind: str, citekey: str) -> str:
     return f"{citekey}{SLOT_SUFFIX[kind] or ''}.json"
 
 
+def _triage_slug(filename: Optional[str]) -> str:
+    """The readable part of a triage slot name: strip a `.pdf`/`.docx`
+    extension, collapse every run outside `[A-Za-z0-9_-]` to `-`, cap at 80.
+    NOT injective (`paper.pdf`/`paper.docx`, `Müller`/`Möller`), so it never
+    names a slot alone (task 1838)."""
+    slug = re.sub(r"\.(pdf|docx)\Z", "",
+                  unicodedata.normalize("NFC", filename or "unknown"), flags=re.IGNORECASE)
+    return re.sub(r"[^a-zA-Z0-9_-]+", "-", slug)[:80]
+
+
+def _triage_hash(filename: Optional[str]) -> str:
+    """32-bit FNV-1a over the UTF-8 bytes of the NFC-normalized filename, 8
+    lowercase hex digits — byte-for-byte queue.ts `triageFilenameHash`."""
+    h = 0x811C9DC5
+    for b in unicodedata.normalize("NFC", filename or "unknown").encode("utf-8"):
+        h ^= b
+        h = (h * 0x01000193) & 0xFFFFFFFF
+    return f"{h:08x}"
+
+
 def triage_slot_filename(filename: Optional[str]) -> str:
     """The queue filename of the triage request for the dropped file
     `filename` (its name in `unsorted/`) — byte-for-byte queue.ts
-    `queueFilename({kind: "triage", filename})`: strip a `.pdf`/`.docx`
-    extension, collapse every run outside `[A-Za-z0-9_-]` to `-`, cap at 80.
-    The result can never escape the queue folder (no `/`, no `..`)."""
-    slug = re.sub(r"\.(pdf|docx)\Z", "", filename or "unknown", flags=re.IGNORECASE)
-    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", slug)[:80]
-    return f"{TRIAGE_PREFIX}{slug}.json"
+    `triageSlotFilename`: `_triage-<slug>-<hash>.json`. The slug keeps it
+    readable; the hash of the EXACT name makes it injective, so two distinct
+    dropped files never share one request (task 1838). The result can never
+    escape the queue folder (no `/`, no `..`)."""
+    return f"{TRIAGE_PREFIX}{_triage_slug(filename)}-{_triage_hash(filename)}.json"
+
+
+def legacy_triage_slot_filename(filename: Optional[str]) -> str:
+    """The pre-1838 un-hashed spelling `_triage-<slug>.json` — READ ONLY, so
+    a request the app filed before the hash still has a door."""
+    return f"{TRIAGE_PREFIX}{_triage_slug(filename)}.json"
+
+
+def _names_file(entry: Optional[dict[str, Any]], filename: str) -> bool:
+    """Does a triage entry name exactly this dropped file? A slot whose entry
+    names ANOTHER file is not this file's request (task 1838)."""
+    got = entry.get("filename") if entry else None
+    return isinstance(got, str) and (
+        unicodedata.normalize("NFC", got) == unicodedata.normalize("NFC", filename)
+    )
 
 
 def request_path(
@@ -349,14 +385,23 @@ def request_path(
     """The file holding the LIVE request a skill addresses: by `filename`
     for a triage request (contract item 10), by `citekey` for every other
     kind (`find_request`). None when nothing live is there. `statuses`
-    widens "live" — `claim` passes `CLAIM_ADDRESS_STATUSES`."""
+    widens "live" — `claim` passes `CLAIM_ADDRESS_STATUSES`. A triage slot
+    answers only when its entry NAMES `filename` (task 1838); the legacy
+    un-hashed slot is read for the transition."""
     if normalize_kind(kind) == TRIAGE_KIND:
         if not filename:
             raise ValueError("a triage request is addressed by --file <unsorted filename>")
-        path = queue_dir(library) / triage_slot_filename(filename)
-        cur = _read(path) if path.exists() else None
-        if cur and cur.get("kind") == TRIAGE_KIND and cur.get("status") in statuses:
-            return path
+        qdir = queue_dir(library)
+        for name in (triage_slot_filename(filename), legacy_triage_slot_filename(filename)):
+            path = qdir / name
+            cur = _read(path) if path.exists() else None
+            if (
+                cur
+                and cur.get("kind") == TRIAGE_KIND
+                and cur.get("status") in statuses
+                and _names_file(cur, filename)
+            ):
+                return path
         return None
     if not citekey:
         raise ValueError(f"a {kind!r} request is addressed by --citekey")

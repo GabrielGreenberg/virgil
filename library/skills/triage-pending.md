@@ -302,7 +302,7 @@ directory).
      `triage-bib-cleanup-failed` — so a count of notifications is not a
      count of rows
    - closes each file's own **triage request** — the
-     `.virgil/queue/_triage-<slug>.json` the app filed when the file was
+     `.virgil/queue/_triage-<slug>-<hash>.json` the app filed when the file was
      dropped (task 1600). It claims it before the file's rows and, after,
      RETIRES it when the file has left `unsorted/` (moved, parked,
      deleted) or carries a never-triageable verdict (`unsupported-ext`),

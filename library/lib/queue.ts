@@ -239,20 +239,52 @@ export async function findQueuedRequest(
  *  has its own file, so two requests for one paper can never overwrite each
  *  other. Mirrors `SLOT_SUFFIX` in `library/scripts/queue_slot.py`, pinned by
  *  `queue-slot-parity.test.ts`. Triage entries live at
- *  `_triage-<slug>.json`. */
+ *  `triageSlotFilename(filename)`. */
 export function queueFilename(entry: QueueEntry): string {
-  if (entry.kind === "triage") {
-    const slug = (entry.filename ?? "unknown")
-      .replace(/\.(pdf|docx)$/i, "")
-      .replace(/[^a-zA-Z0-9_-]+/g, "-")
-      .slice(0, 80);
-    return `_triage-${slug}.json`;
-  }
+  if (entry.kind === "triage") return triageSlotFilename(entry.filename);
   if (!entry.citekey) {
     throw new Error("citekey required for non-triage queue entry");
   }
   const suffix = QUEUE_SLOT_SUFFIX[entry.kind];
   return `${entry.citekey}${suffix}.json`;
+}
+
+/** The readable part of a triage slot name: strip `.pdf`/`.docx`, collapse
+ *  every run outside `[A-Za-z0-9_-]` to `-`, cap at 80. NOT injective —
+ *  `paper.pdf`/`paper.docx`, `Müller`/`Möller` and long shared prefixes all
+ *  fold together — which is why it never names a slot on its own (task 1838).
+ *  NFC first, so one file's two normal forms share a slot. */
+function triageSlug(filename: string | undefined): string {
+  return (filename || "unknown")
+    .normalize("NFC")
+    .replace(/\.(pdf|docx)$/i, "")
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .slice(0, 80);
+}
+
+/** 32-bit FNV-1a over the UTF-8 bytes of the NFC-normalized filename, as 8
+ *  lowercase hex digits. Synchronous (a slot name is computed inline) and
+ *  trivially mirrored byte-for-byte by `queue_slot._triage_hash`. NFC because
+ *  macOS hands back the same name in either normal form, and one file must
+ *  have one slot. */
+export function triageFilenameHash(filename: string | undefined): string {
+  const bytes = new TextEncoder().encode((filename || "unknown").normalize("NFC"));
+  let h = 0x811c9dc5;
+  for (const b of bytes) {
+    h ^= b;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+/** The queue slot of the triage request for the dropped file `filename` (its
+ *  name in `unsorted/`): `_triage-<slug>-<hash>.json`. The slug keeps it
+ *  readable; the hash of the EXACT name makes it injective, so two distinct
+ *  dropped files never share — and never overwrite — one request (task
+ *  1838). Mirrors `queue_slot.triage_slot_filename`, pinned by
+ *  `queue-slot-parity.test.ts`. */
+export function triageSlotFilename(filename: string | undefined): string {
+  return `_triage-${triageSlug(filename)}-${triageFilenameHash(filename)}.json`;
 }
 
 /** kind → filename suffix after the citekey ("" = the bare slot). */
@@ -354,7 +386,16 @@ export async function dropUnsortedSource(
   file: File,
 ): Promise<{ unsortedFilename: string; queueFilename: string }> {
   const safe = sanitizeFilename(file.name);
-  const unsortedFilename = await writeUnique(root, SUBDIRS.unsorted, safe, file);
+  // A name is taken when unsorted/ holds it OR its triage slot is being
+  // worked (a same-named earlier drop mid-triage): choosing past both means
+  // the request below cannot be refused as busy after the file is written.
+  const unsortedFilename = await writeUnique(root, SUBDIRS.unsorted, safe, file, async (name) =>
+    isQueueEntryInFlight(
+      normalizeQueueEntry(
+        await readJsonFile<QueueEntry>(root, `${SUBDIRS.queue}/${triageSlotFilename(name)}`),
+      ),
+    ),
+  );
   const entry: QueueEntry = {
     kind: "triage",
     status: "requested",
@@ -362,7 +403,16 @@ export async function dropUnsortedSource(
     requestedAt: new Date().toISOString(),
     attempts: 0,
   };
-  const qf = await writeQueueEntry(root, entry);
+  let qf: string;
+  try {
+    qf = await writeQueueEntry(root, entry);
+  } catch (err) {
+    // A refusal that still slipped through (a claim landed between the
+    // check and the write): take the copy back out, so "not imported" is
+    // the truth rather than a file sitting in unsorted/ with no request.
+    await deleteFile(root, `${SUBDIRS.unsorted}/${unsortedFilename}`).catch(() => {});
+    throw err;
+  }
   return { unsortedFilename, queueFilename: qf };
 }
 
@@ -373,6 +423,7 @@ async function writeUnique(
   dirPath: string,
   desiredName: string,
   file: File,
+  alsoTaken?: (name: string) => Promise<boolean>,
 ): Promise<string> {
   const parts = dirPath.split("/").filter(Boolean);
   let cur: FileSystemDirectoryHandle = root;
@@ -384,7 +435,7 @@ async function writeUnique(
   const ext = dotIdx >= 0 ? desiredName.slice(dotIdx) : "";
   let attempt = 0;
   let name = desiredName;
-  while (await exists(cur, name)) {
+  while ((await exists(cur, name)) || (alsoTaken && (await alsoTaken(name)))) {
     attempt += 1;
     name = `${stem}-${attempt}${ext}`;
   }

@@ -112,7 +112,7 @@ writes `master.bib`, queues a request or mints a citekey.
 All paths below are relative to the library root (the current working
 directory).
 
-**This file's triage request** (`.virgil/queue/_triage-<slug>.json`, filed by
+**This file's triage request** (`.virgil/queue/_triage-<slug>-<hash>.json`, filed by
 the app when the file was dropped) **is `triage_apply.py`'s to close** (task
 1600): it claims the request before the file's row and, after, retires it when
 the file has left `unsorted/` (moved, parked) or releases it `failed` when the

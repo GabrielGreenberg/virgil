@@ -48,6 +48,8 @@ const TERMINALS: Record<string, string> = {
   "library/lib/queue.ts::migrateLegacyOccupant": QUEUE_WRITE,
   "library/lib/queue.ts::addPendingReview": QUEUE_WRITE,
   "library/lib/queue.ts::removePendingReview": QUEUE_WRITE,
+  "library/lib/queue.ts::dropUnsortedSource":
+    "a queue write (task 1838 reads the triage slot to pick a free name); useDropPdf catches every rejection into the per-file 'not imported' result",
   "library/lib/bib-edit.ts::cancelIndex": QUEUE_WRITE,
   "library/lib/bib-edit.ts::cancelPaperReview": QUEUE_WRITE,
   "library/lib/bib-edit.ts::cancelImportBib": QUEUE_WRITE,

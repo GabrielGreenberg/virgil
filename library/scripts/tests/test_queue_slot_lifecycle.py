@@ -802,12 +802,48 @@ def test_concurrent_add_under_the_lock_survives_a_removal(tmp_path):
 
 def test_triage_slot_filename_mirrors_queue_ts():
     f = queue_slot.triage_slot_filename
-    assert f("Smith 2020.PDF") == "_triage-Smith-2020.json"
-    assert f("a.docx") == "_triage-a.json"
-    assert f("notes.pdf.bib") == "_triage-notes-pdf-bib.json"
-    assert f("../../etc/passwd") == "_triage--etc-passwd.json"
-    assert f(None) == "_triage-unknown.json"
-    assert f("x" * 200 + ".pdf") == "_triage-" + "x" * 80 + ".json"
+    h = queue_slot._triage_hash
+    assert f("Smith 2020.PDF") == f"_triage-Smith-2020-{h('Smith 2020.PDF')}.json"
+    assert f("a.docx") == f"_triage-a-{h('a.docx')}.json"
+    assert f("notes.pdf.bib") == f"_triage-notes-pdf-bib-{h('notes.pdf.bib')}.json"
+    assert f("../../etc/passwd").startswith("_triage--etc-passwd-")
+    assert "/" not in f("../../etc/passwd")
+    assert f(None) == f"_triage-unknown-{h(None)}.json"
+    assert f("x" * 200 + ".pdf") == "_triage-" + "x" * 80 + f"-{h('x' * 200 + '.pdf')}.json"
+    # FNV-1a 32 known vectors (pin the algorithm, not just self-consistency).
+    assert h("") == h(None) == h("unknown")  # empty ≡ missing, as in queue.ts
+    assert h("a") == "e40c292c"
+
+
+def test_triage_slot_is_injective_over_colliding_names():
+    """task 1838: names whose readable slug folds together get distinct slots."""
+    f = queue_slot.triage_slot_filename
+    for a, b in [("paper.pdf", "paper.docx"),
+                 ("M\u00fcller 2019.pdf", "M\u00f6ller 2019.pdf"),
+                 ("y" * 90 + "1.pdf", "y" * 90 + "2.pdf")]:
+        assert queue_slot._triage_slug(a) == queue_slot._triage_slug(b)
+        assert f(a) != f(b), (a, b)
+    # One file, one slot — whichever Unicode normal form the OS hands back.
+    assert f("M\u00fcller.pdf") == f("Mu\u0308ller.pdf")
+
+
+def test_triage_request_path_refuses_a_slot_naming_another_file(tmp_path):
+    """task 1838: a slot whose entry names ANOTHER file is not this file's."""
+    q = _qdir(tmp_path)
+    _put(q / queue_slot.triage_slot_filename("a.pdf"), kind="triage", status="requested",
+         filename="a.docx", requestedAt="x", attempts=0)
+    _put(q / queue_slot.legacy_triage_slot_filename("a.pdf"), kind="triage",
+         status="requested", filename="a.docx", requestedAt="x", attempts=0)
+    assert queue_slot.request_path(tmp_path, "triage", filename="a.pdf") is None
+
+
+def test_triage_request_path_reads_the_legacy_unhashed_slot(tmp_path):
+    q = _qdir(tmp_path)
+    legacy = q / queue_slot.legacy_triage_slot_filename("Smith 2020.pdf")
+    assert legacy.name == "_triage-Smith-2020.json"
+    _put(legacy, kind="triage", status="requested", filename="Smith 2020.pdf",
+         requestedAt="x", attempts=0)
+    assert queue_slot.request_path(tmp_path, "triage", filename="Smith 2020.pdf") == legacy
 
 
 def _triage_stub(q: Path, name: str, requested_at: str = "2026-09-01T00:00:00Z") -> Path:
@@ -974,7 +1010,7 @@ def test_release_triage_by_file(tmp_path, capsys):
     _as_library(tmp_path)
     capsys.readouterr()
     slot = q / queue_slot.triage_slot_filename("a.pdf")
-    _put(slot, kind="triage", status="requested", file="a.pdf",
+    _put(slot, kind="triage", status="requested", filename="a.pdf",
          requestedAt="x", attempts=0)
     assert _cli(["claim", "--kind", "triage", "--file", "a.pdf",
                  "--library", str(tmp_path)]) == 0
