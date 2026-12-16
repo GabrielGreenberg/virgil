@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getLibraryHandle, queryReadWritePermission } from "@library/lib/library-folder";
+import { sameLibraryFolder } from "@library/lib/folder-identity";
 import { useDiskLibraries } from "@library/hooks/useDiskLibraries";
 import {
   CENTRAL_LIBRARY_ID,
@@ -34,26 +35,39 @@ const CENTRAL_LIBRARY: Library = {
  */
 export function useLibraryRegistry(): Map<string, Library> {
   const [handle, setHandle] = useState<FileSystemDirectoryHandle | null>(null);
+  const handleRef = useRef(handle);
+  handleRef.current = handle;
 
   // Fetch the stored FSA handle on mount. Re-fetch on
   // REGISTRY_CHANGED_EVENT in case the user picked a different folder
   // mid-session (the picker dispatches the event on every successful
   // pick via the disk-libraries hook's fan-out).
+  //
+  // Task 1841: fetches overlap (focus + REGISTRY_CHANGED fire together), so
+  // each is SEQUENCED — only the latest may commit, an older one landing
+  // last can't resurrect a superseded folder. And every IndexedDB read
+  // yields a fresh structured-clone handle: when it names the folder we
+  // already hold, the held object is kept, so useDiskLibraries (keyed on
+  // the handle) doesn't re-run a full reload on every window focus.
   useEffect(() => {
     let cancelled = false;
+    let seq = 0;
     const fetchHandle = async () => {
+      const mine = ++seq;
+      const live = () => !cancelled && mine === seq;
+      let next: FileSystemDirectoryHandle | null = null;
       try {
         const h = await getLibraryHandle();
-        if (!h) {
-          if (!cancelled) setHandle(null);
-          return;
-        }
-        const perm = await queryReadWritePermission(h);
-        if (cancelled) return;
-        setHandle(perm === "granted" ? h : null);
+        if (h && (await queryReadWritePermission(h)) === "granted") next = h;
       } catch {
-        if (!cancelled) setHandle(null);
+        next = null;
       }
+      if (!live()) return;
+      const held = handleRef.current;
+      // Same folder → keep the held handle's identity (no state change).
+      if (next && held && (await sameLibraryFolder(held, next))) return;
+      if (!live()) return;
+      setHandle(next);
     };
     void fetchHandle();
     const onChange = () => void fetchHandle();

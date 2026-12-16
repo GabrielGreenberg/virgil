@@ -22,6 +22,7 @@
 // the gate whose button was clicked.
 
 import { useEffect, useSyncExternalStore } from "react";
+import { sameLibraryFolder } from "@library/lib/folder-identity";
 import {
   getLibraryHandle,
   pickLibraryFolder,
@@ -117,17 +118,8 @@ function stamp(): void {
 
 /** Same directory? Keeps the published handle's IDENTITY stable across
  *  re-resolves, so consumers keyed on it (queue/catalog adopters, effects)
- *  don't churn when nothing actually moved. The dev handle has no
- *  `isSameEntry`; there is exactly one dev root, so its name decides. */
-async function sameRoot(a: FileSystemDirectoryHandle, b: FileSystemDirectoryHandle): Promise<boolean> {
-  if (a === b) return true;
-  try {
-    if (typeof a.isSameEntry === "function") return await a.isSameEntry(b);
-  } catch {
-    return false;
-  }
-  return a.name === b.name;
-}
+ *  don't churn when nothing actually moved. One owner: folder-identity.ts. */
+const sameRoot = sameLibraryFolder;
 
 async function stableHandle(handle: FileSystemDirectoryHandle): Promise<FileSystemDirectoryHandle> {
   const cur = snapshot.state;

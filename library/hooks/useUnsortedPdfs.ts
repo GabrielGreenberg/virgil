@@ -27,8 +27,16 @@ export function useUnsortedPdfs(handle: FileSystemDirectoryHandle | null) {
     setFiles(next);
   }, []);
 
+  // The folder this hook currently lists (task 1841). A listing is a
+  // multi-await read; one that started against folder A and resolves after
+  // the user picked folder B must not commit A's rows into B. A reload
+  // commits only if the handle it listed is still the live one.
+  const liveHandleRef = useRef(handle);
+  liveHandleRef.current = handle;
+
   const reload = useCallback(async () => {
     if (!handle) return;
+    const stale = () => liveHandleRef.current !== handle;
     // A faulted listing (task 1210) is "unknown", not "empty": keep the
     // last-good names and say so once per episode — never an unhandled
     // rejection from the 6 s poll's `void reload()`.
@@ -36,9 +44,11 @@ export function useUnsortedPdfs(handle: FileSystemDirectoryHandle | null) {
     try {
       entries = await listDir(handle, UNSORTED_PATH);
     } catch (err) {
+      if (stale()) return;
       faultRef.current.fail(err);
       return;
     }
+    if (stale()) return;
     faultRef.current.ok();
     if (!entries) {
       commitNames([]);
@@ -71,6 +81,7 @@ export function useUnsortedPdfs(handle: FileSystemDirectoryHandle | null) {
         }
       }),
     );
+    if (stale()) return;
     withMtime.sort((a, b) => b.mtime - a.mtime);
     commitNames(withMtime.map((e) => e.name));
   }, [handle, commitNames]);
