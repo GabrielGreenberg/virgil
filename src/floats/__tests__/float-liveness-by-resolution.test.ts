@@ -113,13 +113,52 @@ describe("float liveness by resolution (task 1718)", () => {
     expect(h.state.rects.has(cardPopKey("highlight", "n1"))).toBe(true);
   });
 
-  it("text-object keys and kinds without authority (bib) are never judged", () => {
+  it("text-object keys are never judged; a kind without authority is never judged", () => {
     const tok = "float:textobject:paragraph:p1";
     const bib = cardPopKey("bib", "smith2020");
     const h = harness([tok, bib], []);
-    h.authority.add("note");
+    h.authority.add("note"); // bib's `.bib` view not authoritative yet
     expect(h.pass()).toEqual([]);
     expect(h.state.keys).toEqual([tok, bib]);
+  });
+
+  it("bib (task 1850): an entry that leaves the authoritative .bib view closes its float; before the view loads it is kept", () => {
+    const bib = cardPopKey("bib", "smith2020");
+    const h = harness([bib], [bib]);
+    expect(h.pass()).toEqual([]); // not yet loaded — kept
+    h.authority.add("bib"); // the `.bib` read landed
+    expect(h.pass()).toEqual([]);
+    h.liveSet.delete(bib); // sync-bib-to-library / apply-bib-edit removed it
+    expect(h.pass()).toEqual([{ type: "close", key: bib }]);
+    expect(h.state.keys).toEqual([]);
+    h.liveSet.add(bib); // an entry with that key returns: no pop-back
+    expect(h.pass()).toEqual([]);
+    expect(h.state.keys).toEqual([]);
+  });
+
+  it("bib (task 1850): a rename's in-flight preview is not authority — the cascade's remap lands first, nothing closes", () => {
+    const oldK = cardPopKey("bib", "smith2020");
+    const newK = cardPopKey("bib", "smith2020a");
+    const h = harness([oldK], [oldK]);
+    h.authority.add("bib");
+    h.pass();
+    // Optimistic preview: the view already says the new key; the write is in
+    // flight, so `bibAuthoritative` is false.
+    h.liveSet.delete(oldK);
+    h.liveSet.add(newK);
+    h.authority.delete("bib");
+    expect(h.pass()).toEqual([]);
+    // The write lands → the rename cascade re-points the float, then the
+    // hold releases.
+    h.state.keys = h.state.keys.map((k) => (k === oldK ? newK : k));
+    h.authority.add("bib");
+    expect(h.pass()).toEqual([]);
+    expect(h.state.keys).toEqual([newK]);
+  });
+
+  it("bib (task 1850): the pane judges bib on the .bib view's own authority", () => {
+    const src = readFileSync(join(process.cwd(), "src/components/EditorPane.tsx"), "utf8");
+    expect(src).toMatch(/case "bib":\s*return citationsHook\.bibAuthoritative;/);
   });
 
   it("an errored sidecar is not authority: the pane gates every kind on loaded && !loadError", () => {

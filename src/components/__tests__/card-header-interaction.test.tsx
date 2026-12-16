@@ -134,7 +134,7 @@ describe("no docked pop-out button — drag-lift only (backlog #18)", () => {
 
   it("popped: keeps the close X (task 1719: named Close, not Dock)", () => {
     renderPanelCard({ isPoppedOut: true, onTogglePopout: vi.fn() });
-    expect(screen.getByLabelText("Close card")).toBeTruthy();
+    expect(screen.getByLabelText("Close note")).toBeTruthy();
   });
 });
 

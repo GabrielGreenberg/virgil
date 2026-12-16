@@ -106,6 +106,7 @@ export const CITATIONS_INERT: CitationsHook = {
   citations: _emptyArr,
   loaded: false,
   loadError: false,
+  bibAuthoritative: false,
   bibPath: "",
   citationStyle: "apa",
   bibPackage: DEFAULT_BIB_FAMILY,
@@ -237,6 +238,28 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
   // only — the authoritative text — never from a snapshot serialized here.
   const [bibEntries, setBibEntries] = useState<BibEntry[]>([]);
   const [bibRaw, setBibRaw] = useState("");
+  // The `.bib` view's AUTHORITY (task 1850) — the pair every card sidecar hook
+  // exposes as `loaded`/`loadError`, for the file this hook reads outside the
+  // persistent-state factory. The float-liveness scrub (task 1718) judges a
+  // `bib` float key only while the view is (a) hydrated for THIS doc by a read
+  // or a publish that succeeded, and (b) not an optimistic PREVIEW: while a
+  // write is in flight `bibEntries` holds what the mutator hopes will land —
+  // a renamed entry already under its new key, before the rename cascade has
+  // re-pointed the float — so absence in it proves nothing yet.
+  const [bibLoad, setBibLoad] = useState<{ docId: string; error: boolean } | null>(null);
+  const [bibWritesInFlight, setBibWritesInFlight] = useState(0);
+  const holdBibAuthority = useCallback(() => {
+    setBibWritesInFlight((n) => n + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      setBibWritesInFlight((n) => Math.max(0, n - 1));
+    };
+  }, []);
+  const bibLoaded = bibLoad !== null && bibLoad.docId === docId;
+  const bibLoadError = bibLoaded && bibLoad.error;
+  const bibAuthoritative = bibLoaded && !bibLoadError && bibWritesInFlight === 0;
   const bibEntriesRef = useRef(bibEntries);
   useEffect(() => {
     bibEntriesRef.current = bibEntries;
@@ -314,9 +337,9 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
   const bibTicket = useRef(0);
   const adoptedBibTicket = useRef(0);
 
-  const refreshBib = useCallback((id: string) => {
+  const refreshBib = useCallback((id: string): Promise<void> => {
     const ticket = ++bibTicket.current;
-    readBib(id)
+    return readBib(id)
       .then((data) => {
         if (docRef.current !== id) return;
         // SEED the detected family into the view even from a superseded read:
@@ -326,6 +349,7 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
         setDetected({ docId: id, family: asBibFamily(data.detectedPackage) });
         if (adoptedBibTicket.current > ticket) return;
         adoptedBibTicket.current = ticket;
+        setBibLoad({ docId: id, error: false });
         setBibRaw(data.bibText || "");
         if (data.bibText) {
           try {
@@ -339,6 +363,9 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
       })
       .catch((e) => {
         console.warn(`readBib failed for ${id}:`, e);
+        // A failed read leaves the view standing as whatever it was — not
+        // evidence of what the file holds (task 1850).
+        if (docRef.current === id) setBibLoad({ docId: id, error: true });
       });
   }, []);
 
@@ -367,6 +394,7 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
       if (detail?.docId && detail.docId !== id) return;
       if (detail?.bibText !== undefined && detail.entries) {
         adoptedBibTicket.current = ++bibTicket.current;
+        setBibLoad({ docId: id, error: false });
         setBibRaw(detail.bibText);
         setBibEntries(detail.entries);
         return;
@@ -394,6 +422,9 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
         const next = mutate(prev);
         return Array.isArray(next) ? next : prev;
       });
+      // The view is a PREVIEW until the write answers — and, when it did not
+      // land, until the re-read below has replaced the phantom (task 1850).
+      const release = holdBibAuthority();
       return mutateProjectBib(docId, mutate).then((result) => {
         // A write that did not LAND left the file without the edit, while the
         // preview above still shows it — and nothing else would ever correct
@@ -413,12 +444,17 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
           docRef.current === docId &&
           docId
         ) {
-          refreshBib(docId);
+          void refreshBib(docId).finally(release);
+        } else {
+          release();
         }
         return result;
+      }, (err: unknown) => {
+        release();
+        throw err;
       });
     },
-    [docId, refreshBib],
+    [docId, refreshBib, holdBibAuthority],
   );
 
   const addCitation = useCallback(
@@ -708,6 +744,12 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
       // 1511) — the rename fan-out asks of them whether a case-variant cite
       // named the renamed entry or an exact-case twin of it.
       let bibKeys: readonly string[] = [];
+      // A rename's float re-point rides the cascade below, AFTER the write
+      // lands; until it has run, the view already says `newKey` while the
+      // float still says `oldKey`. Hold the bib authority across that gap so
+      // the liveness scrub never reads it as a vanished entry (task 1850).
+      const release = holdBibAuthority();
+      let reconciling: Promise<void> | null = null;
       return runBibMutation((prev) => {
         conflict = null;
         let refused: BibRefusal | null = null;
@@ -744,7 +786,7 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
         if (conflict) {
           // The view may have taken the edit optimistically (it had not yet
           // seen the other writer's change); only the file is truth now.
-          if (docRef.current === docId && docId) refreshBib(docId);
+          if (docRef.current === docId && docId) reconciling = refreshBib(docId);
           return { kind: "conflict", reason: conflict };
         }
         if (oldKey === newKey) return result; // a pure retype/field save moves no identity
@@ -769,9 +811,19 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
           renameCitekeyChange({ uid, oldKey, newKey, newType, bibKeys }),
         );
         return result;
-      });
+      }).then(
+        (r) => {
+          // A conflict's re-read replaces the preview; hold until it has.
+          void (reconciling ?? Promise.resolve()).finally(release);
+          return r;
+        },
+        (err: unknown) => {
+          release();
+          throw err;
+        },
+      );
     },
-    [runBibMutation, rewriteCitationRefs, identityCascade, docId, refreshBib],
+    [runBibMutation, rewriteCitationRefs, identityCascade, docId, refreshBib, holdBibAuthority],
   );
 
   /**
@@ -1040,6 +1092,8 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
       // without error — the same pair every card sidecar hook exposes.
       loaded,
       loadError,
+      // The `.bib` view's authority for the liveness scrub (task 1850).
+      bibAuthoritative,
       bibPath: state.bibPath,
       citationStyle: state.citationStyle,
       bibPackage,
@@ -1071,6 +1125,7 @@ export function useCitations(docId: string | null, pristine?: PristineKindApi | 
       state.citations,
       loaded,
       loadError,
+      bibAuthoritative,
       state.bibPath,
       state.citationStyle,
       bibPackage,

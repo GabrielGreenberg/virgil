@@ -79,7 +79,7 @@ import { useTrailingClickGuard } from "@/hooks/useTrailingClickGuard";
 import { pulseCardLiftTarget, setCardLiftHandoff } from "./card-lift";
 import { liftSpawnRect } from "@/floats/float-policy";
 import { pressFromInteractiveControl, isEditableEventTarget } from "@/lib/drag-blocklist";
-import { cardEmptySentinel, cardTypeLabel } from "@/panels/panel-registry";
+import { cardEmptySentinel, cardKindNoun, cardTypeLabel } from "@/panels/panel-registry";
 import type { CardKind } from "@/panels/_shared/types";
 import type { CardRemoveVerb } from "@/cards/types";
 import { useCompressedLines } from "./editor-layout/contexts/card-display";
@@ -2947,6 +2947,9 @@ export const PanelCard = forwardRef<HTMLDivElement, PanelCardProps>(function Pan
   // `EditableCard`, and the executor to `usePanelCardTryDelete` — all three read
   // {@link useCardDeleteAllowed}.
   const deleteAllowed = useCardDeleteAllowed(kind);
+  // The popped X names what it closes (task 1719's "Close <noun>"; task 1850:
+  // this shell's two X's — the bib float's included — had kept "Close card").
+  const closeNoun = kind != null ? cardKindNoun(kind, 1) : undefined;
   // ── The Delete key rides the trash (task 976) ─────────────────────
   // A card that offers a trash button offers the Delete/Backspace key on the
   // SAME thunk, armed HERE rather than by each kind — so a card cannot have one
@@ -3443,7 +3446,7 @@ export const PanelCard = forwardRef<HTMLDivElement, PanelCardProps>(function Pan
                 door, task 1719). Docked cards show NO pop-out button (ratified 2026-06-11) — the header drag-lift is
                 the only pop-out path. */}
             {onTogglePopout && isPoppedOut && (
-              <CardCloseButton onClose={onTogglePopout} />
+              <CardCloseButton onClose={onTogglePopout} labelNoun={closeNoun} />
             )}
           </div>
           {/* `display:contents` keeps the body id resolvable for the chevron's
@@ -3463,7 +3466,7 @@ export const PanelCard = forwardRef<HTMLDivElement, PanelCardProps>(function Pan
               // never a hand-halved box size (task 2026-10-23-1249).
               style={{ top: "calc(var(--pc-header-h, 24px) / 2 - var(--iconbtn-sm) / 2)" }}
             >
-              <CardCloseButton onClose={onTogglePopout} />
+              <CardCloseButton onClose={onTogglePopout} labelNoun={closeNoun} />
             </div>
           )}
         </>

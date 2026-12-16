@@ -92,7 +92,24 @@ describe("one float close door (task 1719)", () => {
         <div>body</div>
       </PanelCard>,
     );
-    assertCloseDoor("Close card", onTogglePopout);
+    assertCloseDoor("Close note", onTogglePopout);
+  });
+
+  it("the bib float's X is named for its noun, never \"Close card\" (task 1850)", () => {
+    const onTogglePopout = vi.fn();
+    render(
+      <PanelCard
+        theme={CARD_THEMES.bib}
+        selected={false}
+        kind="bib"
+        isPoppedOut
+        onTogglePopout={onTogglePopout}
+      >
+        <div>body</div>
+      </PanelCard>,
+    );
+    assertCloseDoor("Close bibliography entry", onTogglePopout);
+    expect(screen.queryByRole("button", { name: "Close card" })).toBeNull();
   });
 
   it("CENSUS: no hand-inlined glyph string and no popout/dock variant survives", () => {
@@ -113,5 +130,13 @@ describe("one float close door (task 1719)", () => {
       readFileSync(join(REPO_ROOT, "src/floats/FloatChrome.tsx"), "utf8"),
     );
     expect(chrome).toMatch(/<CardCloseButton\b/);
+    // CENSUS (task 1850): every X names what it closes — a `<CardCloseButton`
+    // without a `labelNoun` falls back to "Close card".
+    for (const rel of ["src/components/panel-primitives.tsx", "src/floats/FloatChrome.tsx"]) {
+      const src = commentsStripped(readFileSync(join(REPO_ROOT, rel), "utf8"));
+      const sites = [...src.matchAll(/<CardCloseButton\b[^>]*>/g)].map((m) => m[0]);
+      expect(sites.length, rel).toBeGreaterThan(0);
+      for (const site of sites) expect(site, rel).toMatch(/\blabelNoun=/);
+    }
   });
 });

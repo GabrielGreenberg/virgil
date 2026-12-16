@@ -6141,8 +6141,10 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
   // code-view removal of a footnote/citation atom, a reload over a gone card —
   // and follows a morph by remap. Per-kind AUTHORITY below: a kind is judged
   // only once every source its float builder reads has loaded without error
-  // (`floatCollectionsAuthoritative`); `bib` has no load signal and is never
-  // judged. See `src/floats/float-liveness.ts` for the ledger rule.
+  // (`floatCollectionsAuthoritative`); `bib` is judged on the `.bib` view's
+  // own authority (task 1850: hydrated for this doc, no read error, no write
+  // in flight — a rename re-points its float by remap once it lands). See
+  // `src/floats/float-liveness.ts` for the ledger rule.
   const editorContentReady = !!editor && docContentReady;
   const floatCollectionsAuthoritative = useCallback(
     (kind: CardKind): boolean => {
@@ -6170,6 +6172,8 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
           return editorContentReady && ok(citationsHook);
         case "example":
           return editorContentReady;
+        case "bib":
+          return citationsHook.bibAuthoritative;
         default:
           return false;
       }
@@ -6184,6 +6188,7 @@ const EditorPane = memo(forwardRef<EditorHandle, EditorPaneProps>(function Edito
       archiveHook.loaded, archiveHook.loadError,
       footnotesHook.loaded, footnotesHook.loadError,
       citationsHook.loaded, citationsHook.loadError,
+      citationsHook.bibAuthoritative,
       editorContentReady,
     ],
   );
