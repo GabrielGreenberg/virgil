@@ -39,38 +39,44 @@ const anchorRect = {
   toJSON: () => ({}),
 } as DOMRect;
 
-function setupMath(latex = "x^2") {
+function setupMath(latex = "x^2", trackAnchor: () => DOMRect | null = () => null) {
   const onSave = vi.fn();
   const onClose = vi.fn();
+  const returnFocus = vi.fn();
   render(
     <NodeEditPopover
       family="math"
       kind="inline"
       value={latex}
       anchorRect={anchorRect}
+      trackAnchor={trackAnchor}
+      returnFocus={returnFocus}
       onSave={onSave}
       onClose={onClose}
     />,
   );
   const textarea = screen.getByRole("textbox", { hidden: true }) as HTMLTextAreaElement;
-  return { onSave, onClose, textarea };
+  return { onSave, onClose, returnFocus, textarea };
 }
 
 function setupFigure(raw: string, kind = "graphicsBlock") {
   const onSave = vi.fn();
   const onClose = vi.fn();
+  const returnFocus = vi.fn();
   render(
     <NodeEditPopover
       family="figure"
       kind={kind}
       value={raw}
       anchorRect={anchorRect}
+      trackAnchor={() => null}
+      returnFocus={returnFocus}
       onSave={onSave}
       onClose={onClose}
     />,
   );
   const textarea = screen.getByRole("textbox", { hidden: true }) as HTMLTextAreaElement;
-  return { onSave, onClose, textarea };
+  return { onSave, onClose, returnFocus, textarea };
 }
 
 // The click-outside listener is attached inside a requestAnimationFrame; flush
@@ -239,5 +245,80 @@ describe("NodeEditPopover — every outside press commits (task 1705)", () => {
     fireEvent.mouseDown(textarea);
     expect(onSave).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+// Task 1843 — NodeEditPopover sits outside the menu family's contracts, so it
+// pins them itself: (1) the anchor is LIVE — a scroll re-reads `trackAnchor`
+// and the fixed-position popover follows its formula; (2) focus RETURNS to the
+// owning editor on the keyboard / in-popover endings, never on a click-away.
+describe("NodeEditPopover — live anchor + focus return (task 1843)", () => {
+  const rectAt = (top: number) =>
+    ({ left: 100, top, bottom: top + 20, right: 140, width: 40, height: 20, x: 100, y: top, toJSON: () => ({}) }) as DOMRect;
+
+  it("a scroll re-reads trackAnchor and the popover follows its node", async () => {
+    let top = 100;
+    const track = vi.fn(() => rectAt(top));
+    setupMath("x^2", track);
+    await flushRaf();
+    const pop = document.querySelector(".math-popover") as HTMLElement;
+    const before = pop.style.top;
+    track.mockClear();
+    top = 300;
+    await act(async () => {
+      window.dispatchEvent(new Event("scroll"));
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(track).toHaveBeenCalled();
+    expect(pop.style.top).not.toBe(before);
+  });
+
+  it("Enter-commit returns focus to the owning editor", async () => {
+    const { returnFocus, onClose, textarea } = setupMath("x^2");
+    await flushRaf();
+    textarea.focus();
+    fireEvent.change(textarea, { target: { value: "y" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(returnFocus).toHaveBeenCalledTimes(1);
+    // …and BEFORE the host unmounts the field (no <body> frame between).
+    expect(returnFocus.mock.invocationCallOrder[0]).toBeLessThan(onClose.mock.invocationCallOrder[0]);
+  });
+
+  it("Escape-cancel returns focus (math and figure)", async () => {
+    const m = setupMath("x^2");
+    await flushRaf();
+    m.textarea.focus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(m.returnFocus).toHaveBeenCalledTimes(1);
+    cleanup();
+    const f = setupFigure("\\includegraphics{a}");
+    await flushRaf();
+    f.textarea.focus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(f.returnFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it("a click-away commit does NOT steal focus from what was clicked", async () => {
+    const { returnFocus, onSave, textarea } = setupMath("x^2");
+    await flushRaf();
+    textarea.focus();
+    fireEvent.change(textarea, { target: { value: "z" } });
+    fireEvent.pointerDown(document.body);
+    expect(onSave).toHaveBeenCalledWith("z");
+    expect(returnFocus).not.toHaveBeenCalled();
+  });
+
+  it("does not steal focus that already left the popover", async () => {
+    const { returnFocus } = setupMath("x^2");
+    await flushRaf();
+    const other = document.createElement("input");
+    document.body.appendChild(other);
+    try {
+      other.focus();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(returnFocus).not.toHaveBeenCalled();
+    } finally {
+      other.remove();
+    }
   });
 });

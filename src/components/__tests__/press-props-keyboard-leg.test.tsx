@@ -202,7 +202,7 @@ describe("member 3 — the math popover's Cancel", () => {
     const onClose = vi.fn();
     const rect = { left: 0, top: 0, bottom: 20, right: 40, width: 40, height: 20, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     render(
-      <NodeEditPopover family="math" kind="inline" value="x^2" anchorRect={rect} onSave={onSave} onClose={onClose} />,
+      <NodeEditPopover family="math" kind="inline" value="x^2" anchorRect={rect} trackAnchor={() => null} returnFocus={() => {}} onSave={onSave} onClose={onClose} />,
     );
     const textarea = screen.getByRole("textbox", { hidden: true });
     fireEvent.change(textarea, { target: { value: "discarded" } });

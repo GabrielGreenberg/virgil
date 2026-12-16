@@ -177,6 +177,7 @@ import type { AtomCreateSession } from "@/lib/actions/atom-create";
 import { runEditorAction, getActiveMainEditor } from "@/lib/actions/editor-actions-bridge";
 import { handleTimelineUndoKey } from "@/lib/tiptap/timeline-undo-key";
 import { insertInlineAtom } from "@/lib/tiptap/insert-inline-atom";
+import { refocusEditor } from "@/lib/tiptap/refocus-editor";
 import { applyMathEdit, type ActiveMath } from "@/lib/tiptap/atom-edit-target";
 import { CARD_ATOM_DOM_SELECTOR } from "@/lib/tiptap/atom-registry";
 import { serializeCiteCommand } from "@/lib/bib-parser";
@@ -1133,6 +1134,16 @@ export default function EditorLayout() {
   useEffect(
     () => (activeFigureAt ? () => activeFigureAt.dispose() : undefined),
     [activeFigureAt],
+  );
+  // Live anchors for the math / figure edit popovers (task 1843) — the same
+  // shape as `activeRefAnchor`: the popover follows its node on scroll.
+  const activeMathAnchor = useMemo(
+    () => (activeMath ? nodeAnchor(activeMath.editor, activeMath.at.get) : undefined),
+    [activeMath],
+  );
+  const activeFigureAnchor = useMemo(
+    () => (activeFigure ? nodeAnchor(activeFigure.editor, activeFigure.at.get) : undefined),
+    [activeFigure],
   );
   // NOTE (CHIP 4a-ii): EditorLayout's own `pendingCitationCreate` /
   // `pendingCitationMode` state was consumed ONLY by the now-removed
@@ -3355,6 +3366,8 @@ export default function EditorLayout() {
           kind={activeMath.kind}
           value={activeMath.latex}
           anchorRect={activeMath.rect}
+          trackAnchor={activeMathAnchor!}
+          returnFocus={() => refocusEditor(activeMath.editor)}
           onSave={(newLatex) => handleMathSave(activeMath, newLatex)}
           onClose={() => setActiveMath(null)}
         />
@@ -3365,6 +3378,8 @@ export default function EditorLayout() {
           kind={activeFigure.kind}
           value={activeFigure.raw}
           anchorRect={activeFigure.rect}
+          trackAnchor={activeFigureAnchor!}
+          returnFocus={() => refocusEditor(activeFigure.editor)}
           onSave={(newText) => handleFigureSave(activeFigure, newText)}
           onClose={() => setActiveFigure(null)}
         />
