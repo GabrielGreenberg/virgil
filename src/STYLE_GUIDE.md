@@ -135,7 +135,8 @@ Two rules the family carries:
   would keep the file count while claiming to reduce it. What the user gets
   instead is the check they can actually make: the confirm NAMES every file
   before it deletes, and names how many it is deliberately leaving alone. The
-  PILL stays warm-amber (it is still a warning about the folder); the CONFIRM's
+  PILL wears the `info` tone, the informational amber (it is a notice about the
+  folder, never an alarm about the document); the CONFIRM's
   primary action is `tone="danger"`, because the delete itself is irreversible
   from the user's side — which by task 389's rule cues Cancel.
 
@@ -191,9 +192,13 @@ Two rules the family carries:
   it LOUD is that it is present at all, that it names the cause in the user's
   own words, and that its glyph BREATHES — an opacity-only keyframe
   (`.cowork-pen-pulse`, opted in under `prefers-reduced-motion: no-preference`,
-  the shape `.omni-entry-slide` already uses). It is the only badge in the bar
-  that animates, and that is the distinction it is carrying: every other one
-  reports something that has already happened. It offers no dismiss, for the
+  the shape `.omni-entry-slide` already uses). It is the only bar badge whose
+  glyph BREATHES, and that is the distinction it is carrying: the posture is
+  held by someone else, for now. The one other moving glyph in the bar is the
+  compile chip's spinner (`animate-spin`, `CompileStatusChip`) — a progress
+  indicator for work the user started, under the reduced-motion exemption for
+  spinners (§ reduced motion below), not an opt-in animation; every other
+  badge reports something that has already happened. It offers no dismiss, for the
   reason the preservation notice gives — a dismiss would hide the explanation
   while the read-only posture stood — and needs none, because it disappears on
   its own.

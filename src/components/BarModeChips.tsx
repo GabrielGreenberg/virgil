@@ -18,6 +18,17 @@ import { useBarStatusVisible } from "@/hooks/useBarStatusVisible";
 import { useZenMode } from "@/hooks/useZenMode";
 import { BarStatusPill } from "@/components/status/BarStatusPill";
 import { useCollabContext } from "@/hooks/useCollab";
+import { ICON_STROKE } from "@/components/icons/icon-stroke";
+
+/** Focus view's glyph: a viewfinder — four corner brackets framing a point. */
+function FocusViewIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3" />
+      <circle cx="8" cy="8" r="1.5" />
+    </svg>
+  );
+}
 
 /** Focus view is on — click to turn it off. */
 function FocusViewChipImpl({ active, onExit }: { active: boolean; onExit: () => void }) {
@@ -27,6 +38,7 @@ function FocusViewChipImpl({ active, onExit }: { active: boolean; onExit: () => 
   return (
     <BarStatusPill
       tone="mode"
+      glyph={<FocusViewIcon />}
       label="Focus view"
       ariaLabel="Focus view — click to turn it off"
       hint="Exit focus view"
@@ -66,6 +78,15 @@ function HelperModeChipImpl({ on, onExit }: { on: boolean; onExit: () => void })
 }
 export const HelperModeChip = memo(HelperModeChipImpl);
 
+/** Zen's glyph: a crescent moon (the quiet mode). */
+function ZenIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M13 9.6A5.5 5.5 0 1 1 6.4 3a4.4 4.4 0 0 0 6.6 6.6z" />
+    </svg>
+  );
+}
+
 /**
  * Zen is on — click to turn it off (task 1552). Zen strips the bar to this
  * chip, so unlike the other modes it shows IN zen; it reads the zen store
@@ -78,6 +99,7 @@ function ZenModeChipImpl({ onExit }: { onExit: () => void }) {
   return (
     <BarStatusPill
       tone="mode"
+      glyph={<ZenIcon />}
       label="Zen"
       ariaLabel="Zen mode — click to turn it off"
       hint="Exit zen mode"

@@ -53,8 +53,13 @@ function SkillSyncControls({ error, onResync, onDismissError }: Props) {
   }
   const label = error.permission ? "Skill sync needs permission" : "Skill sync failed";
   return (
+    // `warning`, not `danger` (task 2026-12-16-1853): danger is reserved for
+    // the two states in which the user's work is on no disk (STYLE_GUIDE →
+    // tone table) and speaks as an assertive alert. A failed skill sync leaves
+    // the paper untouched — the cowork commands are stale and need a retry,
+    // a user action — so it is a warning, announced politely.
     <BarStatusPill
-      tone="danger"
+      tone="warning"
       glyph={<WarnIcon />}
       label={label}
       ariaLabel={label}

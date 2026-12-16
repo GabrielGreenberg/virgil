@@ -42,6 +42,9 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
 
 afterEach(cleanup);
 
+/** A stand-in stroke glyph: a non-widget pill must state one (task 2026-12-16-1853). */
+const G = <svg />;
+
 describe("BarStatusPill · the contract", () => {
   const EXPECTED: Record<BarStatusTone, { role: string | null; live: string }> = {
     live: { role: "status", live: "polite" },
@@ -123,7 +126,7 @@ describe("BarStatusPill · the contract", () => {
   it("a `mode` pill is a PRESSED toggle — the mode's own off-switch (task 1353)", () => {
     const onActivate = vi.fn();
     const { container } = render(
-      <BarStatusPill tone="mode" label="Focus view" ariaLabel="Focus view" onActivate={onActivate} />,
+      <BarStatusPill tone="mode" glyph={G} label="Focus view" ariaLabel="Focus view" onActivate={onActivate} />,
     );
     const btn = container.querySelector("button[data-bar-status-label]")!;
     expect(btn.getAttribute("aria-pressed")).toBe("true");
@@ -131,7 +134,7 @@ describe("BarStatusPill · the contract", () => {
     expect(onActivate).toHaveBeenCalledTimes(1);
     // Any other register's activatable pill is a plain button.
     cleanup();
-    const quiet = render(<BarStatusPill tone="quiet" label="x" ariaLabel="x" onActivate={() => {}} />);
+    const quiet = render(<BarStatusPill tone="quiet" glyph={G} label="x" ariaLabel="x" onActivate={() => {}} />);
     expect(quiet.container.querySelector("button")!.hasAttribute("aria-pressed")).toBe(false);
   });
 
@@ -206,6 +209,32 @@ describe("BarStatusPill · the contract", () => {
     // No live-region spread on the band body: it would be minted with its text.
     expect(band).not.toContain("{...announcementForTone(view.tone)}");
     expect(band).not.toMatch(/role=\{view\.tone === "danger"/);
+  });
+});
+
+describe("BarStatusPill · the glyph rule is STRUCTURAL (task 2026-12-16-1853)", () => {
+  // An occupant states its tone, glyph and label; only a `widget` pill, whose
+  // controls lead, may omit the glyph. The props are a union so tsc (the
+  // `npm run typecheck` gate) names any glyphless non-widget occupant — the
+  // `@ts-expect-error` lines below FAIL typecheck if the rule ever loosens.
+  it("a non-widget pill without a glyph does not typecheck; a widget pill may omit it", () => {
+    const glyphless = (
+      // @ts-expect-error — glyph is required unless the pill is a widget
+      <BarStatusPill tone="mode" label="Zen" ariaLabel="Zen" />
+    );
+    const widgetOnly = <BarStatusPill tone="quiet" label="t" ariaLabel="t" widget={<span />} />;
+    expect(glyphless).toBeTruthy();
+    expect(widgetOnly).toBeTruthy();
+  });
+
+  it("every mode chip states a glyph (Focus view and Zen once shipped glyphless)", () => {
+    const src = read("src/components/BarModeChips.tsx");
+    const pills = [...src.matchAll(/<BarStatusPill\b([\s\S]*?)\/>/g)].map((m) => m[1]);
+    expect(pills.length).toBeGreaterThanOrEqual(4);
+    for (const body of pills) {
+      if (/\bwidget=/.test(body)) continue;
+      expect(body, body).toMatch(/\bglyph=\{/);
+    }
   });
 });
 
@@ -407,7 +436,7 @@ describe("BarStatusPill · the ONE announcer (task 1390)", () => {
     expect(polite.textContent).toBe("");
     rerender(
       <BarStatusAnnouncer>
-        <BarStatusPill tone="warning" label="Unsaved" ariaLabel="Unsaved changes" />
+        <BarStatusPill tone="warning" glyph={G} label="Unsaved" ariaLabel="Unsaved changes" />
       </BarStatusAnnouncer>,
     );
     // The SAME region (not a fresh one) carries the sentence.
@@ -418,7 +447,7 @@ describe("BarStatusPill · the ONE announcer (task 1390)", () => {
   it("a changed sentence is re-spoken; a REPEAT still changes the region; presence never speaks", () => {
     const pill = (aria: string) => (
       <BarStatusAnnouncer>
-        <BarStatusPill tone="info" label="x" ariaLabel={aria} />
+        <BarStatusPill tone="info" glyph={G} label="x" ariaLabel={aria} />
       </BarStatusAnnouncer>
     );
     const { container, rerender } = render(pill("Saving"));
@@ -434,7 +463,7 @@ describe("BarStatusPill · the ONE announcer (task 1390)", () => {
     cleanup();
     const p = render(
       <BarStatusAnnouncer>
-        <BarStatusPill tone="presence" label="idle 12s" ariaLabel="Ada idle 12s" />
+        <BarStatusPill tone="presence" glyph={G} label="idle 12s" ariaLabel="Ada idle 12s" />
       </BarStatusAnnouncer>,
     );
     expect(regions(p.container).polite.textContent).toBe("");
