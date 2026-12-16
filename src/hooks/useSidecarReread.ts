@@ -214,7 +214,11 @@ export function useSidecarReread<S>(opts: SidecarRereadOptions<S>): SidecarRerea
           // A LOAD merges too (task 1520): with no write yet the base is null
           // and memory the empty default, so the union IS disk; after a write
           // raced it, the base is that write's payload and the merge is exact.
-          apply((prev) => mergeSidecarState<S>(filename, base, read, prev));
+          apply((prev) =>
+            mergeSidecarState<S>(filename, base, read, prev, {
+              movedAway: cell.moved,
+            }),
+          );
           if (mode === "load") optsRef.current.load?.onLoaded?.();
         })
         .catch((err) => {

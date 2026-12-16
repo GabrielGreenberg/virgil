@@ -2515,6 +2515,24 @@ re-bases outside the lock.
 
 **CI:** `sidecar-merge-base-timing.test.tsx`.
 
+### A MOVE is not a delete (task 1849)
+
+The external-delete row keeps a locally-edited record ("an edit outlives a
+remote delete"). But an agent's `/editor/archive-card` also makes a card
+"absent on disk" — it MOVED, same id, into `archive.json` — and keeping the
+edited copy minted a second identity (panel + archive; every restore refused
+`card-duplicate`). The rule takes `movedAway` (consulted ONLY on that row, so a
+restore's local insert is never refused); the write door supplies it: when a
+card-panel file's merge would keep an edited-and-gone record
+(`keptOverExternalDelete`), that pass writes NOTHING, `archive.json` is read
+under its own lock, an id archived from this panel is recorded on the base cell
+(`MergeBase.moved`, honoured by the write, `convergeOnWrite` and the re-read),
+the user's changed fields are carried onto the snippet's `originalCard`
+([archive-move-carry.ts](../../../src/lib/archive-move-carry.ts)), and the merge
+re-runs. An unreadable archive fails OPEN to task 849's keep.
+
+**CI:** `archive-move-merge.test.tsx`.
+
 ## The stored-state half (task 757)
 
 > **A stored blob is untrusted input with a size bound.** Every slot family of

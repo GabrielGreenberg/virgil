@@ -8,7 +8,18 @@
  */
 import { mutateSidecar } from "@/lib/storage";
 import type { DocWriteHandle } from "@/lib/multi-window/doc-pipeline";
-import { deepEqual, mergeSidecarState } from "@/lib/sidecar-merge";
+import {
+  deepEqual,
+  keptOverExternalDelete,
+  mergeSidecarState,
+} from "@/lib/sidecar-merge";
+import {
+  ARCHIVE_SIDECAR,
+  archiveOriginPanelOfFile,
+  type ArchiveOriginPanel,
+} from "@/lib/archive-origin-panels";
+import { carryEditOntoArchivedCard } from "@/lib/archive-move-carry";
+import { dispatchSidecarChanged } from "@/lib/sidecar-watcher";
 
 /**
  * THE MERGE BASE, as a cell the write door advances (task 849).
@@ -49,6 +60,15 @@ export interface MergeBase<S> {
    *   merging it would read the user's just-saved insert as an external delete.
    */
   submits: number;
+  /**
+   * Record ids this document's file has seen MOVE OUT to a sibling sidecar —
+   * a card an agent archived (task 1849). Every merge against this cell (the
+   * write, its convergence, the watcher re-read) passes it as `movedAway`, so
+   * once the door has learned a card moved, no later merge re-reads its absence
+   * as a delete an unsaved edit should outlive. Lazily created; per cell, so it
+   * dies with the document.
+   */
+  moved?: Set<string>;
 }
 
 export function newMergeBase<S>(): MergeBase<S> {
@@ -115,24 +135,47 @@ export async function writeSidecarMerged<S>(
   const ticket = ++base.submits;
   let advanced = false;
   let prior: S | null = null;
-  try {
-    const wrote = await mutateSidecar<S | null>(h, filename, null, (current) => {
-      // FIRST run only: `mutateSidecar` re-runs this on a fresh base when a
-      // foreign writer moved the file (task 979), and by then the cell already
-      // holds `next` — re-capturing would make `next` its own base and the
-      // merge could no longer tell a local delete from an external append.
-      if (!advanced) {
-        prior = base.value;
-        base.value = next;
-        advanced = true;
-      }
-      return mergeSidecarState<S>(
-        filename,
-        prior,
-        current === null ? null : migrate ? migrate(current) : (current as S),
-        next,
+  // THE MOVE PROBE (task 1849). Only a card panel's file can lose a card to
+  // `archive.json`, and only the external-delete row can mis-keep one — so the
+  // merge first asks whether that row fires; if it does, this pass writes
+  // NOTHING (no duplicate ever reaches disk), the archive is consulted under
+  // its own lock, and the merge re-runs knowing which ids moved.
+  const panel = archiveOriginPanelOfFile(filename);
+  let probe: ReturnType<typeof keptOverExternalDelete> | null = null;
+  let probed = false;
+  const merge = (current: S | null): S | null => {
+    // FIRST run only: `mutateSidecar` re-runs this on a fresh base when a
+    // foreign writer moved the file (task 979), and by then the cell already
+    // holds `next` — re-capturing would make `next` its own base and the
+    // merge could no longer tell a local delete from an external append.
+    if (!advanced) {
+      prior = base.value;
+      base.value = next;
+      advanced = true;
+    }
+    const disk =
+      current === null ? null : migrate ? migrate(current) : (current as S);
+    if (panel !== null && !probed && disk !== null) {
+      const kept = keptOverExternalDelete(filename, prior, disk, next).filter(
+        (k) => base.moved?.has(k.id) !== true,
       );
+      if (kept.length > 0) {
+        probe = kept;
+        return null;
+      }
+    }
+    probe = null;
+    return mergeSidecarState<S>(filename, prior, disk, next, {
+      movedAway: base.moved,
     });
+  };
+  try {
+    let wrote = await mutateSidecar<S | null>(h, filename, null, merge);
+    if (panel !== null && probe !== null) {
+      probed = true;
+      await carryMovedEdits(h, panel, probe, base);
+      wrote = await mutateSidecar<S | null>(h, filename, null, merge);
+    }
     return { wrote, ticket };
   } catch (err) {
     // Nothing landed: disk still holds what `prior` described. Roll back only
@@ -140,6 +183,58 @@ export async function writeSidecarMerged<S>(
     // payload, and its own landing (or rollback) now owns the cell.
     if (advanced && base.value === next) base.value = prior;
     throw err;
+  }
+}
+
+/**
+ * "Did these cards MOVE to the archive?" — and if so, carry the user's unsaved
+ * edit onto the archived copy (task 1849). Runs as a read-modify-write of
+ * `archive.json` under ITS lock, so the answer is the archive as it stands, not
+ * a cached snapshot. An id found there as a snippet archived from THIS panel is
+ * recorded on the cell as moved; the edit lands on its `originalCard` (what a
+ * restore puts back). A failure here is not the write's failure: the ids stay
+ * unmoved and the merge falls back to keeping the edit (task 849's row) — a
+ * duplicate is recoverable, a lost edit is not.
+ */
+async function carryMovedEdits(
+  h: DocWriteHandle,
+  panel: ArchiveOriginPanel,
+  kept: ReturnType<typeof keptOverExternalDelete>,
+  cell: { moved?: Set<string> },
+): Promise<void> {
+  const byId = new Map(kept.map((k) => [k.id, k]));
+  const found = new Set<string>();
+  let landed: unknown = null;
+  try {
+    landed = await mutateSidecar<unknown>(h, ARCHIVE_SIDECAR, null, (cur) => {
+      found.clear();
+      if (typeof cur !== "object" || cur === null) return null;
+      const snippets = (cur as { snippets?: unknown }).snippets;
+      if (!Array.isArray(snippets)) return null;
+      let changed = false;
+      const out = snippets.map((sn: unknown) => {
+        if (typeof sn !== "object" || sn === null) return sn;
+        const rec = sn as Record<string, unknown>;
+        const k = typeof rec.id === "string" ? byId.get(rec.id) : undefined;
+        if (!k || rec.originalPanel !== panel) return sn;
+        found.add(k.id);
+        const patched = carryEditOntoArchivedCard(rec, k.baseRecord, k.record);
+        if (patched === null) return sn;
+        changed = true;
+        return patched;
+      });
+      return changed ? { ...(cur as Record<string, unknown>), snippets: out } : null;
+    });
+  } catch {
+    return;
+  }
+  if (found.size === 0) return;
+  cell.moved ??= new Set();
+  for (const id of found) cell.moved.add(id);
+  // Our write stamped the disk ledger, so the watcher will not report it: tell
+  // the archive's own store, whose re-read adopts the carried edit.
+  if (landed !== null) {
+    dispatchSidecarChanged({ docId: h.docId, filename: ARCHIVE_SIDECAR });
   }
 }
 
@@ -186,6 +281,8 @@ export function convergeOnWrite<S>(
   if (cell.submits !== ticket || cell.value !== shown) return false;
   if (deepEqual(wrote, shown)) return false;
   cell.value = wrote;
-  apply((prev) => mergeSidecarState<S>(filename, shown, wrote, prev));
+  apply((prev) =>
+    mergeSidecarState<S>(filename, shown, wrote, prev, { movedAway: cell.moved }),
+  );
   return true;
 }

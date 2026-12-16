@@ -40,12 +40,28 @@
  * |    ·    |    ✓    |    ·     | EXTERNAL insert → keep (the traced bug)   |
  * |    ✓    |    ✓    |    ·     | local DELETE → honour, drop               |
  * |    ✓    |    ·    |    ✓     | external delete → honour iff local == base|
+ * |    ✓    |    ·    |    ✓     |   …but MOVED elsewhere → honour (1849)    |
  * |    ✓    |    ✓    |    ✓     | local == base → adopt disk; else local    |
  *
  * The last row is the one that makes an external EDIT survive as well as an
  * external insert: a record the user has not touched since the base adopts
  * whatever disk now says, and only a record they HAVE touched takes the local
  * version (their unsaved edit is the newer intent).
+ *
+ * ## A MOVE is not a delete (task 1849)
+ *
+ * The external-delete row keeps a locally-edited record because re-deleting is
+ * one gesture and re-typing an edit is not. But "absent on disk" also describes
+ * a card an agent MOVED — `/editor/archive-card` takes it out of `notes.json`
+ * and puts it, same id, into `archive.json`. Keeping the local copy then does
+ * not preserve the user's work, it mints a SECOND identity: the card is back in
+ * its panel and in the archive, and every restore refuses `card-duplicate`.
+ * The per-file merge cannot see the sibling file, so the caller that can (the
+ * write door) answers "where does this id live now?" and passes the moved ids
+ * as {@link MergeOptions.movedAway}; the row then honours the removal, and the
+ * door carries the edit to the record's new home. {@link keptOverExternalDelete}
+ * names the ids that row would otherwise keep, so the door asks the sibling
+ * only when there is something to ask about.
  *
  * ## Where the base comes from, and why it is the SUBMITTED payload
  *
@@ -264,6 +280,7 @@ export function mergeRecordList(
   disk: readonly unknown[],
   local: readonly unknown[],
   idFields: readonly string[],
+  movedAway?: ReadonlySet<string>,
 ): unknown[] {
   const baseById = indexById(base, idFields);
   const diskById = indexById(disk, idFields)!;
@@ -288,8 +305,11 @@ export function mergeRecordList(
     if (!diskById.has(id)) {
       // Gone from disk. An external DELETE, unless the user has an unsaved edit
       // to it — an edit outlives a remote delete, because re-deleting is one
-      // gesture and re-typing the edit is not.
+      // gesture and re-typing the edit is not. A record that MOVED to a
+      // sibling sidecar (task 1849) is not deleted: honour the move — keeping
+      // it here would mint a second copy; the door carries the edit across.
       if (untouched) continue;
+      if (movedAway?.has(id) === true && baseById?.has(id) === true) continue;
       out.push(rec);
       continue;
     }
@@ -321,6 +341,7 @@ function mergeObject(
   disk: Record<string, unknown>,
   local: Record<string, unknown>,
   collections: readonly SidecarCollectionSpec[],
+  movedAway?: ReadonlySet<string>,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const byKey = new Map(collections.map((c) => [c.key, c]));
@@ -353,6 +374,7 @@ function mergeObject(
         diskVal,
         localVal,
         spec.idFields,
+        movedAway,
       );
       continue;
     }
@@ -392,6 +414,7 @@ export function mergeSidecarState<S>(
   base: S | null | undefined,
   disk: S | null | undefined,
   local: S,
+  opts?: MergeOptions,
 ): S {
   if (disk === null || disk === undefined) return local;
   if (!isPlainObject(disk) || !isPlainObject(local)) return local;
@@ -402,5 +425,66 @@ export function mergeSidecarState<S>(
     disk,
     local,
     sidecarCollections(filename),
+    opts?.movedAway,
   ) as unknown as S;
+}
+
+/** What the caller knows that one file cannot (task 1849). */
+export interface MergeOptions {
+  /**
+   * Record ids (as {@link recordIdOf} spells them) that left THIS file for a
+   * sibling sidecar — a card `/editor/archive-card` moved into `archive.json`.
+   * Consulted only on the external-delete row (in base, absent on disk), so a
+   * local INSERT of the same id — a restore putting the card back — is never
+   * refused by it.
+   */
+  movedAway?: ReadonlySet<string>;
+}
+
+/** The identity the merge keys a record by — exported so a caller naming
+ *  {@link MergeOptions.movedAway} spells ids exactly as the rule reads them. */
+export function recordIdOf(
+  record: unknown,
+  idFields: readonly string[],
+): string | null {
+  return recordId(record, idFields);
+}
+
+/**
+ * The records the external-delete row would KEEP: in `base`, absent from
+ * `disk`, and locally edited — per declared collection. Empty in the common
+ * case; non-empty is the only case where "did it MOVE?" (task 1849) is worth
+ * asking a sibling file. Pure; returns each kept record with its base twin.
+ */
+export function keptOverExternalDelete(
+  filename: string,
+  base: unknown,
+  disk: unknown,
+  local: unknown,
+): { id: string; record: Record<string, unknown>; baseRecord: Record<string, unknown> }[] {
+  if (!isPlainObject(base) || !isPlainObject(disk) || !isPlainObject(local)) {
+    return [];
+  }
+  const out: {
+    id: string;
+    record: Record<string, unknown>;
+    baseRecord: Record<string, unknown>;
+  }[] = [];
+  for (const spec of sidecarCollections(filename)) {
+    const b = base[spec.key];
+    const d = disk[spec.key];
+    const l = local[spec.key];
+    if (!Array.isArray(b) || !Array.isArray(d) || !Array.isArray(l)) continue;
+    const baseById = indexById(b, spec.idFields)!;
+    const diskById = indexById(d, spec.idFields)!;
+    const localById = indexById(l, spec.idFields)!;
+    for (const [id, rec] of localById) {
+      if (diskById.has(id) || !baseById.has(id)) continue;
+      const baseRec = baseById.get(id);
+      if (deepEqual(rec, baseRec)) continue;
+      if (!isPlainObject(rec) || !isPlainObject(baseRec)) continue;
+      out.push({ id, record: rec, baseRecord: baseRec });
+    }
+  }
+  return out;
 }
