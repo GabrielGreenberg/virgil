@@ -358,7 +358,10 @@ the pill decides everything else:
   (task 1555): it mounts its own region pair through `useLiveAnnouncer` (the
   bar announcer's mechanics) in BOTH its empty and its shown branch, and
   speaks only the kinds no bar pill already speaks
-  (`INTERRUPTION_BAR_SPEAKER` — so a state is announced once).
+  (`INTERRUPTION_BAR_SPEAKER` — so a state is announced once). The door is
+  keep-alive aware (task 1851): inside a hidden keep-alive pane a region is out
+  of the accessibility tree, so `announce` only records the latest sentence and
+  speaks it once on the pane's show edge (never while hidden).
 - **Glyph** — 14–16px stroke, inked with the tone's `edge`.
 - **Width** — ONE cap, 280px, on the labelled span; the label truncates and the
   full sentence lives on `data-hint` and in the menu's detail block. The

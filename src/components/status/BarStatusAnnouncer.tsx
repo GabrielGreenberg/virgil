@@ -23,7 +23,17 @@
  * mount) speaks nowhere — the context default is `null`.
  */
 
-import { createContext, useCallback, useContext, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
+import { useViewLifetime } from "@/hooks/useViewLifetime";
+import type { ViewTimer } from "@/lib/tiptap/view-lifetime";
+import { useIsVisible, useIsVisibleRef } from "@/lib/keep-alive/visibility-context";
 
 export type BarStatusPoliteness = "polite" | "assertive";
 
@@ -47,6 +57,17 @@ const REPEAT_MARK = " ";
  * `regions` for its WHOLE life, so every sentence lands in a region assistive
  * tech already knows about; `announce("")` clears without speaking.
  * `marker` names the `data-*` attribute the two spans carry.
+ *
+ * **Keep-alive aware (task 1851).** A warm keep-alive pane sits in a
+ * `display:none` wrapper (`KeepAliveSlot`), which takes its live regions out
+ * of the accessibility tree: a sentence written there is silent, and showing
+ * the pane does not read text a region already holds. So while the subtree is
+ * hidden (`useIsVisible()`; `true` with no provider, so a non-pane mount is
+ * unchanged) `announce` only RECORDS the latest standing sentence per
+ * politeness — `announce("")` drops it, so a message withdrawn while hidden is
+ * never spoken late. On the hidden→visible edge the region is cleared and the
+ * pending sentence written on the NEXT frame, once: the region is in the tree,
+ * empty, before its text arrives (task 1555's mint-before-text rule).
  */
 export function useLiveAnnouncer(marker: string): {
   announce: BarStatusAnnounce;
@@ -54,13 +75,53 @@ export function useLiveAnnouncer(marker: string): {
 } {
   const politeRef = useRef<HTMLSpanElement | null>(null);
   const assertiveRef = useRef<HTMLSpanElement | null>(null);
+  const visibleRef = useIsVisibleRef();
+  const isVisible = useIsVisible();
+  const lifetime = useViewLifetime();
+  // The sentence each region owes, recorded while hidden ("" = owes nothing).
+  const pendingRef = useRef<Record<BarStatusPoliteness, string>>({ polite: "", assertive: "" });
+  // The edge's deferred write per region, cancelled by any later announce.
+  const frameRef = useRef<Partial<Record<BarStatusPoliteness, ViewTimer>>>({});
   // Written imperatively: the regions hold no React children, and a state
   // write here would re-render the owner for a string nobody sees.
-  const announce = useCallback<BarStatusAnnounce>((text, politeness) => {
-    const el = politeness === "assertive" ? assertiveRef.current : politeRef.current;
-    if (!el) return;
-    el.textContent = text && el.textContent === text ? text + REPEAT_MARK : text;
-  }, []);
+  const announce = useCallback<BarStatusAnnounce>(
+    (text, politeness) => {
+      // Any later announce supersedes an edge write still waiting on its frame.
+      lifetime.clear(frameRef.current[politeness]);
+      frameRef.current[politeness] = undefined;
+      if (!visibleRef.current) {
+        pendingRef.current[politeness] = text;
+        return;
+      }
+      pendingRef.current[politeness] = "";
+      const el = politeness === "assertive" ? assertiveRef.current : politeRef.current;
+      if (!el) return;
+      el.textContent = text && el.textContent === text ? text + REPEAT_MARK : text;
+    },
+    [visibleRef, lifetime],
+  );
+  // The hidden→visible edge: speak what was raised while hidden, once. A
+  // layout effect, so it runs before a sibling's passive effect can announce
+  // on the same commit (that write lands after, and wins the region).
+  const wasVisibleRef = useRef(isVisible);
+  useLayoutEffect(() => {
+    const was = wasVisibleRef.current;
+    wasVisibleRef.current = isVisible;
+    if (!isVisible || was) return;
+    for (const politeness of ["polite", "assertive"] as const) {
+      const text = pendingRef.current[politeness];
+      pendingRef.current[politeness] = "";
+      const el = politeness === "assertive" ? assertiveRef.current : politeRef.current;
+      if (!text || !el) continue;
+      el.textContent = "";
+      lifetime.clear(frameRef.current[politeness]);
+      frameRef.current[politeness] = lifetime.requestAnimationFrame(() => {
+        frameRef.current[politeness] = undefined;
+        if (visibleRef.current) el.textContent = text;
+        else pendingRef.current[politeness] = text; // hidden again before the frame
+      });
+    }
+  }, [isVisible, lifetime, visibleRef]);
   const attr = `data-${marker}`;
   const regions = (
     <>

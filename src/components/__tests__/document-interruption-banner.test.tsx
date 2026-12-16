@@ -49,6 +49,7 @@ import { __resetInterruptionLogForTests, interruptionEvents } from "@/lib/interr
 import { getBlockingFlowRequest, resetBlockingFlowRequests } from "@/lib/save-request";
 import { clearSidecarRefusal, recordSidecarRefusal } from "@/lib/sidecar-refusal";
 import { INTERRUPTION_BAR_SPEAKER, INTERRUPTION_TONE } from "@/lib/interruption-tone";
+import { KeepAliveVisibilityProvider } from "@/lib/keep-alive/visibility-context";
 
 const DOC = "doc-1";
 function hold(docId = DOC) {
@@ -235,6 +236,29 @@ describe("speech · announced once, into a region that predates its text (task 1
     expect(band()).toBeNull();
     expect(region("assertive")).toBe(assertive);
     expect(assertive.textContent).toBe("");
+  });
+
+  it("a refusal raised while the pane is a hidden keep-alive slot is spoken once, on show (task 1851)", async () => {
+    const tree = (isVisible: boolean) => (
+      <KeepAliveVisibilityProvider isVisible={isVisible}>
+        <div className="editor-pane-root">
+          <DocumentInterruptionBanner docId={DOC} />
+        </div>
+      </KeepAliveVisibilityProvider>
+    );
+    const { rerender } = render(tree(false));
+    act(() => {
+      recordSidecarRefusal({ docId: DOC, what: "AI request", reason: "read-only" });
+    });
+    expect(band()).not.toBeNull();
+    const assertive = region("assertive")!;
+    expect(assertive.textContent).toBe("");
+    rerender(tree(true));
+    expect(assertive.textContent).toBe("");
+    await act(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    expect(assertive.textContent).toContain("AI request");
+    expect(region("assertive")).toBe(assertive);
+    act(() => clearSidecarRefusal(DOC));
   });
 
   it("a kind a bar pill already speaks is NOT spoken again by the band", () => {
