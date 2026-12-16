@@ -13,7 +13,7 @@ Reads JSONL from --input (or stdin) where each line is one row produced by
                                   move file to papers/<citekey>/<citekey>.<ext>,
                                   queue an index request (queue_slot contract)
 
-Each dropped file's own `triage` request (`_triage-<slug>.json`, filed by the
+Each dropped file's own `triage` request (`_triage-<slug>-<hash>.json`, filed by the
 app on every drop) is CLAIMED before its rows are applied and SETTLED after
 (task 1600): retired when the file has left `unsorted/` (moved, parked,
 deleted) or carries a never-triageable verdict (`unsupported-ext`); released

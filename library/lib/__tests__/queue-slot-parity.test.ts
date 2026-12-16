@@ -118,6 +118,15 @@ describe("queue population — TS ↔ Python parity (task 794)", () => {
       "Tich\u00fd – Über.pdf",
       "x".repeat(200) + ".pdf",
       "already_safe-name.tex",
+      // task 1838: pairs whose readable slug folds together
+      "paper.pdf",
+      "paper.docx",
+      "M\u00fcller 2019.pdf",
+      "M\u00f6ller 2019.pdf",
+      "Mu\u0308ller 2019.pdf",
+      "y".repeat(90) + "1.pdf",
+      "y".repeat(90) + "2.pdf",
+      "",
     ];
     const pyNames = py(
       `[queue_slot.triage_slot_filename(n) for n in ${JSON.stringify(names)}]`,
@@ -129,6 +138,13 @@ describe("queue population — TS ↔ Python parity (task 794)", () => {
     expect(py("queue_slot.triage_slot_filename(None)")).toBe(
       queueFilename({ kind: "triage", status: "requested", requestedAt: "", attempts: 0 }),
     );
+    // Injective over the colliding pairs (task 1838); one slot per file
+    // whatever its Unicode normal form.
+    const slot = (n: string) => tsNames[names.indexOf(n)];
+    expect(slot("paper.pdf")).not.toBe(slot("paper.docx"));
+    expect(slot("M\u00fcller 2019.pdf")).not.toBe(slot("M\u00f6ller 2019.pdf"));
+    expect(slot("y".repeat(90) + "1.pdf")).not.toBe(slot("y".repeat(90) + "2.pdf"));
+    expect(slot("Mu\u0308ller 2019.pdf")).toBe(slot("M\u00fcller 2019.pdf"));
   });
 });
 
