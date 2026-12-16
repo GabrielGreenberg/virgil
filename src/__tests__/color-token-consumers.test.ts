@@ -1025,8 +1025,9 @@ describe("an icon button states its ink through an iconbtn- VARIANT", () => {
  * were never swept. The census is FAMILY-scoped (every `Collab*.tsx`, not a
  * named list) so a new collab component is covered on arrival.
  *
- * Not a hit: a user's own colour with an alpha suffix (`${color}22` in
- * CollabClaimPill) — that is data, not a design-system literal.
+ * Not a hit: a user's own colour mixed into a tint (`color-mix(in srgb,
+ * ${color} 13%, …)` in CollabClaimPill) — that is data, not a design-system
+ * literal.
  */
 describe("collab/status chrome carries no raw colour literal", () => {
   const files = [
