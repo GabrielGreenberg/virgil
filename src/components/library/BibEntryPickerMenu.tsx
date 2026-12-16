@@ -451,10 +451,11 @@ function BibEntryPickerBody({
   }, [activeEntry]);
 
   // The caller's keydown — the keys the combobox controller does NOT own
-  // (Enter commits the active entry or the raw text; Escape closes). Arrow
-  // nav + Home/End route through the controller; Left/Right route through
-  // `onArrowHorizontal`. This is the merged handler for BOTH the internal
-  // input (spread) and the external input (attached via addEventListener).
+  // (Enter commits the active entry or the raw text; Escape closes). Up/Down
+  // route through the controller; Left/Right route through
+  // `onArrowHorizontal`; Home/End are the field's caret keys (task 1844).
+  // This is the merged handler for BOTH the internal input (spread) and the
+  // external input (attached via addEventListener).
   const onInputKeyDown = useCallback(
     (e: ComboboxKeyEvent) => {
       if (isCommitEnter(e)) {

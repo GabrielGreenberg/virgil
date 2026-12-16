@@ -12,10 +12,15 @@
  *   - `role: "combobox"`, `aria-autocomplete: "list"`,
  *   - `aria-expanded`: the `open` flag (dropdown visible),
  *   - `aria-controls`: the provider's listbox container id (`${menuId}-listbox`),
- *   - `onKeyDown`: a composed handler that routes ONLY the navigation keys
- *     (Arrow/Home/End) through the menu controller — which `preventDefault`s
- *     them so the single-line caret never moves — and delegates EVERY other key
- *     (Enter / Escape / typing) to the caller's `onKeyDown`. Enter stays the
+ *   - `onKeyDown`: a composed handler that routes ONLY the VERTICAL navigation
+ *     keys (ArrowUp/ArrowDown) through the menu controller — which
+ *     `preventDefault`s them, since a single-line field has no vertical caret
+ *     motion to lose — and delegates EVERY other key (Enter / Escape / typing)
+ *     to the caller's `onKeyDown`. The CARET keys (ArrowLeft/Right, Home/End)
+ *     belong to the editable field (WAI-ARIA combobox practice, task 1844):
+ *     they reach the caller and then the input's native caret motion, never
+ *     the list — unless the caller wires `onArrowHorizontal`, which claims a
+ *     plain Left/Right for a real list gesture (BibPicker's detail toggle). Enter stays the
  *     caller's so it can commit the active option OR fall back to the typed
  *     value; Escape is owned by `useMenuDismiss`'s two-stage `onEscape`.
  *     Key intent gates the whole handler first (task 1188): a composing key
@@ -50,16 +55,14 @@ import {
 export type ComboboxKeyEvent = React.KeyboardEvent | KeyboardEvent;
 
 /** The navigation keys the controller owns for a combobox input — routed to the
- *  menu controller (which `preventDefault`s the single-line caret). Enter,
- *  Escape, and all typing are explicitly NOT here (the caller owns them). */
-const NAV_KEYS = new Set([
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-]);
+ *  menu controller (which `preventDefault`s them). ONLY the vertical pair: a
+ *  single-line field has no use for Up/Down, so taking them costs the typist
+ *  nothing. ArrowLeft/Right and Home/End are CARET keys — the field's — and are
+ *  deliberately absent (task 1844): routed here they became `listMove` no-ops
+ *  (Left/Right) or list jumps (Home/End) whose `preventDefault` stranded the
+ *  caret, so a typo could not be reached. Enter, Escape, and all typing are
+ *  likewise NOT here (the caller owns them). */
+const NAV_KEYS = new Set(["ArrowUp", "ArrowDown"]);
 
 export interface ComboboxInputProps {
   role: "combobox";
@@ -83,11 +86,10 @@ export interface GetInputPropsOptions {
    * Optional horizontal-arrow override (unblocks BibPicker's ArrowLeft/Right =
    * expand/collapse the active row's detail, design §4 / R-table BibEntryPicker).
    * When provided, a PLAIN ArrowLeft/ArrowRight is routed HERE (with
-   * `preventDefault`) instead of to the menu controller — where a `list`-layout
-   * combobox would otherwise swallow it inertly (NAV_KEYS includes Left/Right
-   * but `listMove` makes them no-ops). When omitted, Left/Right behave exactly
-   * as before (forwarded to the controller → inert in a list, no caret motion),
-   * so existing combobox callers (LabelRefPopover) are unaffected.
+   * `preventDefault`) — the caller has claimed the horizontal pair for a real
+   * list gesture. When omitted, Left/Right are the field's caret keys: they go
+   * to the caller's `onKeyDown` and are NOT `preventDefault`ed, so the caret
+   * moves (task 1844; LabelRefPopover passes none).
    */
   onArrowHorizontal?: (dir: "left" | "right") => void;
 }
@@ -146,10 +148,9 @@ export function useMenuCombobox(): UseMenuComboboxResult {
           return;
         }
         const plain = hasNoModifiers(e);
-        // Horizontal-arrow override (BibPicker expand/collapse). Intercept a
-        // PLAIN Left/Right BEFORE the controller so the row-detail binding wins
-        // — the controller would otherwise swallow it inertly in a list layout.
-        // Without an override we fall through to the controller (unchanged).
+        // Horizontal-arrow override (BibPicker expand/collapse). A caller that
+        // wires it claims a PLAIN Left/Right for the list. Without an override
+        // Left/Right are caret keys and fall through to the caller untouched.
         if (
           plain &&
           onArrowHorizontal &&
@@ -159,14 +160,14 @@ export function useMenuCombobox(): UseMenuComboboxResult {
           e.preventDefault();
           return;
         }
-        // The controller owns the navigation keys — it moves the roving cursor
-        // and `preventDefault`s the arrow so the single-line caret stays put.
+        // The controller owns the vertical navigation keys — it moves the roving
+        // cursor and `preventDefault`s the arrow. Caret keys never reach it.
         if (NAV_KEYS.has(e.key) && plain) {
           onNavigate?.();
           handleKeyDown?.(e);
           return;
         }
-        // Everything else (Enter / Escape / typing) is the caller's.
+        // Everything else (Enter / Escape / typing / caret keys) is the caller's.
         onKeyDown?.(e);
         if (terminal) swallowRepeatsUntilKeyup(native);
       },

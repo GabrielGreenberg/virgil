@@ -17,8 +17,8 @@
  *
  * The owned `<input>` is the combobox input (`role="combobox"
  * aria-expanded aria-controls aria-activedescendant`) — it KEEPS focus and is
- * the keyboard SOURCE (arrows route through `useMenuCombobox` to the controller,
- * which `preventDefault`s them so the single-line caret never moves). Each
+ * the keyboard SOURCE (Up/Down route through `useMenuCombobox` to the
+ * controller; Left/Right/Home/End stay the field's caret keys — task 1844). Each
  * `combinedOptions` row registers via `useMenuItem({ region: "list",
  * role: "option", run })`; the group headings (Sections / Examples) are visual
  * dividers, NOT nav stops. The bespoke `activeIndex` + `scrollIntoView` are
