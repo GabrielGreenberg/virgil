@@ -368,7 +368,14 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
           notifyTargetMoved(lifecycleLabel(action), clicked, notify);
           return;
         }
-        ref = live;
+        // The kind was re-addressed by uuid ONCE, at the click (1822) — but the
+        // confirm let the document move, and an in-place retype (paragraph ⇄
+        // heading, uuid kept) while the dialog was up made every resolver below
+        // miss on `type.name === ref.kind` and report a false "could not find".
+        // Re-ask after the await, by the same rule (task 2026-12-16-1846).
+        ref = live.kind !== "selection" && !ed.isDestroyed
+          ? readdressTextObjectRef(ed.state.doc, live)
+          : live;
       }
       // The SECOND gap: the settle prompt a range leg awaits (task 636). The
       // range is carried across it by the SAME rule as above — one mapping

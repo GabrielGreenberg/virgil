@@ -46,7 +46,12 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { findLinkedAnchorRange } from "@/lib/linked-anchor-range";
 import { selectionOwnerId } from "@/text-objects/selection-payload";
-import { TEXT_OBJECT_REGISTRY, isTextObjectKind } from "@/text-objects/text-object-registry";
+import {
+  TEXT_OBJECT_REGISTRY,
+  isRangeKind,
+  isTextObjectKind,
+} from "@/text-objects/text-object-registry";
+import type { TextObjectKind } from "@/text-objects/types";
 import type { DragHandleRef } from "./drag-handle-actions";
 
 /** A half-open document span `[from, to)`. */
@@ -62,6 +67,10 @@ export interface GrabTargetState {
   span: GrabSpan | null;
   /** The text/object the menu was opened on no longer exists as such. */
   stale: boolean;
+  /** A node target's LIVE kind, when it was retyped in place under the open
+   *  menu (same uuid, new `type.name` — paragraph ⇄ heading). Absent while the
+   *  kind is still the one the ref was opened with (task 2026-12-16-1846). */
+  kind?: TextObjectKind;
 }
 
 /**
@@ -110,12 +119,15 @@ export function followGrabTarget(
   ref: DragHandleRef,
   state: GrabTargetState,
   trs: readonly Transaction[],
+  opts?: { identity?: boolean },
 ): GrabTargetState {
   if (state.stale || !state.span) return state;
   let { from, to } = state.span;
   let stale = false;
+  let doc: PMNode | null = null;
   for (const tr of trs) {
     if (!tr.docChanged) continue;
+    doc = tr.doc;
     for (const map of tr.mapping.maps) {
       if (ref.kind === "selection" && !stale) {
         map.forEach((oldStart, oldEnd) => {
@@ -127,7 +139,68 @@ export function followGrabTarget(
     }
   }
   if (to <= from) return { span: { from, to: from }, stale: true };
-  return { span: { from, to }, stale };
+  const next: GrabTargetState = state.kind ? { span: { from, to }, stale, kind: state.kind } : { span: { from, to }, stale };
+  if (!opts?.identity || stale || !doc || ref.kind === "selection") return next;
+  return confirmGrabIdentity(ref, next, doc);
+}
+
+/**
+ * The IDENTITY half of the follow (task 2026-12-16-1846). Mapping only notices
+ * a target whose span COLLAPSED; two identity losses move no positions at all:
+ *   • a RANGE card deleted from its panel removes its `linkedAnchor` mark — a
+ *     `RemoveMarkStep`, an empty step map — so the span maps onto itself while
+ *     the card it names is gone;
+ *   • a NODE retyped in place (`setNodeMarkup`, paragraph ⇄ heading) keeps its
+ *     uuid and span but changes its kind, so rows greyed per the old kind.
+ * So after mapping, ask the document whether the target is still THERE:
+ *   • range — its mark (by anchor id) still lies inside the mapped span: a walk
+ *     BOUNDED by the span (`findLinkedAnchorRange(…, within)`), never the doc;
+ *     the mark's live bounds become the span (a partial unmark shrinks it).
+ *   • node — `doc.nodeAt(from)` still carries the uuid: O(1). On a miss (a
+ *     wrap/lift moved the start by a token) one search bounded by the span
+ *     re-finds it. Same uuid, new kind → re-addressed (the 1822
+ *     `readdressTextObjectRef` rule: the uuid is the identity, the kind a
+ *     hint); a uuid no longer in the span → stale.
+ * Opt-in (`identity: true`): the OPEN menu asks it. A dispatch's range carrier
+ * must not — its own settle write removes the very marks this would look for.
+ */
+function confirmGrabIdentity(
+  ref: Exclude<DragHandleRef, { kind: "selection" }>,
+  state: GrabTargetState,
+  doc: PMNode,
+): GrabTargetState {
+  const span = state.span;
+  if (!span || !ref.id || !isTextObjectKind(ref.kind)) return state;
+  if (isRangeKind(ref.kind)) {
+    const markType = doc.type.schema.marks.linkedAnchor;
+    if (!markType) return state;
+    const live = findLinkedAnchorRange(doc, ref.id, markType, span);
+    return live ? { ...state, span: live } : { span, stale: true };
+  }
+  const kindOf = (node: PMNode): TextObjectKind | null => {
+    const name = node.type.name;
+    return isTextObjectKind(name) && !isRangeKind(name) ? name : null;
+  };
+  const at = doc.nodeAt(span.from);
+  let found: { node: PMNode; pos: number } | null =
+    at && (at.attrs?.uuid as string | null | undefined) === ref.id ? { node: at, pos: span.from } : null;
+  if (!found) {
+    const hi = Math.min(span.to, doc.content.size);
+    doc.nodesBetween(span.from, hi, (node, pos) => {
+      if (found) return false;
+      if ((node.attrs?.uuid as string | null | undefined) === ref.id) {
+        found = { node, pos };
+        return false;
+      }
+      return true;
+    });
+  }
+  if (!found) return { span, stale: true };
+  const { node, pos } = found as { node: PMNode; pos: number };
+  const kind = kindOf(node);
+  if (!kind) return { span, stale: true };
+  const liveSpan = { from: pos, to: pos + node.nodeSize };
+  return kind === ref.kind ? { span: liveSpan, stale: false } : { span: liveSpan, stale: false, kind };
 }
 
 /**
@@ -141,7 +214,11 @@ export function liveGrabRef(
   doc: PMNode,
 ): DragHandleRef | null {
   if (state.stale) return null;
-  if (ref.kind !== "selection" || !state.span) return ref;
+  if (ref.kind !== "selection") {
+    // A node retyped in place under the open menu: same uuid, its LIVE kind.
+    return state.kind && state.kind !== ref.kind ? { ...ref, kind: state.kind } : ref;
+  }
+  if (!state.span) return ref;
   const { from, to } = state.span;
   if (from === ref.from && to === ref.to) return ref;
   return {
@@ -265,12 +342,39 @@ export function useLiveGrabTarget(
   anchorRect: RectLike,
   onStale: () => void,
 ): LiveGrabTarget | null {
-  // Seeded ONCE per (editor, ref): the open. The ref's identity is the menu's
-  // opening — EditorPane stores it at open and never re-issues it.
+  // THE TARGET IS AN IDENTITY (task 2026-12-16-1846): the OPENING — the ref
+  // object EditorPane stores at open (a re-target issues a new one) — on the
+  // editor it was opened in. A new ref is a new opening; a new EDITOR under the
+  // same opening is a remount (an external reload bumps the pane's
+  // `contentGeneration` key) and positions do not survive it. Recorded with the
+  // derive-from-previous-render pattern so the swap is known IN the render that
+  // first sees it — before any click can read a re-seeded target.
+  const [opening, setOpening] = useState(() => ({ ref, editor }));
+  let swapped = false;
+  if (opening.ref !== ref || (!opening.editor && editor)) {
+    setOpening({ ref, editor });
+  } else if (opening.editor && editor && opening.editor !== editor) {
+    swapped = true;
+  }
+
+  // Seeded ONCE per opening (and once more if the editor is swapped under it).
   const seed = useMemo(() => {
     if (!editor || !ref || editor.isDestroyed) return null;
-    const span = initialGrabSpan(editor.state.doc, ref);
-    const state: GrabTargetState = { span, stale: false };
+    let span: GrabSpan | null;
+    let stale = false;
+    if (swapped && ref.kind === "selection") {
+      // A selection is nothing but offsets INTO the old document: re-seeding
+      // them in the new one CLAMPS them onto whatever text sits there now (the
+      // 737 class, re-entering through the remount). Stale — the menu closes.
+      span = null;
+      stale = true;
+    } else {
+      // A node/range ref re-seeds by its uuid in the new document; a target the
+      // new document no longer holds is gone, not "unlocated".
+      span = initialGrabSpan(editor.state.doc, ref);
+      stale = swapped && !span;
+    }
+    const state: GrabTargetState = { span, stale };
     const top0 = span ? targetTop(editor, ref, span) : null;
     // The handle sits in the gutter beside its target: keep its x, and keep its
     // vertical offset from the target so the re-anchored menu opens where the
@@ -278,15 +382,22 @@ export function useLiveGrabTarget(
     const dy = top0 == null ? null : anchorRect.top - top0;
     return { state, dy };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seeded at open; the rect is read once with it
-  }, [editor, ref]);
+  }, [editor, ref, swapped]);
 
   const stateRef = useRef<GrabTargetState | null>(seed?.state ?? null);
   // The RENDERED copy of the followed state — published at most once per frame
   // (the RAF below), so rows and anchor re-derive against the document as it
-  // now is without reading the ref during render.
-  const [followed, setFollowed] = useState<{ state: GrabTargetState | null; version: number }>(
-    () => ({ state: seed?.state ?? null, version: 0 }),
-  );
+  // now is without reading the ref during render. It is tagged with the SEED it
+  // followed from: a copy published for an earlier opening (a re-target of the
+  // same grip, an editor swap) is not this target's state, so the render falls
+  // back to the new seed until this opening publishes its own (1846 — the old
+  // copy anchored the menu beside, and greyed rows per, the PREVIOUS block).
+  const [followed, setFollowed] = useState<{
+    seed: typeof seed;
+    state: GrabTargetState | null;
+    version: number;
+  }>(() => ({ seed, state: seed?.state ?? null, version: 0 }));
+  const followedState = followed.seed === seed ? followed.state : (seed?.state ?? null);
   const version = followed.version;
   const onStaleRef = useRef(onStale);
   useEffect(() => {
@@ -312,6 +423,11 @@ export function useLiveGrabTarget(
   useEffect(() => {
     stateRef.current = seed?.state ?? null;
     if (!editor || !ref || !seed) return;
+    if (seed.state.stale) {
+      // Born stale: an editor swap took the target with it.
+      onStaleRef.current();
+      return;
+    }
     let raf: number | null = null;
     const handler = ({
       transaction,
@@ -324,7 +440,7 @@ export function useLiveGrabTarget(
       if (!prev || prev.stale) return;
       const all = appendedTransactions?.length ? [transaction, ...appendedTransactions] : [transaction];
       if (!all.some((tr) => tr.docChanged)) return;
-      const next = followGrabTarget(ref, prev, all);
+      const next = followGrabTarget(ref, prev, all, { identity: true });
       stateRef.current = next;
       if (next.stale) {
         onStaleRef.current();
@@ -334,7 +450,7 @@ export function useLiveGrabTarget(
       raf = requestAnimationFrame(() => {
         raf = null;
         const state = stateRef.current;
-        setFollowed((f) => ({ state, version: f.version + 1 }));
+        setFollowed((f) => ({ seed, state, version: f.version + 1 }));
       });
     };
     editor.on("transaction", handler);
@@ -360,15 +476,15 @@ export function useLiveGrabTarget(
   // Re-derived once per followed frame (`version`) — the static anchor the
   // provider re-solves against when the document reflows under a still pane.
   const liveRect = useMemo(
-    () => rectAt(followed.state) ?? toRectLike(anchorRect),
-    [rectAt, followed.state, anchorRect],
+    () => rectAt(followedState) ?? toRectLike(anchorRect),
+    [rectAt, followedState, anchorRect],
   );
 
   const liveRef = useMemo(() => {
-    const state = followed.state;
+    const state = followedState;
     if (!editor || !ref || !state) return ref;
     return liveGrabRef(ref, state, editor.state.doc) ?? ref;
-  }, [editor, ref, followed.state]);
+  }, [editor, ref, followedState]);
 
   const current = useCallback((): DragHandleRef | null => {
     const state = stateRef.current;
