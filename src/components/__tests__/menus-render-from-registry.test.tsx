@@ -304,7 +304,13 @@ describe("ActionsMenuPanel action list renders from the registry", () => {
       '[aria-label="Selection actions"]',
     ) as HTMLElement;
     fireEvent.click(within(menu).getByText("Note").closest("button")!);
-    expect(dispatch).toHaveBeenCalledWith("note", { kind: "paragraph", id: "p7" });
+    // Task 2026-12-16-1847: the caret rides along (the dispatcher honours it
+    // only for the inline-insert family; a note acts on the block).
+    expect(dispatch).toHaveBeenCalledWith(
+      "note",
+      { kind: "paragraph", id: "p7" },
+      { caret: 3 },
+    );
   });
 
   it("a greyed highlight (cursor mode) does NOT dispatch", () => {

@@ -60,6 +60,7 @@ import {
 import { LIFECYCLE_DELETE_META } from "@/lib/tiptap/linked-anchor";
 import type { CardCreationApi } from "./card-creation";
 import { trackDispatchTarget, type DispatchTargetTracker } from "./grab-menu-target";
+import type { DragHandleDispatchOptions } from "./drag-handle-menu-context";
 import { readdressTextObjectRef } from "@/lib/anchor-uuid";
 import type { EditorHandle } from "../../Editor";
 import type { ViewPrefs, PanelId } from "@/hooks/useViewPrefs";
@@ -243,6 +244,7 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
       action: DragHandleAction,
       clicked: DragHandleRef,
       tracker: DispatchTargetTracker | null,
+      opts?: DragHandleDispatchOptions,
     ) => {
       const handle = editorRef.current;
       const ed = handle?.getEditor();
@@ -406,6 +408,21 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
       // headings; lifecycle actions (D/A/⌫) work on the whole section.
       // Non-heading kinds yield the same range either way. See C9/C11.
       const resolved = resolveRefRange(ed, ref, actionClass(action));
+      // ── ONE GESTURE, ONE ADDRESS (task 2026-12-16-1847) ─────────────────
+      // A caret-opened surface (the lightning bolt in cursor mode) addresses
+      // the BLOCK but was opened AT a caret, and its grey-out probe asked that
+      // caret's own textblock. For the inline-insert family the act must name
+      // the same position the probe did — else a caret in a figure caption or
+      // gloss cell got an ENABLED row the block-range gate below then refused
+      // silently, and a mid-sentence footnote landed at the paragraph's end
+      // while slash `/footnote` landed at the caret. Every other action keeps
+      // acting on the block. `caret` is null when not honoured.
+      const caret =
+        opts?.caret !== undefined &&
+        ref.kind !== "selection" &&
+        INLINE_INSERT_ACTIONS.has(action)
+          ? opts.caret
+          : null;
       if (!resolved) {
         // Stale/unresolvable ref. A destructive lifecycle action (archive /
         // delete / duplicate) clicked on a ghost handle must fail LOUD —
@@ -452,10 +469,24 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
       // in its BODY. Asking the RESOLVED RANGE — the very range spliced below —
       // is the one question that answers both. Lifecycle actions stay exempt (a
       // delete/archive acts on the selected text, always safe).
+      //
+      // With a caret (task 1847) the gate asks the CARET — the very position
+      // the probe asked and the insert below lands at. The caret must lie in
+      // the block the ref names, re-resolved live by uuid; one that does not
+      // (the block moved or was retyped out from under it) is refused LOUDLY.
+      if (caret !== null && (caret < resolved.from || caret > resolved.to)) {
+        notifyTargetMoved(lifecycleLabel(action), clicked, notify);
+        return;
+      }
+      const gateFrom = caret ?? resolved.from;
+      const gateTo = caret ?? resolved.to;
       if (
         CONTAINER_SENSITIVE_ACTIONS.has(action) &&
-        !blockRangeAllowsAction(ed.state.doc, resolved.from, resolved.to, action)
+        !blockRangeAllowsAction(ed.state.doc, gateFrom, gateTo, action)
       ) {
+        // A refused click must say why (task 968's verdict discipline) — a
+        // silent return here is what hid the caption/gloss no-op (task 1847).
+        notifyCannotLandHere(lifecycleLabel(action), notify);
         return;
       }
 
@@ -530,7 +561,9 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
           // the passage" a TEXT position for a container ref, where `range.to`
           // is a position between block children (task 148).
           try {
-            ed.commands.setTextSelection(inlineInsertPos(ed.state.doc, range.to));
+            ed.commands.setTextSelection(
+              inlineInsertPos(ed.state.doc, caret ?? range.to),
+            );
           } catch {
             /* ignore */
           }
@@ -556,7 +589,7 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
               // calls `insertInlineAtom({ at: pos })`, which clamps to doc
               // bounds only — so a container ref's raw content-range end would
               // materialize the `\cite{}` in a fabricated trailing block.
-              const atPos = inlineInsertPos(ed.state.doc, range.to);
+              const atPos = inlineInsertPos(ed.state.doc, caret ?? range.to);
               const coords = ed.view.coordsAtPos(atPos);
               const rect = new DOMRect(
                 coords.left,
@@ -1308,7 +1341,11 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
   // therefore never rejects: a failure reaches the user through the same
   // `notify` door the refusals use.
   const dispatch = useCallback(
-    async (action: DragHandleAction, clicked: DragHandleRef): Promise<void> => {
+    async (
+      action: DragHandleAction,
+      clicked: DragHandleRef,
+      opts?: DragHandleDispatchOptions,
+    ): Promise<void> => {
       const ed = editorRef.current?.getEditor();
       // The ref's KIND is snapshot data; its uuid is the identity (task
       // 2026-12-14-1822). A menu that stays open across an in-place block-type
@@ -1325,7 +1362,7 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
       // — its awaits are where the document moves under a ref.
       const tracker = ed && !ed.isDestroyed ? trackDispatchTarget(ed, ref) : null;
       try {
-        await dispatchUnguarded(action, ref, tracker);
+        await dispatchUnguarded(action, ref, tracker, opts);
       } catch (err) {
         if (err instanceof DocChangeRefused) {
           notifyRefused(lifecycleLabel(action), notify);
@@ -1489,6 +1526,22 @@ function notifyRefused(
   notify({
     title: `${label} didn't happen`,
     message: `${label} didn't happen — this document can't be edited right now, so nothing was changed.`,
+  });
+}
+
+/** The loud refusal for an inline insert whose landing site cannot host it
+ *  (task 2026-12-16-1847): a footnote / citation / suggest-edit aimed where the
+ *  schema or the per-kind policy refuses (a gloss cell's apparatus, a figure's
+ *  caption from the block, a codeBlock). A refused click must say why, never
+ *  return silently. */
+function notifyCannotLandHere(
+  label: string,
+  notify: DragHandleActionsDeps["notify"],
+): void {
+  console.warn(`[${label}] refused — it cannot be placed here; nothing was modified.`);
+  notify({
+    title: `${label} didn't happen`,
+    message: `${label} didn't happen — it can't be placed here, so nothing was changed.`,
   });
 }
 
