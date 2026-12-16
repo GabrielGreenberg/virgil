@@ -74,9 +74,12 @@ const mainCtx = (): EditorExtensionsCtx => ({
 
 const schema = getSchema(buildEditorExtensions(mainCtx()));
 
+// The paragraph holds TEXT so `liveSel` (1..5) is a real range: since task
+// 2026-12-16-1848 Highlight asks the range for markable text, and a "live"
+// selection over an empty paragraph has none.
 const emptyDoc: JSONContent = {
   type: "doc",
-  content: [{ type: "paragraph", attrs: { uuid: "p0" }, content: [] }],
+  content: [{ type: "paragraph", attrs: { uuid: "p0" }, content: [{ type: "text", text: "Hello world" }] }],
 };
 
 /** Build an ActionContext over a real (empty) EditorState, with an optional

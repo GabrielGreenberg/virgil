@@ -629,7 +629,7 @@ Six rules it earned:
 - **The SCHEMA half sits BESIDE the POLICY half, never instead of it.** The typed
   input rules were already refused by `blockKindAllowsAction` (a curated
   per-kind set) and the two answers coincide for the verbatim blocks only by
-  construction — `MARKLESS_BLOCK_ACTIONS` happens to subtract
+  construction — their curated set (`ATOM_BLOCK_ACTIONS`) happens to subtract
   `INLINE_INSERT_ACTIONS`. They are different questions (*may a footnote be
   created here?* / *can this textblock hold an inline node at all?*), so both are
   asked; the schema half costs nothing today and is what survives an edit to the

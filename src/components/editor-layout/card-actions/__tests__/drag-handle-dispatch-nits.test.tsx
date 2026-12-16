@@ -380,6 +380,22 @@ describe("Nit E — highlight on an empty block is a clean no-op", () => {
     await h.dispatch("highlight", { kind: "paragraph", id: "para-A" });
     expect(h.createHighlightCalls).toHaveLength(0);
     expect(hasAnyLinkedAnchor(editor)).toBe(false);
+    // task 2026-12-16-1848: the refusal is LOUD, never a silent return.
+    expect(h.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("highlight on a text-LESS block (displayMath / marks:\"\" codeBlock) refuses LOUDLY and mints nothing (task 2026-12-16-1848)", async () => {
+    const editor = mountDoc([
+      { type: "displayMath", attrs: { uuid: "dm-A", latex: "x^2" } },
+      { type: "codeBlock", attrs: { uuid: "code-A" }, content: [{ type: "text", text: "x = 1" }] },
+      { type: "paragraph", attrs: { uuid: "para-A" }, content: [{ type: "text", text: "prose" }] },
+    ]);
+    const h = makeHarness(editor);
+    await h.dispatch("highlight", { kind: "displayMath", id: "dm-A" });
+    await h.dispatch("highlight", { kind: "codeBlock", id: "code-A" });
+    expect(h.createHighlightCalls).toHaveLength(0);
+    expect(hasAnyLinkedAnchor(editor)).toBe(false);
+    expect(h.notify).toHaveBeenCalledTimes(2);
   });
 
   it("highlight on a NON-empty block still whole-block-wraps (intended behavior preserved)", async () => {

@@ -46,8 +46,8 @@ Seven rules it earned:
   finally has a constant too, and `latex-command.ts` now spells NO mark-name
   literal of its own.
 - **The markless test is asked of the LIVE SCHEMA** (`type.markSet`), which is
-  the derivation `text-object-registry.ts` asks for in place beside its own
-  `MARKLESS_BLOCK_ACTIONS` hand-assignment: a node declaring `marks: ""` can
+  the same derivation `text-object-registry.ts`'s `markableTextRefusedAt` makes
+  for Highlight (task 2026-12-16-1848 retired its hand-listed set): a node declaring `marks: ""` can
   never wear a carrier, so Virgil has no way to say which of its characters
   are raw LaTeX — which is what verbatim MEANS. `latexComment` and `codeBlock`
   fall out; a third such kind is covered by shipping.

@@ -90,6 +90,7 @@ import {
   MEANINGFUL_BLOCK_ATOM_NODE_NAMES,
   inlineInsertPos,
   INLINE_INSERT_ACTIONS,
+  RANGE_SENSITIVE_ACTIONS,
 } from "@/text-objects/text-object-registry";
 import {
   actionScopeClass,
@@ -635,13 +636,17 @@ export function useDragHandleActions(deps: DragHandleActionsDeps) {
           // (highlighting a block = highlight its text; to highlight only part,
           // make a partial selection first). Do not "fix" it to a sub-range.
           //
-          // Empty-block safety (Nit E): a truly-empty block has empty `text`,
-          // so the `!text` guard makes this a CLEAN no-op — no broken/empty
-          // anchor is ever minted. As a second layer, `tryCreateLinkedAnchor`
-          // itself returns null on a zero-width selection (`to <= from`) and
-          // the `!record` guard below bails on that too. So both an empty
-          // paragraph AND any zero-content range short-circuit cleanly here.
-          if (!text) break;
+          // Empty-block safety (Nit E): a range holding no markable text (an
+          // empty paragraph, a block atom, a `marks: ""` block) never mints an
+          // anchor. The gate above already refused it LOUDLY (highlight is a
+          // `RANGE_SENSITIVE_ACTIONS` member — task 2026-12-16-1848); this
+          // `!text` guard is the defence behind it, and says so too rather
+          // than returning silently. `tryCreateLinkedAnchor` additionally
+          // returns not-ok on a zero-width selection (`to <= from`).
+          if (!text) {
+            notifyCannotLandHere(lifecycleLabel(action), notify);
+            break;
+          }
           const attempt = tryCreateLinkedAnchor(ed, "highlight", undefined, undefined, {
             tintColor: defaultTintForLinkedAnchorKind("highlight"),
           });
@@ -1735,15 +1740,12 @@ const LIFECYCLE_ACTIONS: ReadonlySet<DragHandleAction> =
 // delete/archive acts on the selected TEXT (always safe), not on the singleton
 // title block the curated set protects — gating those would over-grey.
 //
-// DERIVED from `INLINE_INSERT_ACTIONS` (task 148), the family whose
-// applicability is a property of the target TEXTBLOCK rather than of the ref's
-// kind, plus `highlight` — mark-backed like `suggest-edit`, but deliberately
-// left OUT of that family because the true atom blocks keep it as a pinned
-// clean no-op, so it stays a per-KIND answer.
-const CONTAINER_SENSITIVE_ACTIONS: ReadonlySet<DragHandleAction> = new Set([
-  ...INLINE_INSERT_ACTIONS,
-  "highlight" as DragHandleAction,
-]);
+// The registry's `RANGE_SENSITIVE_ACTIONS` (task 148, widened by task
+// 2026-12-16-1848): the inline-insert family, whose applicability is a property
+// of the target TEXTBLOCK, plus the range-mark family (`highlight`), whose
+// applicability is a property of the range's TEXT. The menu's gate reads the
+// same set, so a click is refused for exactly what greyed the row.
+const CONTAINER_SENSITIVE_ACTIONS: ReadonlySet<DragHandleAction> = RANGE_SENSITIVE_ACTIONS;
 
 function actionClass(action: DragHandleAction): ResolveAction {
   return actionScopeClass(action);

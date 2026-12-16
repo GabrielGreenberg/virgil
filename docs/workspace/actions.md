@@ -133,10 +133,12 @@ vocabulary; the per-kind allowed subset is `TEXT_OBJECT_REGISTRY[kind].actions`
 which each row's `applies()` gate consults. When the menu opens for a given
 TextObject kind, the entries outside that set render **greyed-out**
 (visible-disabled), not filtered away, so the menu shape is stable across kinds.
-The five action sets are `PROSE_ACTIONS` / `NON_PROSE_BLOCK_ACTIONS` /
-`MARKLESS_BLOCK_ACTIONS` (drops Highlight — a `marks: ""` node like `latexComment`
-and `codeBlock` rejects the `linkedAnchor` mark; task 066 / task 146) / `TITLE_FIELD_ACTIONS` /
-`LINKED_RANGE_ACTIONS`.
+The action sets are `PROSE_ACTIONS` / `ATOM_BLOCK_ACTIONS` / `TITLE_FIELD_ACTIONS` /
+`LINKED_RANGE_ACTIONS`. Highlight is NOT dropped per kind: it is a
+`RANGE_MARK_ACTIONS` member, greyed whenever the resolved range holds no text a
+`linkedAnchor` mark can wrap (`markableTextRefusedAt` — a block atom, a
+`marks: ""` node like `latexComment`/`codeBlock`, an empty paragraph or caption;
+task 2026-12-16-1848 retired the hand-listed `MARKLESS_BLOCK_ACTIONS`).
 
 **But a CONTAINER's kind cannot answer an INLINE-INSERT question** (task 148).
 `NON_PROSE_BLOCK_ACTIONS` drops footnote / citation / suggest-edit on the premise

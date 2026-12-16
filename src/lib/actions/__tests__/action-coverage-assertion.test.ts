@@ -44,6 +44,7 @@ import {
   VIRGIL_ACTION_REGISTRY,
   SLASH_NAME_TO_ACTION_ID,
   assertActionCoverage,
+  refusalOf,
   type ActionContext,
   type ActionId,
   type ActionRef,
@@ -152,6 +153,32 @@ function ctxFor(
 const emptyDoc: JSONContent = {
   type: "doc",
   content: [{ type: "paragraph", attrs: { uuid: "p0" }, content: [] }],
+};
+
+// task 2026-12-16-1848 — a doc holding every text-LESS target Highlight must
+// grey on, beside prose it must stay enabled on. Highlight asks the RESOLVED
+// RANGE for markable text, so the refs have to name nodes that really exist.
+const blocksDoc: JSONContent = {
+  type: "doc",
+  content: [
+    { type: "paragraph", attrs: { uuid: "p0" }, content: [{ type: "text", text: "Hello world" }] },
+    { type: "paragraph", attrs: { uuid: "p-empty" }, content: [] },
+    { type: "displayMath", attrs: { uuid: "m0", latex: "x^2" } },
+    { type: "texBlock", attrs: { uuid: "tex0", code: "\\draw (0,0) -- (1,1);" } },
+    {
+      type: "graphicsBlock",
+      attrs: { uuid: "g0", command: "\\includegraphics{plot.png}", source: "plot.png", widthPercent: 50 },
+    },
+    { type: "forestBlock", attrs: { uuid: "f0", source: "\\begin{forest}\n[S]\n\\end{forest}" } },
+    { type: "figureBlock", attrs: { uuid: "fig-empty" } },
+    {
+      type: "figureBlock",
+      attrs: { uuid: "fig-cap" },
+      content: [{ type: "figureCaption", content: [{ type: "text", text: "A caption." }] }],
+    },
+    { type: "latexComment", attrs: { uuid: "lc0" }, content: [{ type: "text", text: "a comment" }] },
+    { type: "codeBlock", attrs: { uuid: "c0" }, content: [{ type: "text", text: "x = 1" }] },
+  ],
 };
 
 function row(id: ActionId): ActionSpec {
@@ -285,31 +312,49 @@ describe("card-action run() delegates to ctx.dispatch", () => {
 
 describe("card-action applies() mirrors the per-kind grey-out", () => {
   const at = (ref: ActionRef, id: DragHandleAction) =>
-    row(id).applies(ctxFor(ref, emptyDoc));
+    row(id).applies(ctxFor(ref, blocksDoc));
 
-  it("non-prose block (displayMath) disables footnote/citation/suggest-edit, keeps note/todo/highlight", () => {
+  it("non-prose block (displayMath) disables footnote/citation/suggest-edit AND highlight, keeps note/todo", () => {
     const ref: ActionRef = { kind: "displayMath", id: "m0" };
     expect(at(ref, "footnote")).toBe("disabled");
     expect(at(ref, "citation")).toBe("disabled");
     expect(at(ref, "suggest-edit")).toBe("disabled");
     expect(at(ref, "note")).toBe("ok");
     expect(at(ref, "todo")).toBe("ok");
-    expect(at(ref, "highlight")).toBe("ok"); // a TextObjectRef has a range
+    // task 2026-12-16-1848: an atom block holds no text a linkedAnchor could
+    // wrap, so Highlight greys (it used to be an ENABLED row that did nothing).
+    expect(at(ref, "highlight")).toBe("disabled");
     expect(at(ref, "delete")).toBe("ok");
+  });
+
+  it("Highlight greys on EVERY text-less target and stays enabled on text (task 2026-12-16-1848)", () => {
+    for (const ref of [
+      { kind: "displayMath", id: "m0" },
+      { kind: "texBlock", id: "tex0" },
+      { kind: "graphicsBlock", id: "g0" },
+      { kind: "forestBlock", id: "f0" },
+      { kind: "paragraph", id: "p-empty" },
+      { kind: "figureBlock", id: "fig-empty" },
+      { kind: "latexComment", id: "lc0" },
+      { kind: "codeBlock", id: "c0" },
+    ] as ActionRef[]) {
+      expect(at(ref, "highlight"), `highlight on ${ref.kind}`).toBe("disabled");
+      // The reason is a CONTAINER refusal (task 968's vocabulary), not silence.
+      expect(
+        refusalOf(VIRGIL_ACTION_REGISTRY.highlight, ctxFor(ref, blocksDoc)).cause,
+        `reason on ${ref.kind}`,
+      ).toBe("container");
+    }
+    expect(at({ kind: "paragraph", id: "p0" }, "highlight")).toBe("ok");
+    expect(at({ kind: "figureBlock", id: "fig-cap" }, "highlight")).toBe("ok");
   });
 
   it("latexComment DISABLES highlight (marks:\"\" can't carry a linkedAnchor) but keeps note/todo/archive", () => {
     // task 066: Highlight wraps the live range in a `linkedAnchor` MARK, but a
-    // `marks: ""` comment node rejects `setMark`, so the action silently no-ops
-    // — a menu-honesty bug. Greying it (via the highlight-less MARKLESS list) is
-    // the fix. The distinction from displayMath: the atom blocks have no text so
-    // Highlight clean early-breaks (a deliberate pinned no-op), whereas a
-    // text-bearing comment would PROCEED to a broken mark — hence only the
-    // marks:"" kind drops it.
+    // `marks: ""` comment node rejects `setMark`. Since task 1848 the greying
+    // is DERIVED from the schema (`markableTextRefusedAt`), not hand-listed.
     const ref: ActionRef = { kind: "latexComment", id: "lc0" };
     expect(at(ref, "highlight")).toBe("disabled");
-    // displayMath (a true atom, no text) KEEPS highlight — guards the split.
-    expect(at({ kind: "displayMath", id: "m1" }, "highlight")).toBe("ok");
     // The rest of the comment's non-mark-backed vocabulary stays enabled.
     expect(at(ref, "note")).toBe("ok");
     expect(at(ref, "todo")).toBe("ok");
@@ -326,10 +371,8 @@ describe("card-action applies() mirrors the per-kind grey-out", () => {
     expect(at(ref, "suggest-edit")).toBe("disabled");
     // task 146: codeBlock's PM node is `marks: ""` (like latexComment), so a
     // Highlight click's `setMark("linkedAnchor")` is rejected → a dead click.
-    // MARKLESS_BLOCK_ACTIONS drops highlight so the row greys honestly.
+    // The schema-derived predicate greys the row honestly (task 1848).
     expect(at(ref, "highlight")).toBe("disabled");
-    // displayMath (a true atom, no text) KEEPS highlight — guards the split.
-    expect(at({ kind: "displayMath", id: "m2" }, "highlight")).toBe("ok");
     // The rest of the non-mark-backed vocabulary stays enabled.
     expect(at(ref, "note")).toBe("ok");
     expect(at(ref, "todo")).toBe("ok");
@@ -363,7 +406,7 @@ describe("card-action applies() mirrors the per-kind grey-out", () => {
     expect(row("highlight").applies(ctxFor(empty, emptyDoc))).toBe("disabled");
 
     const live: ActionRef = { kind: "selection", from: 1, to: 5, paragraphId: "p0" };
-    expect(row("highlight").applies(ctxFor(live, emptyDoc))).toBe("ok");
+    expect(row("highlight").applies(ctxFor(live, blocksDoc))).toBe("ok");
   });
 
   it("a prose paragraph enables the full vocabulary", () => {
