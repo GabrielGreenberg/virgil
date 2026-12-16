@@ -506,7 +506,11 @@ export function CollabCardTrailing({
     : [];
   if (!scope) return null;
   return partnerClaim ? (
-    <CollabClaimPill holder={partnerClaim.holder} color={partnerClaim.color} />
+    <CollabClaimPill
+      holder={partnerClaim.holder}
+      color={partnerClaim.color}
+      focusedAt={partnerClaim.focusedAt}
+    />
   ) : (
     <CollabPresenceDots presences={partnerSelections} />
   );

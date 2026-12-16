@@ -1001,7 +1001,7 @@ export function useCardClaim(
   panelKind: PanelThemeKey | undefined,
   cardId: string | undefined,
 ): {
-  partnerClaim: { holder: string; color: string } | null;
+  partnerClaim: { holder: string; color: string; focusedAt: string } | null;
   claim: () => void;
   release: () => void;
 } {
@@ -1010,7 +1010,9 @@ export function useCardClaim(
     if (!collab.enabled || !panelKind || !cardId) return null;
     const c = collab.getCardClaim(panelKind, cardId);
     if (!c) return null;
-    return { holder: c.holder, color: c.color };
+    // Task 1852 — carry WHEN the partner claimed it: the claim pill's
+    // "Sam · 12s" counter reads it (it was dropped here, so it never ran).
+    return { holder: c.holder, color: c.color, focusedAt: c.claim.focusedAt };
   }, [collab, panelKind, cardId]);
 
   const claim = useCallback(() => {
