@@ -228,3 +228,130 @@ describe("the two drifted arms emit the main serializer's bytes", () => {
     expect(richJsonToLatex(richLatexToJson("a\\\\ b"))).toBe("a\\\\ b");
   });
 });
+
+/**
+ * Task 2026-12-16-1854 — the MID-body half. 1810's floor guards only the END of
+ * the whole body; a block arm that leaves its bytes inside a `%` comment, or
+ * that abuts its neighbour with no separator, still hid or rebound what came
+ * NEXT: `$$a % c$$` commented out its own closer, a texBlock `x % c` in a list
+ * item commented out the following paragraph, `\foo` + `bar` became `\foobar`.
+ *
+ * Every block fixture above is placed again with a COMMENT-TAILED payload, and
+ * every placement asserts that the sentinel AFTER it survives as its own word
+ * outside any comment — in the emitted bytes and after a re-parse.
+ */
+
+/** The payload attr each block fixture carries its bytes in. Derived coverage:
+ *  every BLOCK row must name one (or be the comment itself). */
+const PAYLOAD_ATTR: Record<string, string | null> = {
+  latexComment: null,
+  displayMath: "latex",
+  texBlock: "code",
+  forestBlock: "source",
+  figureBlock: "raw",
+  graphicsBlock: "command",
+};
+
+function commented(node: JSONContent): JSONContent {
+  const key = PAYLOAD_ATTR[node.type!];
+  if (!key) return node;
+  const base = (node.attrs?.[key] as string) ?? "";
+  return { ...node, attrs: { ...node.attrs, [key]: `${base || "x"} % c` } };
+}
+
+/** The bytes with every live `%` comment removed — what TeX actually reads. */
+function stripComments(src: string): string {
+  let out = "";
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] === "\\") {
+      out += src.slice(i, i + 2);
+      i++;
+      continue;
+    }
+    if (src[i] === "%") {
+      const tail = matchCommentTailAt(src, i);
+      if (tail) {
+        i = tail.end - 1;
+        continue;
+      }
+    }
+    out += src[i];
+  }
+  return out;
+}
+
+/** `word` appears as its own token — not inside a comment, not fused onto a
+ *  control word or another word. */
+function survives(src: string, word: string): boolean {
+  return new RegExp(`(^|[^A-Za-z\\\\])${word}([^A-Za-z]|$)`).test(stripComments(src));
+}
+
+describe("no card block swallows or fuses with its neighbour (task 1854)", () => {
+  it("every BLOCK fixture names its payload attr", () => {
+    expect(Object.keys(BLOCK).sort()).toEqual(Object.keys(PAYLOAD_ATTR).sort());
+  });
+
+  const variants: [string, JSONContent][] = Object.entries(BLOCK).flatMap(
+    ([name, node]): [string, JSONContent][] => [
+      [name, node],
+      [`${name}+comment-tail`, commented(node)],
+    ],
+  );
+
+  for (const [name, node] of variants) {
+    const placements: [string, JSONContent, string][] = [
+      ["middle of doc", doc(p(t("before")), node, p(t("after"))), "after"],
+      ["last in doc", doc(p(t("before")), node), "before"],
+      ["middle of list item", doc(list(p(t("a")), node, p(t("bee"))), p(t("after"))), "bee"],
+      ["last in list item", doc(list(p(t("a")), node), p(t("after"))), "after"],
+    ];
+    for (const [where, body, sentinel] of placements) {
+      it(`${name} · ${where}: the next block survives, brace live, re-parse stable`, () => {
+        expect(() => schema.nodeFromJSON(body).check()).not.toThrow();
+        const emitted = richJsonToLatex(body);
+        expect(survives(emitted, sentinel), JSON.stringify(emitted)).toBe(true);
+        expect(survives(emitted, "after") || sentinel !== "after").toBe(true);
+
+        const src = `A\\footnote{${emitted}}B`;
+        expect(closingBraceOutsideComment(src, src.indexOf("{"))).toBe(src.length - 2);
+
+        const parsed = parseLatex(`\\documentclass{article}\\begin{document}\n${src}\n\\end{document}`);
+        const reread = findFootnoteBody(parsed);
+        expect(reread).not.toBeNull();
+        expect(richJsonToLatex(reread!)).toBe(emitted);
+      });
+    }
+  }
+
+  it("a displayMath payload ending in a comment ends its line before $$", () => {
+    const out = richJsonToLatex(doc(p(t("a")), commented(BLOCK.displayMath), p(t("b"))));
+    expect(out).toBe("a\n\n$$y=1 % c\n$$\n\nb");
+  });
+
+  it("a texBlock `\\foo` then paragraph `bar` in one item does not rebind to \\foobar", () => {
+    const out = richJsonToLatex(
+      doc(list(p(t("a")), { type: "texBlock", attrs: { code: "\\foo" } }, p(t("bar")))),
+    );
+    expect(out).toBe("· a \\foo bar");
+  });
+
+  it("a texBlock `x % c` then paragraph `b` in one item keeps b live", () => {
+    const out = richJsonToLatex(
+      doc(list(p(t("a")), { type: "texBlock", attrs: { code: "x % c" } }, p(t("b")))),
+    );
+    expect(out).toBe("· a x % c\nb");
+  });
+
+  it("two paragraphs in one list item do not fuse into one word", () => {
+    const out = richJsonToLatex(doc(list(p(t("one")), p(t("two")))));
+    expect(out).toBe("· one two");
+  });
+
+  it("inline math whose payload ends in a comment keeps its closer live", () => {
+    const body = doc(p(t("a "), { type: "inlineMath", attrs: { latex: "x % c" } }, t(" tail")));
+    const out = richJsonToLatex(body);
+    expect(out).toBe("a $x % c\n$ tail");
+    expect(survives(out, "tail")).toBe(true);
+    expect(richJsonToLatex(richLatexToJson(out))).toBe(out);
+  });
+});
