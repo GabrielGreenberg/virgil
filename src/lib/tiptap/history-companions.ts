@@ -23,25 +23,31 @@
 // several history transactions binds to the LAST (the one an Undo reaches
 // first; history usually groups them into one event anyway).
 //
-// Event following is the same depth bookkeeping `archiveReplayTracker` uses
-// (`archive-holdings.ts`): an event is identified by its stack and the stack's
-// eventCount while it is on top; it stays there exactly as long as the stack
-// never shrinks below that depth. An event that leaves its stack any other way
-// (the redo stack cleared by a new edit, the done stack trimmed) drops its
-// companion — failing closed: the card simply keeps what it has.
+// Event following is the ONE ledger of event identities,
+// `history-event-follower.ts` (task 1837): a companion binds to its event's
+// SERIAL, not its stack position, so the history's depth trim (which renumbers
+// every surviving event at once) cannot move it onto someone else's event. An
+// event that leaves its stacks (the redo stack cleared by a new edit, the
+// bottom of a stack cut off by the trim) drops its companion — failing
+// closed: the card simply keeps what it has.
 //
 // The replays are not run inside `apply` (a state can be computed without
 // being shown): they are queued per editor and drained in the plugin view's
 // `update`, synchronously after the replaying dispatch lands — so by the time
 // `undo()` returns, the card has its pre-gesture state back.
 //
-// [cost: O(1)/tx with no live companion; else O(companions still in the
-// undo/redo stacks) depth compares — two eventCount reads, no doc walk]
+// [cost: O(1)/tx with no live companion; else O(companions) id compares on an
+// Undo/Redo or a ledger epoch change — no doc walk]
 
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { redoDepth, undoDepth } from "@tiptap/pm/history";
-import { historyDirection, isHistoryTr } from "./history-replay";
+import { isHistoryTr } from "./history-replay";
+import {
+  historyMotion,
+  isHistoryFollowed,
+  isLiveEvent,
+  type HistoryEventId,
+} from "./history-event-follower";
 
 /** The card-side half of a gesture, as its two replays. */
 export interface HistoryCompanion {
@@ -53,8 +59,16 @@ export interface HistoryCompanion {
 
 type Slot = { companion: HistoryCompanion } & (
   | { side: "pending" }
-  | { side: "done" | "undone"; depth: number }
+  | { side: "bound"; event: HistoryEventId }
 );
+
+interface TrackerState {
+  readonly slots: readonly Slot[];
+  /** The follower's ledger epoch the slots were last pruned at. */
+  readonly epoch: number;
+}
+
+const NONE: TrackerState = { slots: [], epoch: 0 };
 
 /** The companion an in-flight verb is binding, keyed by the editor state its
  *  next transaction starts from (and carried forward state to state while the
@@ -62,7 +76,7 @@ type Slot = { companion: HistoryCompanion } & (
 const ARMED = new WeakMap<EditorState, HistoryCompanion>();
 
 /** The plugin key, exported for tests that read the live slots. */
-export const historyCompanionsKey = new PluginKey<readonly Slot[]>("historyCompanions");
+export const historyCompanionsKey = new PluginKey<TrackerState>("historyCompanions");
 
 interface EditorLike {
   readonly state: EditorState;
@@ -84,7 +98,9 @@ export function withHistoryCompanion<T>(
   // (A bare state stand-in — some orchestration tests pass one — has no
   // plugin config to ask, and so no history to bind to.)
   const config = (startState as { config?: unknown } | undefined)?.config;
-  if (!config || !historyCompanionsKey.get(startState)) return fn();
+  if (!config || !historyCompanionsKey.get(startState) || !isHistoryFollowed(startState)) {
+    return fn();
+  }
   ARMED.set(startState, companion);
   try {
     return fn();
@@ -107,16 +123,17 @@ export function isHistoryCompanionArmed(editor: EditorLike): boolean {
   return ARMED.has(editor.state);
 }
 
-/** The tracker. Mounted once per editor beside `archiveReplayTracker`. */
-export function historyCompanionTracker(): Plugin<readonly Slot[]> {
+/** The tracker. Mounted once per editor beside `archiveReplayTracker` and
+ *  the `historyEventFollower` both read. */
+export function historyCompanionTracker(): Plugin<TrackerState> {
   // Replays found by `apply`, drained by the view (per editor: one plugin
   // instance per editor's extension stack).
   let queue: (() => void)[] = [];
-  return new Plugin<readonly Slot[]>({
+  return new Plugin<TrackerState>({
     key: historyCompanionsKey,
     state: {
-      init: () => [],
-      apply(tr, slots, oldState, newState) {
+      init: () => NONE,
+      apply(tr, value, oldState, newState) {
         const armed = ARMED.get(oldState);
         if (armed) ARMED.set(newState, armed);
         const binds =
@@ -124,11 +141,11 @@ export function historyCompanionTracker(): Plugin<readonly Slot[]> {
           tr.docChanged &&
           tr.getMeta("addToHistory") !== false &&
           !isHistoryTr(tr);
-        if (slots.length === 0 && !binds) return slots;
-        const done = undoDepth(oldState);
-        const undone = redoDepth(oldState);
-        const dir = historyDirection(tr, oldState);
-        let changed = binds;
+        if (value.slots.length === 0 && !binds) return value;
+        const motion = historyMotion(tr, oldState);
+        if (!motion) return value.slots.length === 0 ? value : NONE;
+        const prune = motion.ledger.epoch !== value.epoch;
+        let changed = binds || prune;
         const next: Slot[] = [];
         // Several companions can share one event (history grouped two verbs —
         // an Apply and the Keep right after it). An Undo walks them back
@@ -136,42 +153,32 @@ export function historyCompanionTracker(): Plugin<readonly Slot[]> {
         // event's start (resp. end) left it.
         const undos: (() => void)[] = [];
         const redos: (() => void)[] = [];
-        for (const slot of slots) {
+        for (const slot of value.slots) {
           // A later dispatch of the same verb re-binds: the LAST one wins.
           if (binds && slot.side === "pending" && slot.companion === armed) {
             changed = true;
             continue;
           }
-          const s: Slot =
-            slot.side === "pending"
-              ? { companion: slot.companion, side: "done", depth: done }
-              : slot;
-          if (s !== slot) changed = true;
-          if (s.side === "done") {
-            if (done < s.depth) { changed = true; continue; } // trimmed away
-            if (dir === "undo" && done === s.depth) {
-              const c = s.companion;
-              undos.push(() => c.undo());
-              next.push({ companion: c, side: "undone", depth: undone + 1 });
-              changed = true;
-              continue;
-            }
-          } else if (s.side === "undone") {
-            if (undone < s.depth) { changed = true; continue; } // redo stack cleared
-            if (dir === "redo" && undone === s.depth) {
-              const c = s.companion;
-              redos.push(() => c.redo());
-              next.push({ companion: c, side: "done", depth: done + 1 });
-              changed = true;
-              continue;
-            }
+          let s: Slot = slot;
+          if (s.side === "pending") {
+            // The verb's dispatch left its event on top (or entered nothing).
+            if (motion.top === null) { changed = true; continue; }
+            s = { companion: s.companion, side: "bound", event: motion.top };
+            changed = true;
+          } else if (prune && !isLiveEvent(motion.ledger, s.event)) {
+            continue; // its event left the history — fail closed
           }
+          const c = s.companion;
+          if (motion.undoes !== null && s.event === motion.undoes) undos.push(() => c.undo());
+          else if (motion.redoes !== null && s.event === motion.redoes) redos.push(() => c.redo());
           next.push(s);
         }
         if (undos.length > 0) queue.push(...undos.reverse());
         if (redos.length > 0) queue.push(...redos);
         if (binds) next.push({ companion: armed!, side: "pending" });
-        return changed ? next : slots;
+        return changed || undos.length > 0 || redos.length > 0
+          ? { slots: next, epoch: motion.ledger.epoch }
+          : value;
       },
     },
     view() {

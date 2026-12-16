@@ -45,7 +45,7 @@
 // todo, a bulk "Delete completed" — runs inside {@link withCardEventGroup}:
 // the group's FIRST card event opens a history event as usual, and every later
 // one is APPENDED to it (`appendedTransaction`, the same mechanism a joining
-// mark strip uses). The N companions bind at one depth, so one Undo swaps all
+// mark strip uses). The N companions bind to one event, so one Undo swaps all
 // N records back (newest first) and one Redo swaps them all again. Pre-1812
 // each record opened its own event and Cmd-Z brought back one card per press.
 //
@@ -58,6 +58,7 @@ import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { undoDepth } from "@tiptap/pm/history";
 import { withHistoryCompanion, type HistoryCompanion } from "./history-companions";
+import { historyTopEvent, isHistoryFollowed } from "./history-event-follower";
 
 /** Meta on a card event's transaction (so a plugin can tell it from an edit). */
 export const CARD_EVENT_META = "virgilCardEvent";
@@ -100,11 +101,23 @@ interface EditorLike {
   readonly isDestroyed?: boolean;
 }
 
-/** The card event an editor JUST recorded: the done-stack depth it left, its
- *  transaction, and the `linkedAnchor` ids its records own. A later strip may
- *  join it only while the depth still holds AND it removes one of those marks. */
+/** Which event is the newest undoable one on `state` — by IDENTITY in the ONE
+ *  ledger (`history-event-follower.ts`, task 1837), never by the done stack's
+ *  count: the history's depth trim renumbers the stack (a dispatch that
+ *  triggered it read as "nothing recorded"), and Undo-then-type leaves the
+ *  count where an older event was with a NEW one on top. An editor without the
+ *  follower falls back to the count (no card event binds there anyway). */
+function newestEvent(state: EditorState): string {
+  if (isHistoryFollowed(state)) return `e${historyTopEvent(state) ?? "-"}`;
+  return `d${undoDepth(state)}`;
+}
+
+/** The card event an editor JUST recorded: the event it opened (by identity,
+ *  `newestEvent`), its transaction, and the `linkedAnchor` ids its records own.
+ *  A later strip may join it only while it is still the newest event AND the
+ *  strip removes one of those marks. */
 interface Fresh {
-  depth: number;
+  event: string;
   tr: Transaction;
   owns: Set<string>;
 }
@@ -112,7 +125,7 @@ const FRESH = new WeakMap<object, Fresh>();
 
 /** An open card-event GROUP on one editor: `event` is the group's first
  *  recorded event (null until one records); later records append to it while
- *  the done-stack depth still holds. `owns` accumulates every member's marks. */
+ *  it is still the newest event. `owns` accumulates every member's marks. */
 interface Group {
   event: Fresh | null;
 }
@@ -150,16 +163,16 @@ export function recordCardEvent(
   // event is no longer the newest, and this member opens a fresh one that the
   // rest of the group joins instead. Never append behind someone else's edit.
   const joins =
-    group?.event && undoDepth(editor.state) === group.event.depth ? group.event : null;
+    group?.event && newestEvent(editor.state) === group.event.event ? group.event : null;
   withHistoryCompanion(editor, companion, () => {
     const tr = editor.state.tr.step(new CardEventStep());
     tr.setMeta(CARD_EVENT_META, true);
     // The document is unchanged, so a read-only gate has nothing to protect.
     tr.setMeta("ignoreReadOnly", true);
     if (joins) tr.setMeta("appendedTransaction", joins.tr);
-    const before = undoDepth(editor.state);
+    const before = newestEvent(editor.state);
     view.dispatch(tr);
-    const after = undoDepth(view.state);
+    const after = newestEvent(view.state);
     if (joins) {
       recorded = after === before;
       if (recorded) {
@@ -167,8 +180,8 @@ export function recordCardEvent(
         fresh = joins;
       }
     } else {
-      recorded = after > before;
-      if (recorded) fresh = { depth: after, tr, owns: new Set(ownership.owns ?? []) };
+      recorded = after !== before;
+      if (recorded) fresh = { event: after, tr, owns: new Set(ownership.owns ?? []) };
     }
   });
   if (group && fresh) group.event = fresh;
@@ -214,7 +227,7 @@ export function joinOwningCardEvent(editor: EditorLike, tr: Transaction, anchorI
   if (!key) return false;
   const fresh = FRESH.get(key);
   if (!fresh) return false;
-  if (undoDepth(editor.state) !== fresh.depth) {
+  if (newestEvent(editor.state) !== fresh.event) {
     FRESH.delete(key);
     return false;
   }
