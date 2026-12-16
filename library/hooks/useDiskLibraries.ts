@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readCatalogVersion } from "@library/lib/catalog";
+import { sameLibraryFolder } from "@library/lib/folder-identity";
 import {
   deleteLibraryManifest,
   ensureLibrariesDir,
@@ -119,6 +120,11 @@ const DELETE = Symbol("delete");
 interface PendingOp {
   id: string;
   opName: string;
+  /** The folder this op was made against (task 1841), stamped by the door
+   *  from the live handle. `null` = made while DORMANT (no folder yet): it
+   *  flushes into whichever folder arrives first. An op stamped with folder
+   *  A is never written into a different folder B. */
+  root?: FileSystemDirectoryHandle | null;
   apply: (
     rec: ManifestRecord | undefined,
     all: Records,
@@ -237,6 +243,10 @@ export function useDiskLibraries(
   const baseRef = useRef<Map<string, ManifestRecord>>(new Map());
   const pendingRef = useRef<PendingOp[]>([]);
   const viewRef = useRef<Map<string, ManifestRecord>>(new Map());
+  // The folder `base` / `migrated` / the stamps BELONG to (task 1841). The
+  // handle is a value the hook reads; this is the identity its state is
+  // keyed by. Moves only on the io chain, inside `bindRoot`.
+  const boundRef = useRef<FileSystemDirectoryHandle | null>(null);
 
   const publish = useCallback(() => {
     const next = replay(baseRef.current, pendingRef.current);
@@ -272,6 +282,43 @@ export function useDiskLibraries(
     [],
   );
 
+  /** The folder identity boundary (task 1841). Runs on the io chain at the
+   *  head of every flush and reload, with the root that step is about to
+   *  touch. A switch to a DIFFERENT folder (by directory identity — a
+   *  re-cloned handle to the same folder is not a switch) resets everything
+   *  that described the old one: the confirmed base (so loadFromDisk's
+   *  carry-forward can't import A's records into B), the one-shot migration
+   *  flag (B gets its own check) and the change stamps. Independently, every
+   *  pending op stamped with another folder is dropped: A's queued writes are
+   *  never replayed onto B's disk. Dormant ops (`root == null`) and ops of
+   *  this folder survive. */
+  const bindRoot = useCallback(async (root: FileSystemDirectoryHandle): Promise<void> => {
+    const prev = boundRef.current;
+    if (prev !== root) {
+      boundRef.current = root;
+      if (prev && !(await sameLibraryFolder(prev, root))) {
+        baseRef.current = new Map();
+        migratedRef.current = false;
+        versionRef.current = "";
+        stampRef.current = "";
+      }
+    }
+    const foreign = new Set<PendingOp>();
+    for (const op of pendingRef.current.slice()) {
+      if (!op.root || op.root === root) continue;
+      if (!(await sameLibraryFolder(op.root, root))) foreign.add(op);
+    }
+    if (foreign.size > 0) {
+      // Filter the LIVE queue (the door may have appended while we awaited).
+      pendingRef.current = pendingRef.current.filter((op) => !foreign.has(op));
+      console.warn(
+        `[library] dropped ${foreign.size} unwritten librar${
+          foreign.size === 1 ? "y change" : "y changes"
+        } made in a different Library folder`,
+      );
+    }
+  }, []);
+
   const signalChange = useCallback(async (root: FileSystemDirectoryHandle) => {
     stampRef.current = await announceManifestChange(root, sourceRef.current);
   }, []);
@@ -281,6 +328,11 @@ export function useDiskLibraries(
   const flush = useCallback(async (): Promise<void> => {
     const root = handleRef.current;
     if (!root || pendingRef.current.length === 0) return;
+    await bindRoot(root);
+    // Everything queued belonged to another folder: nothing to write here.
+    // The handle change that caused it also scheduled a reload, which
+    // publishes the new folder's records.
+    if (pendingRef.current.length === 0) return;
     const batch = pendingRef.current.slice();
     let disk: Map<string, ManifestRecord>;
     try {
@@ -332,7 +384,7 @@ export function useDiskLibraries(
     }
     publish();
     if (wrote) await signalChange(root);
-  }, [loadFromDisk, publish, signalChange]);
+  }, [bindRoot, loadFromDisk, publish, signalChange]);
 
   const scheduleFlush = useCallback(() => {
     void enqueueIo(flush);
@@ -345,7 +397,7 @@ export function useDiskLibraries(
     (op: PendingOp): ManifestRecord | typeof DELETE | null => {
       const r = op.apply(viewRef.current.get(op.id), viewRef.current);
       if (r === null) return null;
-      pendingRef.current = [...pendingRef.current, op];
+      pendingRef.current = [...pendingRef.current, { ...op, root: handleRef.current }];
       publish();
       scheduleFlush();
       return r;
@@ -491,6 +543,7 @@ export function useDiskLibraries(
         return;
       }
       try {
+        await bindRoot(root);
         await ensureLibrariesDir(root);
         if (!migratedRef.current) {
           migratedRef.current = true;
@@ -526,6 +579,7 @@ export function useDiskLibraries(
     // Ops made while dormant (no handle) or left by a failed read flush now.
     if (pendingRef.current.length > 0) scheduleFlush();
   }, [
+    bindRoot,
     cleanupStaleSourceBibFiles,
     loadFromDisk,
     migrateFromLocalStorage,

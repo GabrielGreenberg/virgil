@@ -122,3 +122,31 @@ describe("useUnsortedPdfs — a faulted listing (task 1210)", () => {
     warn.mockRestore();
   });
 });
+
+describe("useUnsortedPdfs — the folder is an identity boundary (task 1841)", () => {
+  it("a slow listing of folder A resolving after folder B's never shows A's rows in B", async () => {
+    const A = { name: "A" } as unknown as FileSystemDirectoryHandle;
+    const B = { name: "B" } as unknown as FileSystemDirectoryHandle;
+    let releaseA!: () => void;
+    const aGate = new Promise<void>((r) => (releaseA = r));
+    listDir.mockImplementation(async (h: unknown) => {
+      if (h === A) {
+        await aGate;
+        return [{ kind: "file", name: "from-a.pdf" }];
+      }
+      return [{ kind: "file", name: "from-b.pdf" }];
+    });
+    readFile.mockResolvedValue({ lastModified: 1 });
+
+    const hook = renderHook(({ h }) => useUnsortedPdfs(h), { initialProps: { h: A } });
+    hook.rerender({ h: B });
+    await waitFor(() => expect(hook.result.current.files).toEqual(["from-b.pdf"]));
+    await act(async () => {
+      releaseA();
+      await aGate;
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(hook.result.current.files).toEqual(["from-b.pdf"]);
+  });
+});
