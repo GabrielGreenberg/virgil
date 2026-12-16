@@ -29,15 +29,14 @@ import type { ArchivedSnippet } from "./types";
 import type { PanelKind } from "@/panels/_shared/types";
 import { PANEL_REGISTRY } from "@/panels/panel-registry";
 
-export const ARCHIVE_ORIGIN_PANELS = [
-  "notes",
-  "todos",
-  "cutter",
-  "revisions",
-  "reports",
-] as const;
+import {
+  ARCHIVE_ORIGIN_PANELS,
+  type ArchiveOriginPanel,
+} from "./archive-origin-panels";
 
-export type ArchiveOriginPanel = (typeof ARCHIVE_ORIGIN_PANELS)[number];
+// The vocabulary itself is a leaf (task 1849) so the sidecar write door can
+// read it without the panel registry; it is re-exported here, its home.
+export { ARCHIVE_ORIGIN_PANELS, type ArchiveOriginPanel };
 
 /** Each origin panel token's registry `PanelKind`. The tokens are the wire
  *  vocabulary `cmd_archive` writes (frozen — `todos`, the sidecar's name), so
