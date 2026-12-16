@@ -26,7 +26,8 @@
  * 1. **Per-kind authority.** A kind is scrubbed only while the pane says its
  *    sources are hydrated and error-free (`isAuthoritative(kind)`). A
  *    pre-hydration empty list, or a sidecar whose read threw, proves nothing.
- *    A kind with no authority signal (e.g. `bib`) is never scrubbed.
+ *    A kind with no authority signal is never scrubbed (`bib` had none until
+ *    task 1850 gave the `.bib` view one).
  * 2. **The ledger.** A key is closed only if it was SEEN LIVE in this pane, or
  *    it was present at its kind's first authoritative pass (a persisted key —
  *    the reload case). A key opened mid-session that has not resolved yet (a
