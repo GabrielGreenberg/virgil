@@ -83,7 +83,22 @@ export default function RightDetail({
     viewModeLibId,
     pdfOnDisk,
   );
-  const [editOpen, setEditOpen] = useState(false);
+  // The open bib edit, LATCHED at open (task 1840): which paper it edits, the
+  // full entry it diffs against, the folder it saves into, and the
+  // (scope, panel) it was opened under. Everything the modal needs is in the
+  // latch, so a LIVE catalog fact flickering under it — the PDF-on-disk state a
+  // triage/index run flips, a master.bib revision re-read that briefly hands us
+  // a synthesized `bib` (canEdit false), a stand-in entry during a catalog
+  // reload — can no longer unmount a half-typed edit. Only a change of WHICH
+  // paper this pane shows asks the modal to close, and that ask goes through
+  // the modal's own dismissal guard (see `editStale` below).
+  const [editTarget, setEditTarget] = useState<{
+    citekey: string;
+    bib: BibEntry;
+    handle: FileSystemDirectoryHandle;
+    scope: string;
+    panel: PanelKey;
+  } | null>(null);
 
   // F#9: the "Pop out" link opens THIS PAPER in its own Virgil-bar tab, so it
   // is redundant exactly when the paper already IS its own tab — the
@@ -262,7 +277,7 @@ export default function RightDetail({
     [pdfPageState.pagesCount, pdfPageState.currentPage],
   );
 
-  // On every paper (re)open: close any stale edit modal AND reset the view mode
+  // On every paper (re)open: reset the view mode
   // to the fresh-open default — PDF when a PDF exists, else Text. This makes the
   // Text toggle session-only: it works while the paper is open, but reopening
   // the paper goes back to PDF, ignoring any prior persisted Text choice. The
@@ -271,9 +286,11 @@ export default function RightDetail({
   // catalogue row click, the `virgil-open-library` event, and the outer tab —
   // since they all funnel through this component. Keyed on citekey (the open
   // identity) + pdfOnDisk so a late-resolving catalog entry that flips PDF
-  // availability re-snaps correctly.
+  // availability re-snaps correctly. It does NOT touch an open bib edit (task
+  // 1840): `pdfOnDisk` is a live catalog fact, not an open identity, and the
+  // edit modal renders at one stable position outside the view-mode branches,
+  // so this re-snap cannot remount it either.
   useEffect(() => {
-    setEditOpen(false);
     if (entry) resetPaperViewModeOnOpen(scope, panel, viewModeLibId, pdfOnDisk);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry?.citekey, pdfOnDisk, scope, panel]);
@@ -293,9 +310,41 @@ export default function RightDetail({
   // entry that carried its own raw — passes through untouched.
   const hasRealFullEntry = !!(bib && bib.raw && !isSynthesizedRaw(bib));
   const canEdit = !!(handle && hasRealFullEntry && entry?.citekey);
+  const openEdit =
+    canEdit && bib && handle && entry?.citekey
+      ? () =>
+          setEditTarget({ citekey: entry.citekey!, bib, handle, scope, panel })
+      : undefined;
+  // The pane now shows a DIFFERENT paper (or the pane moved) than the open edit
+  // was opened on: ask the modal to close THROUGH ITS GUARD — a clean edit
+  // closes silently, a dirty one asks "Discard your changes?", and "Keep
+  // editing" leaves it open, still saving to the paper it latched.
+  const editStale =
+    !!editTarget &&
+    (editTarget.citekey !== entry?.citekey ||
+      editTarget.scope !== scope ||
+      editTarget.panel !== panel);
+  // ONE mount position for the modal, outside every view-mode/empty branch
+  // (each return below is `<>{branch}{editModal}</>`), so a PDF↔Text re-snap or
+  // a transient null entry changes the sibling BEFORE it, never the modal.
+  const editModal = editTarget && (
+    <BibEditModal
+      entry={editTarget.bib}
+      dismissRequested={editStale}
+      onClose={() => setEditTarget(null)}
+      onSave={async (payload) => {
+        await queueBibEdit(editTarget.handle, editTarget.citekey, payload);
+        // A bib edit is a queue write: push it through the queue's one
+        // notification channel so the row dot lights immediately.
+        await refreshQueueState();
+        onBibChanged?.();
+      }}
+    />
+  );
 
   if (!entry) {
     return (
+      <>
       <div
         style={{
           height: "100%",
@@ -314,6 +363,8 @@ export default function RightDetail({
       >
         Select a paper from the list.
       </div>
+      {editModal}
+      </>
     );
   }
 
@@ -349,6 +400,7 @@ export default function RightDetail({
     // wrapper so the sliver revealed while the pane grows mid-drag paints as
     // reader background, not the grid behind.
     return (
+      <>
       <PaneFreeze anchor={freezeAnchor} style={{ background: "var(--background)" }}>
         <div
           style={{
@@ -367,7 +419,7 @@ export default function RightDetail({
             onViewModeChange={setViewMode}
             pdfAvailable={pdfAvailable}
             indexedState={entry.indexed.state}
-            onEdit={canEdit ? () => setEditOpen(true) : undefined}
+            onEdit={openEdit}
             editPending={!canEdit && editPending}
             showOpenInTab={!isOwnPaperTab}
             pgmarkPages={pdfPgmarkPages}
@@ -380,21 +432,10 @@ export default function RightDetail({
               onPdfPageStateChange={onPdfPageStateChange}
             />
           </FramedViewerSurface>
-          {editOpen && canEdit && bib && handle && entry.citekey && (
-            <BibEditModal
-              entry={bib}
-              onClose={() => setEditOpen(false)}
-              onSave={async (payload) => {
-                await queueBibEdit(handle, entry.citekey!, payload);
-                // A bib edit is a queue write: push it through the queue's one
-                // notification channel so the row dot lights immediately.
-                await refreshQueueState();
-                onBibChanged?.();
-              }}
-            />
-          )}
         </div>
       </PaneFreeze>
+      {editModal}
+      </>
     );
   }
 
@@ -406,6 +447,7 @@ export default function RightDetail({
   // pane gutter drag reflows the O(doc) ProseMirror doc exactly ONCE (on the
   // end edge) instead of per pointer frame. Anchor derived per PanelKey above.
   return (
+    <>
     <PaneFreeze anchor={freezeAnchor} style={{ background: "var(--background)" }}>
       <div
         style={{
@@ -424,7 +466,7 @@ export default function RightDetail({
           onViewModeChange={setViewMode}
           pdfAvailable={pdfAvailable}
           indexedState={entry.indexed.state}
-          onEdit={canEdit ? () => setEditOpen(true) : undefined}
+          onEdit={openEdit}
           editPending={!canEdit && editPending}
           showOpenInTab={!isOwnPaperTab}
           pgmarkPages={pgmarkPages}
@@ -449,18 +491,9 @@ export default function RightDetail({
             pgmarkPages={pgmarkPages}
           />
         </div>
-        {editOpen && canEdit && bib && handle && entry.citekey && (
-          <BibEditModal
-            entry={bib}
-            onClose={() => setEditOpen(false)}
-            onSave={async (payload) => {
-              await queueBibEdit(handle, entry.citekey!, payload);
-              await refreshQueueState();
-              onBibChanged?.();
-            }}
-          />
-        )}
       </div>
     </PaneFreeze>
+    {editModal}
+    </>
   );
 }

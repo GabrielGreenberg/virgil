@@ -8,7 +8,7 @@
  * rendering into the `.bib` instead of avoiding one.
  */
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { BibEntry } from "@library/lib/types";
 import { FONT_MONO, FONT_SANS } from "@/lib/font-stacks";
 import {
@@ -48,6 +48,11 @@ interface Props {
    *  the modal opened (task 763). */
   onSave: (payload: BibEditDiffPayload) => Promise<void>;
   onClose: () => void;
+  /** The parent no longer shows the paper this edit was opened on (task 1840).
+   *  Rising edge asks to close THROUGH the dismissal guard — silent when
+   *  nothing would be lost, "Discard your changes?" otherwise — never a bare
+   *  unmount, which would drop a half-typed edit without a word. */
+  dismissRequested?: boolean;
 }
 
 type Mode = "form" | "raw";
@@ -62,7 +67,12 @@ type PendingEdit =
   | { kind: "unparseable" }
   | { kind: "refused" };
 
-export default function BibEditModal({ entry: shown, onSave, onClose }: Props) {
+export default function BibEditModal({
+  entry: shown,
+  onSave,
+  onClose,
+  dismissRequested = false,
+}: Props) {
   // The entry this edit is a diff AGAINST: the disk block (`raw`) read
   // faithfully — type as written, values verbatim, keys as keyed — never the
   // CSL projection `shown` carries for display (task 795). Seeding the form
@@ -241,6 +251,13 @@ export default function BibEditModal({ entry: shown, onSave, onClose }: Props) {
       if (ok) onClose();
     });
   };
+  // A parent's close request is the SAME door as the user's Cancel (task 1840).
+  // Keyed on the rising edge only: after "Keep editing" the request stays up
+  // without re-asking, and the next change of paper raises it again.
+  useEffect(() => {
+    if (dismissRequested) requestCancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dismissRequested]);
 
   const publicationFields = PUBLICATION_FIELDS_BY_TYPE[type] ?? [];
 
