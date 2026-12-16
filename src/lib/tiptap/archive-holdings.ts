@@ -19,8 +19,7 @@
 
 import type { JSONContent } from "@tiptap/react";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
-import { redoDepth, undoDepth } from "@tiptap/pm/history";
-import { historyDirection } from "./history-replay";
+import { historyMotion, isLiveEvent, type HistoryEventId } from "./history-event-follower";
 import type { ArchivedSnippet } from "@/lib/types";
 import { archiveOriginOf } from "@/lib/archive-origin";
 
@@ -222,16 +221,23 @@ function scopeOf(slot: { kind: CarryKind; snippetId?: string }): HoldingsScope {
     : CARRY_SCOPE[slot.kind];
 }
 
-/** Where a carry's history event sits. `done` / `undone` name the stack and
- *  `depth` its eventCount WHILE the event is on top: it is still in that stack
- *  exactly as long as the stack never shrinks below `depth` (history only
- *  pops from the top, and a new edit clears the redo stack to 0). `pending` is
- *  the gesture itself, resolved on the next transaction, when the event is the
+/** Which history event a carry is. `event` is the event's IDENTITY in the
+ *  ONE ledger (`history-event-follower.ts`, task 1837) — not its stack
+ *  position, which the history's depth trim renumbers. `pending` is the
+ *  gesture itself, resolved on the next transaction, when the event is the
  *  top of the done stack. */
 type CarryEventSlot = { kind: CarryKind; snippetId?: string } & (
   | { side: "pending" }
-  | { side: "done" | "undone"; depth: number }
+  | { side: "bound"; event: HistoryEventId }
 );
+
+interface CarryTrackerState {
+  readonly slots: readonly CarryEventSlot[];
+  /** The follower's ledger epoch the slots were last pruned at. */
+  readonly epoch: number;
+}
+
+const NO_CARRIES: CarryTrackerState = { slots: [], epoch: 0 };
 
 /** The transactions that REPLAY a carry, with the holdings scope they replay
  *  into. Keyed by the transaction object, so it is per-editor by construction
@@ -270,55 +276,49 @@ function carryKindOf(tr: Transaction): CarryKind | null {
 }
 
 /** Follow every carry's history event; mark the transaction that REPLAYS one
- *  (`holdingsScopeOf`). Depths are read off the OLD state of each transaction
- *  (fully built, whatever this plugin's order relative to history's), so every
- *  change to a stack is observed at the next transaction — before any undo /
- *  redo can act on it. An event that leaves its stack any other way (the redo
- *  stack cleared by a new edit, the done stack trimmed past it) is dropped:
- *  failing closed means its cards orphan, never go dormant on a guess. */
-export function archiveReplayTracker(): Plugin<readonly CarryEventSlot[]> {
-  return new Plugin<readonly CarryEventSlot[]>({
+ *  (`holdingsScopeOf`). Events are named by identity in the ONE ledger
+ *  (`historyMotion`, task 1837), read off the OLD state of each transaction —
+ *  so every change to a stack is observed at the next transaction, before any
+ *  undo / redo can act on it. An event that leaves its stacks (the redo stack
+ *  cleared by a new edit, the bottom of a stack cut off by the history's depth
+ *  trim) is dropped: failing closed means its cards orphan, never go dormant
+ *  on a guess. A trim no longer RENUMBERS a surviving carry onto another event
+ *  (pre-1837 a depth-keyed slot did — fail OPEN; task 1302's residual note
+ *  held only for the events actually cut). */
+export function archiveReplayTracker(): Plugin<CarryTrackerState> {
+  return new Plugin<CarryTrackerState>({
     key: new PluginKey("archiveReplayTracker"),
     state: {
-      init: () => [],
-      // [cost: O(1)/tx with no carry in history; else O(carry events still in the undo/redo stacks) depth compares — two eventCount reads, no doc walk on any path] (tasks 1302, 1557, 1269)
-      apply(tr, slots, oldState) {
+      init: () => NO_CARRIES,
+      // [cost: O(1)/tx with no carry in history; else O(carry events) id compares — the follower's two eventCount reads, no doc walk on any path] (tasks 1302, 1557, 1269, 1837)
+      apply(tr, value, oldState) {
         const gesture = carryOf(tr);
-        if (slots.length === 0 && !gesture) return slots;
-        const done = undoDepth(oldState);
-        const undone = redoDepth(oldState);
-        const dir = historyDirection(tr, oldState);
-        let changed = gesture !== null;
+        if (value.slots.length === 0 && !gesture) return value;
+        const motion = historyMotion(tr, oldState);
+        if (!motion) return value.slots.length === 0 ? value : NO_CARRIES;
+        const prune = motion.ledger.epoch !== value.epoch;
+        let changed = gesture !== null || prune;
         const next: CarryEventSlot[] = [];
-        for (const slot of slots) {
-          const s: CarryEventSlot =
-            slot.side === "pending"
-              ? { kind: slot.kind, snippetId: slot.snippetId, side: "done", depth: done }
-              : slot;
-          if (s !== slot) changed = true;
-          if (s.side === "done") {
-            if (done < s.depth) { changed = true; continue; } // trimmed away
-            if (dir === "undo" && done === s.depth) {
-              if (REPLAYED_BY[s.kind] === "undo") CARRY_REPLAYS.set(tr, scopeOf(s));
-              noteRestoreReplay(tr, s, "undo");
-              next.push({ kind: s.kind, snippetId: s.snippetId, side: "undone", depth: undone + 1 });
-              changed = true;
-              continue;
-            }
-          } else if (s.side === "undone") {
-            if (undone < s.depth) { changed = true; continue; } // redo stack cleared
-            if (dir === "redo" && undone === s.depth) {
-              if (REPLAYED_BY[s.kind] === "redo") CARRY_REPLAYS.set(tr, scopeOf(s));
-              noteRestoreReplay(tr, s, "redo");
-              next.push({ kind: s.kind, snippetId: s.snippetId, side: "done", depth: done + 1 });
-              changed = true;
-              continue;
-            }
+        for (const slot of value.slots) {
+          let s: CarryEventSlot = slot;
+          if (s.side === "pending") {
+            if (motion.top === null) { changed = true; continue; }
+            s = { kind: s.kind, snippetId: s.snippetId, side: "bound", event: motion.top };
+            changed = true;
+          } else if (prune && !isLiveEvent(motion.ledger, s.event)) {
+            continue; // its event left the history — fail closed
+          }
+          if (motion.undoes !== null && s.event === motion.undoes) {
+            if (REPLAYED_BY[s.kind] === "undo") CARRY_REPLAYS.set(tr, scopeOf(s));
+            noteRestoreReplay(tr, s, "undo");
+          } else if (motion.redoes !== null && s.event === motion.redoes) {
+            if (REPLAYED_BY[s.kind] === "redo") CARRY_REPLAYS.set(tr, scopeOf(s));
+            noteRestoreReplay(tr, s, "redo");
           }
           next.push(s);
         }
         if (gesture) next.push({ ...gesture, side: "pending" });
-        return changed ? next : slots;
+        return changed ? { slots: next, epoch: motion.ledger.epoch } : value;
       },
     },
   });

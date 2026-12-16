@@ -19,6 +19,7 @@ import {
   type HoldingsScope,
 } from "@/lib/tiptap/archive-holdings";
 import { historyCompanionTracker } from "@/lib/tiptap/history-companions";
+import { historyEventFollower } from "@/lib/tiptap/history-event-follower";
 import { isHistoryReplay } from "@/lib/tiptap/history-replay";
 import { hasLiveAnchor, hasLiveBlock, readDiffFor } from "@/lib/tiptap/doc-structure";
 import {
@@ -194,12 +195,16 @@ export const LinkedAnchorGuard = Extension.create<{
     // the `setTimeout(0)` skips any anchorId whose mark is actually still live.
     let liveView: EditorView | null = null;
     return [
+      // The ONE ledger of history-event identities (task 1837) both trackers
+      // below follow events by — a serial per event, not a stack position the
+      // history's depth trim renumbers.
+      historyEventFollower(),
       // Which transaction is the REDO of an archive (task 1302) — the answer
       // `holdingsScopeOf` gives this guard and the two block guards. Mounted
       // here because this guard is unconditional wherever the others run.
       archiveReplayTracker(),
       // Card-side writes bound to a verb's history event (task 1674) —
-      // Undo/Redo of the event replays them. Same depth bookkeeping as above.
+      // Undo/Redo of the event replays them. Same event ledger as above.
       historyCompanionTracker(),
       new Plugin({
         key: new PluginKey("linkedAnchorGuard"),
