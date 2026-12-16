@@ -43,11 +43,11 @@ export const LIBRARY = path.resolve(HERE, "../../../../library"); // the Library
  * primitive. Keyed `<repo-relative file>::<declaration>`; every entry says why
  * it is not simply a missed migration.
  *
- * `src/` is NOT drained of menus, and saying so plainly is the point: four
- * entries here are real hand-rolled menus whose PLACEMENT migration is
- * outstanding (the Fonts-dialog combobox, the slash popup, the library pod's
- * add menu, the Help menu's hover sub-menu), beside the declarations that trip
- * the shape without being menus at all. The Library silo's two holdouts
+ * Four entries here were once real hand-rolled menus whose PLACEMENT
+ * migration was outstanding (the Fonts-dialog combobox, the slash popup, the
+ * library pod's add menu, the Help menu's hover sub-menu); all four have
+ * migrated (tasks 1361, 1364, 2026-12-15-1845), and what remains are the
+ * declarations that trip the shape without being menus at all. The Library silo's two holdouts
  * (`RowMenu`, `PaperAiRequestsMenu`) migrated in task 1011 — with the tab
  * strip's two hand-dismissed popups — so the census now enforces the silo.
  * Since task 459 every one of them is answered on the SURFACE axis by
@@ -83,8 +83,12 @@ export const PERMITTED_HAND_ROLLED_ANCHORED_SURFACES: Record<string, string> = {
   //    "swap the shell". They are listed rather than hidden because leaving
   //    the signal narrow enough that they don't appear is how the first three
   //    stayed invisible for a release cycle.
-  "src/components/FontPicker.tsx::FontPicker":
-    "HOLDOUT (follow-up), PLACEMENT + KEYBOARD only. The font dropdown in the Fonts dialog (5 instances) still places itself with `absolute z-50 left-0 right-0 mt-1` — no flip, and clipped by the dialog's own `overflow-y-auto` body, so the bottom-most pickers open into the clip — and its options have no roving keyboard nav. Its other axes are done: dismissal is `useMenuDismiss` with Escape (task 1304), the surface is `.menu-surface` (task 459), the rows paint from `row-tone.ts` (task 1361). What remains is not a shell swap: it is a COMBOBOX (filter input + grouped options + focus into the input), so it wants `layout=\"combobox\"` / `keyboardSource=\"input\"` / `useMenuCombobox` — the `LabelRefPopover` pattern — which `AnchoredMenu` does not model today (it owns the trigger and the open state; a combobox's input owns both).",
+  //    The LAST src holdout — `FontPicker`, the Fonts-dialog combobox — left
+  //    in task 2026-12-15-1845 onto `MenuProvider layout="combobox"` +
+  //    `useMenuCombobox` (the `BibEntryPickerMenu` pattern): portaled
+  //    flip-and-clamp placement, roving Up/Down/Enter, Escape returns focus to
+  //    its trigger. `src/` now holds no hand-rolled menu placement.
+
 };
 
 /** Referencing any of these IS building on the primitive. This regex is

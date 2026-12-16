@@ -152,11 +152,10 @@ describe("anchored-menu guardrail — doctrine participation", () => {
     // entry alone can no longer absorb it silently.
     // Task 1361 migrated `StatusClusterImpl` (the Help menu → `BarMoreMenu.tsx`)
     // and `MyPapersPod` ("+ Add paper") onto `AnchoredMenu`; task 1364 moved
-    // `SlashCommandPopup`'s caret placement onto `useFloatingMenuPosition`. The
-    // one below remains, its entry stating only its PLACEMENT residual.
-    const KNOWN_SRC_MENU_HOLDOUTS = [
-      "src/components/FontPicker.tsx::FontPicker",
-    ];
+    // `SlashCommandPopup`'s caret placement onto `useFloatingMenuPosition`;
+    // task 2026-12-15-1845 moved the last, `FontPicker`, onto the combobox
+    // path. The set is now EMPTY — a new entry is a regression to name here.
+    const KNOWN_SRC_MENU_HOLDOUTS: string[] = [];
     // The classification is the ENTRY'S OWN JUSTIFICATION, not a second guess at
     // it. `NOT AN ANCHORED MENU` is a claim an author had to write and leg 1
     // keeps honest (a stale entry fails); everything else is a menu whose

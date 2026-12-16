@@ -819,7 +819,6 @@ const UNRINGED_TEXT_BUTTON_RATCHET: Record<string, number> = {
   "src/components/AIWindow.tsx": 1,
   "src/components/DocumentInterruptionBanner.tsx": 2,
   "src/components/EditorLayout.tsx": 1,
-  "src/components/FontPicker.tsx": 2,
   "src/components/InstallPwaPrompt.tsx": 1,
   "src/components/LabelRefPopover.tsx": 1,
   "src/components/PodDisclosure.tsx": 1,
