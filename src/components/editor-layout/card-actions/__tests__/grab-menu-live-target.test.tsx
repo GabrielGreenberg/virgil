@@ -21,7 +21,7 @@ vi.mock("@/lib/storage", async () =>
 import type { RefObject } from "react";
 import { Editor } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
-import { act, render, cleanup, fireEvent } from "@testing-library/react";
+import { act, render, renderHook, cleanup, fireEvent } from "@testing-library/react";
 import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-extensions";
 import { DragHandleMenu, type DragHandleAction } from "@/components/DragHandleMenu";
 import type { DragHandleRef } from "../drag-handle-actions";
@@ -29,8 +29,11 @@ import {
   followGrabTarget,
   initialGrabSpan,
   liveGrabRef,
+  useLiveGrabTarget,
   type GrabTargetState,
 } from "../grab-menu-target";
+import { TEXT_OBJECT_REGISTRY, isRangeKind } from "@/text-objects/text-object-registry";
+import type { TextObjectKind } from "@/text-objects/types";
 
 class ResizeObserverStub {
   observe() {}
@@ -295,5 +298,179 @@ describe("task 737 — the menu does not stay parked over a block it no longer p
     });
     await flushFrame();
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// (3) TASK 2026-12-16-1846 — the target is an IDENTITY, not a snapshot
+// ---------------------------------------------------------------------------
+
+/** The registry's range kind, spelled through the registry (range-kind census). */
+const RANGE_KIND = (Object.keys(TEXT_OBJECT_REGISTRY) as TextObjectKind[]).find((k) =>
+  isRangeKind(k),
+)!;
+
+describe("task 1846 — identity losses that move no positions", () => {
+  it("a range card's mark removed (empty step map) makes the open menu's target stale", () => {
+    editor
+      .chain()
+      .setTextSelection({ from: 7, to: 11 })
+      .setMark("linkedAnchor", { anchorId: "r-1", kind: "note" })
+      .run();
+    const R: DragHandleRef = { kind: RANGE_KIND, id: "r-1" } as DragHandleRef;
+    const seed: GrabTargetState = { span: initialGrabSpan(editor.state.doc, R), stale: false };
+    expect(seed.span).toEqual({ from: 7, to: 11 });
+    const trs = capture(editor, () => {
+      const markType = editor.schema.marks.linkedAnchor;
+      editor.view.dispatch(editor.state.tr.removeMark(7, 11, markType));
+    });
+    // Positions did not move — the mapping alone cannot see the loss…
+    expect(followGrabTarget(R, seed, trs).stale).toBe(false);
+    // …the identity check (the OPEN menu's rule) does.
+    expect(followGrabTarget(R, seed, trs, { identity: true }).stale).toBe(true);
+  });
+
+  it("an edit inside a range card keeps it live under the identity check", () => {
+    editor
+      .chain()
+      .setTextSelection({ from: 7, to: 11 })
+      .setMark("linkedAnchor", { anchorId: "r-1", kind: "note" })
+      .run();
+    const R: DragHandleRef = { kind: RANGE_KIND, id: "r-1" } as DragHandleRef;
+    const seed: GrabTargetState = { span: initialGrabSpan(editor.state.doc, R), stale: false };
+    const trs = capture(editor, () => editor.commands.insertContentAt(1, "XX"));
+    const next = followGrabTarget(R, seed, trs, { identity: true });
+    expect(next).toMatchObject({ stale: false, span: { from: 9, to: 13 } });
+  });
+
+  it("a node retyped in place (same uuid) is re-addressed to its live kind", () => {
+    const P_B: DragHandleRef = { kind: "paragraph", id: "p-B" };
+    const seed: GrabTargetState = { span: initialGrabSpan(editor.state.doc, P_B), stale: false };
+    const trs = capture(editor, () =>
+      editor.chain().setTextSelection(seed.span!.from + 2).setNode("heading", { level: 2 }).run(),
+    );
+    expect(editor.state.doc.child(1).type.name).toBe("heading");
+    expect(editor.state.doc.child(1).attrs.uuid).toBe("p-B");
+    const next = followGrabTarget(P_B, seed, trs, { identity: true });
+    expect(next.stale).toBe(false);
+    expect(liveGrabRef(P_B, next, editor.state.doc)).toEqual({ kind: "heading", id: "p-B" });
+  });
+
+  it("a node whose uuid left its span is stale", () => {
+    const P_B: DragHandleRef = { kind: "paragraph", id: "p-B" };
+    const seed: GrabTargetState = { span: initialGrabSpan(editor.state.doc, P_B), stale: false };
+    const trs = capture(editor, () => {
+      const pos = seed.span!.from;
+      editor.view.dispatch(editor.state.tr.setNodeAttribute(pos, "uuid", "p-OTHER"));
+    });
+    expect(followGrabTarget(P_B, seed, trs, { identity: true }).stale).toBe(true);
+  });
+});
+
+describe("task 1846 — a re-target or an editor swap re-seeds ALL derived state", () => {
+  it("re-targeting the same mounted menu greys rows per the NEW target, not the old", async () => {
+    // p-B becomes a codeBlock: footnotes cannot live there.
+    act(() => {
+      editor.chain().setTextSelection(20).setNode("codeBlock").run();
+    });
+    const inCode: DragHandleRef = { kind: "selection", from: 19, to: 22, paragraphId: "p-B" };
+    const props = {
+      kind: "selection" as const,
+      editor,
+      canEdit: true,
+      onSelect: () => {},
+      onClose: () => {},
+    };
+    const { rerender } = render(<DragHandleMenu {...props} anchorRect={RECT} target={BETA} />);
+    // Let the menu follow one edit so it holds a PUBLISHED copy for BETA.
+    act(() => {
+      editor.commands.insertContentAt(13, "!");
+    });
+    await flushFrame();
+    expect(enabledLabels().some((l) => l.includes("Footnote"))).toBe(true);
+    const target = { ...inCode, from: inCode.from + 1, to: inCode.to + 1 };
+    rerender(<DragHandleMenu {...props} anchorRect={{ ...RECT, top: 400, bottom: 440 }} target={target} />);
+    expect(enabledLabels().some((l) => l.includes("Footnote"))).toBe(false);
+  });
+
+  it("re-targeting re-derives the anchor beside the NEW target (the hook's own anchorRect)", async () => {
+    vi.spyOn(editor.view, "coordsAtPos").mockImplementation(
+      (pos: number) => ({ top: pos * 10, bottom: pos * 10 + 20, left: 150, right: 160 }) as never,
+    );
+    const B: DragHandleRef = { kind: "selection", from: 21, to: 24, paragraphId: "p-B" };
+    const RECT_B = { ...RECT, top: 400, bottom: 440 };
+    const { result, rerender } = renderHook(
+      ({ target, rect }: { target: DragHandleRef; rect: typeof RECT }) =>
+        useLiveGrabTarget(editor, target, rect, () => {}),
+      { initialProps: { target: BETA, rect: RECT } },
+    );
+    // The menu follows one edit for BETA, so it holds a PUBLISHED copy of A.
+    act(() => {
+      editor.commands.insertContentAt(13, "!");
+    });
+    await flushFrame();
+    expect(result.current!.anchorRect.top).toBeCloseTo(200, 0);
+    // The same grip re-targets beside B — no document change in between.
+    rerender({ target: B, rect: RECT_B });
+    expect(result.current!.anchorRect.top).toBeCloseTo(400, 0);
+    expect(result.current!.ref).toMatchObject({ from: 21, to: 24 });
+  });
+
+  it("an editor swap under an open SELECTION closes the menu and never acts", () => {
+    const onSelect = vi.fn();
+    const onClose = vi.fn();
+    const props = { kind: "selection" as const, anchorRect: RECT, target: BETA, canEdit: true, onSelect, onClose };
+    const { rerender } = render(<DragHandleMenu {...props} editor={editor} />);
+    expect(onClose).not.toHaveBeenCalled();
+    // An external reload remounts the editor (new instance, new document).
+    const next = mount();
+    next.commands.setContent({
+      type: "doc",
+      content: [PARA("p-A", "a completely different text here")],
+    });
+    try {
+      rerender(<DragHandleMenu {...props} editor={next} />);
+      expect(onClose).toHaveBeenCalled();
+      const del = rowButton("Delete");
+      if (del) fireEvent.click(del);
+      expect(onSelect).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      next.destroy();
+    }
+  });
+
+  it("an editor swap under an open NODE ref re-seeds by uuid (and acts on it)", () => {
+    const onSelect = vi.fn();
+    const onClose = vi.fn();
+    const P_B: DragHandleRef = { kind: "paragraph", id: "p-B" };
+    const props = { kind: "paragraph" as const, anchorRect: RECT, target: P_B, canEdit: true, onSelect, onClose };
+    const { rerender } = render(<DragHandleMenu {...props} editor={editor} />);
+    const next = mount();
+    try {
+      rerender(<DragHandleMenu {...props} editor={next} />);
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.click(rowButton("Delete")!);
+      expect(onSelect).toHaveBeenCalledWith("delete", P_B);
+    } finally {
+      cleanup();
+      next.destroy();
+    }
+  });
+
+  it("an editor swap under a NODE ref the new document lacks closes the menu", () => {
+    const onClose = vi.fn();
+    const P_B: DragHandleRef = { kind: "paragraph", id: "p-B" };
+    const props = { kind: "paragraph" as const, anchorRect: RECT, target: P_B, canEdit: true, onSelect: () => {}, onClose };
+    const { rerender } = render(<DragHandleMenu {...props} editor={editor} />);
+    const next = mount();
+    next.commands.setContent({ type: "doc", content: [PARA("p-Z", "only")] });
+    try {
+      rerender(<DragHandleMenu {...props} editor={next} />);
+      expect(onClose).toHaveBeenCalled();
+    } finally {
+      cleanup();
+      next.destroy();
+    }
   });
 });
