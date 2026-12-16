@@ -114,18 +114,45 @@ const PROSE_ACTIONS: ReadonlyArray<DragHandleAction> = [
  * a DESCENDANT and not the ref's own node (task 148).
  *
  * This is the family `blockRangeAllowsAction` answers positionally, and the
- * family `ATOM_BLOCK_ACTIONS` drops. `highlight` is deliberately NOT a member
- * even though it is mark-backed: the true atom blocks KEEP it as a pinned
- * clean no-op (no text ⇒ it early-breaks), so it stays a per-KIND policy answer
- * — see the `MARKLESS_BLOCK_ACTIONS` note below.
- *
- * The dispatcher's defence-in-depth set (`CONTAINER_SENSITIVE_ACTIONS` in
- * `drag-handle-actions.ts`) is derived from this + `highlight`.
+ * family `ATOM_BLOCK_ACTIONS` drops. `highlight` is NOT a member even though
+ * it is mark-backed: it acts on the range's own TEXT rather than at a landing
+ * position, so it is the `RANGE_MARK_ACTIONS` family below. The two together
+ * are `RANGE_SENSITIVE_ACTIONS`, which the registry's block-ref gate and the
+ * dispatcher's defence-in-depth re-check both read.
  */
 export const INLINE_INSERT_ACTIONS: ReadonlySet<DragHandleAction> = new Set([
   "footnote",
   "citation",
   "suggest-edit",
+]);
+
+/**
+ * The card actions that WRAP the resolved range's own text in a `linkedAnchor`
+ * MARK (task 2026-12-16-1848): today exactly `highlight`. Whether one applies
+ * is not a property of the block's KIND but of the TEXT the range holds — so a
+ * true block atom (displayMath / texBlock / graphicsBlock / forestBlock), a
+ * `marks: ""` block (latexComment / codeBlock), an empty paragraph and a figure
+ * with an empty caption all refuse by ONE schema-derived question
+ * (`markableTextRefusedAt`) instead of a hand-listed per-kind exception (the
+ * retired `MARKLESS_BLOCK_ACTIONS`, and the "atoms keep highlight as a pinned
+ * no-op" carve-out that left an enabled row doing nothing).
+ */
+export const RANGE_MARK_ACTIONS: ReadonlySet<DragHandleAction> = new Set([
+  "highlight",
+]);
+
+/**
+ * Every card action whose applicability is answered by the RESOLVED RANGE
+ * rather than by the ref's kind alone: the inline-insert family (asked of the
+ * textblocks the range reaches) and the range-mark family (asked of the text
+ * it holds). The registry's block-ref gate and the dispatcher's
+ * defence-in-depth re-check both read this ONE set, so the menu's verdict and
+ * the click's refusal cannot come to disagree about which actions are
+ * positional.
+ */
+export const RANGE_SENSITIVE_ACTIONS: ReadonlySet<DragHandleAction> = new Set([
+  ...INLINE_INSERT_ACTIONS,
+  ...RANGE_MARK_ACTIONS,
 ]);
 
 /**
@@ -144,23 +171,12 @@ const ATOM_BLOCK_ACTIONS: ReadonlyArray<DragHandleAction> = PROSE_ACTIONS.filter
   (a) => !INLINE_INSERT_ACTIONS.has(a),
 );
 
-// A non-prose block whose node is `marks: ""` (`latexComment` — task 066 — and
-// `codeBlock` — task 146) additionally drops `highlight`: Highlight wraps the
-// live range in a `linkedAnchor` MARK, but a `marks: ""` node rejects `setMark`,
-// so on a text-bearing comment / code block the action silently no-ops (a
-// menu-honesty bug). Greying it makes the dead affordance visibly disabled.
-// NOTE: the true atom blocks (displayMath/texBlock/graphicsBlock) KEEP highlight
-// — they have no text so it clean early-breaks, a deliberate pinned no-op
-// (action-coverage-assertion.test).
-//
-// The true selector for this set is "a text-bearing block whose PM node is
-// `marks: ""`" — currently exactly `latexComment` + `codeBlock`. If a THIRD such
-// kind appears, prefer deriving MARKLESS-ness from the schema's `marks` spec
-// (`schema.nodes[kind].spec.marks === ""`) over hand-assigning the set, so the
-// next kind can't silently regress to a dead Highlight. Not built here — two
-// kinds don't yet justify the indirection.
-const MARKLESS_BLOCK_ACTIONS: ReadonlyArray<DragHandleAction> =
-  ATOM_BLOCK_ACTIONS.filter((a) => a !== "highlight");
+// (`MARKLESS_BLOCK_ACTIONS` — a hand-listed "drop highlight" set for the
+// `marks: ""` kinds `latexComment` / `codeBlock`, tasks 066/146 — is RETIRED by
+// task 2026-12-16-1848. Highlight is a RANGE_MARK_ACTION: whether it applies is
+// asked of the resolved range's TEXT (`markableTextRefusedAt`), which answers
+// the marks:"" kinds, the true atom blocks and the empty block/caption with
+// one schema-derived predicate.)
 
 const TITLE_FIELD_ACTIONS: ReadonlyArray<DragHandleAction> = [
   "highlight",
@@ -623,16 +639,11 @@ export const TEXT_OBJECT_REGISTRY: Record<TextObjectKind, TextObjectMeta> = {
     destroyLosesContent: false,
     isRange: false,    chromeAnchor: "text-top",
     floatBodyComponent: PLACEHOLDER_FLOAT_BODY,
-    // MARKLESS, not NON_PROSE (task 146): codeBlock's node is `marks: ""`
-    // (`content: "text*"`, inherited from @tiptap/extension-code-block), the
-    // IDENTICAL property that put `latexComment` on MARKLESS_BLOCK_ACTIONS in
-    // task 066. It is text-bearing, so a Highlight click would PROCEED past the
-    // `!text` no-op guard to `createLinkedAnchor` → `setMark("linkedAnchor")`,
-    // which a `marks: ""` node rejects → the chain returns false → a dead click
-    // (row enabled, nothing happens). MARKLESS_BLOCK_ACTIONS drops `highlight`
-    // so the menu greys it honestly. (The true atom blocks displayMath/texBlock/
-    // graphicsBlock KEEP highlight — no text ⇒ it clean early-breaks.)
-    actions: MARKLESS_BLOCK_ACTIONS,
+    // codeBlock's node is `marks: ""` (`content: "text*"`, inherited from
+    // @tiptap/extension-code-block), so a Highlight's `setMark("linkedAnchor")`
+    // would be rejected (task 146). Highlight greys here by the schema-derived
+    // `markableTextRefusedAt` (task 2026-12-16-1848), not by this set.
+    actions: ATOM_BLOCK_ACTIONS,
     dropAdapter: topLevelDropAdapter,
     // L3g (bodyless kinds, Chip 1): codeBlock lifts through the two-mode
     // gesture into the same shared SingleBlockBody float.
@@ -697,9 +708,9 @@ export const TEXT_OBJECT_REGISTRY: Record<TextObjectKind, TextObjectMeta> = {
     destroyLosesContent: true,
     isRange: false,    chromeAnchor: "block-top",
     floatBodyComponent: PLACEHOLDER_FLOAT_BODY,
-    // marks:"" → Highlight (a linkedAnchor MARK) can't apply; use the
-    // highlight-less list so the dead action greys out (task 066).
-    actions: MARKLESS_BLOCK_ACTIONS,
+    // marks:"" → Highlight (a linkedAnchor MARK) can't apply (task 066); it
+    // greys by the schema-derived `markableTextRefusedAt` (task 1848).
+    actions: ATOM_BLOCK_ACTIONS,
     dropAdapter: topLevelDropAdapter,
     // L3i (bodyless kinds, Chip 3): latexComment lifts through the two-mode
     // gesture into an EDITABLE SingleBlockBody float (decision A, "fully
@@ -1419,6 +1430,43 @@ function rangeTextblocks(doc: PMNode, from: number, to: number): RangeTextblock[
   return blocks;
 }
 
+/**
+ * Does `[from, to]` hold text a `linkedAnchor` mark can wrap? `null` when it
+ * does; otherwise the clamped range start (where the refusal is about).
+ *
+ * "Markable text" = a text node overlapping the range whose parent textblock
+ * accepts the mark (`allowsMarkType`) — read from the live schema, so a
+ * `marks: ""` kind refuses because its spec says so, not because a list names
+ * it. A range holding no text at all (a block atom's node range, an empty
+ * paragraph's collapsed content range, a figure whose caption is empty)
+ * refuses for the same reason the dispatcher's `textBetween` comes back empty.
+ * A schema without the mark refuses (nothing could be wrapped).
+ *
+ * Cost: one `nodesBetween` over the range, stopping at the first hit — asked
+ * per menu open / click, never per keystroke.
+ */
+export function markableTextRefusedAt(
+  doc: PMNode,
+  from: number,
+  to: number,
+): number | null {
+  const size = doc.content.size;
+  const lo = Math.max(0, Math.min(Math.min(from, to), size));
+  const hi = Math.max(0, Math.min(Math.max(from, to), size));
+  const mark = doc.type.schema.marks.linkedAnchor;
+  if (!mark || hi <= lo) return lo;
+  let found = false;
+  doc.nodesBetween(lo, hi, (node, pos, parent) => {
+    if (found) return false;
+    if (!node.isText) return true;
+    const start = Math.max(lo, pos);
+    const end = Math.min(hi, pos + node.nodeSize);
+    if (end > start && parent && parent.type.allowsMarkType(mark)) found = true;
+    return false;
+  });
+  return found ? null : lo;
+}
+
 /** One textblock type the range reaches, with a position INSIDE the first
  *  textblock of that type it met — so a refusal can name the block that
  *  actually refused, not whichever block the range happens to start in
@@ -1496,7 +1544,8 @@ export function blockRangeActionRefusedAt(
 ): number | null {
   const lo = rangeStart(doc, from, to);
   if (!INLINE_INSERT_ACTIONS.has(action)) {
-    return blockKindAllowsAction(doc.resolve(lo).parent.type.name, action) ? null : lo;
+    if (!blockKindAllowsAction(doc.resolve(lo).parent.type.name, action)) return lo;
+    return RANGE_MARK_ACTIONS.has(action) ? markableTextRefusedAt(doc, from, to) : null;
   }
   const targets = rangeTextblocks(doc, from, to);
   if (targets.length === 0) return lo;

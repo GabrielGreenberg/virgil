@@ -18,10 +18,11 @@
 //   1. A selection inside a `titleField` greys Citation + the destructive /
 //      duplicate rows (matching `TITLE_FIELD_ACTIONS`); keeps footnote/note/etc.
 //   2. A selection inside a `codeBlock` greys footnote / citation / suggest-edit
-//      (matching `MARKLESS_BLOCK_ACTIONS` — the bucket task 148 renamed the
-//      prose-container half out of; see container-body-inline-insert.test.ts).
+//      (matching `ATOM_BLOCK_ACTIONS` — the bucket task 148 renamed the
+//      prose-container half out of; see container-body-inline-insert.test.ts),
+//      AND highlight (the schema-derived `markableTextRefusedAt`, task 1848).
 //   3. A selection inside a `latexComment` greys footnote / citation /
-//      suggest-edit AND highlight (matching `MARKLESS_BLOCK_ACTIONS`).
+//      suggest-edit AND highlight (matching the schema-derived `markableTextRefusedAt`).
 //   4. A prose selection leaves the full card vocabulary enabled.
 //   5. Parity: the selection-ref decoration for each container yields the SAME
 //      enabled/disabled split as that block's own curated `actions` set.
@@ -200,7 +201,12 @@ describe("grab-bar SELECTION-ref decoration honors the containing block (task 14
       const ref = selectionRefInside(editor, nodeName);
       const set = curated(kind);
       for (const id of grabCardIds()) {
-        const expected = set.includes(id) ? "ok" : "disabled";
+        // task 2026-12-16-1848: a range-mark action (highlight) is ALSO
+        // asked of the text — a `marks: ""` block can never carry it.
+        const markable =
+          id !== "highlight" ||
+          editor.schema.nodes[nodeName].allowsMarkType(editor.schema.marks.linkedAnchor);
+        const expected = set.includes(id) && markable ? "ok" : "disabled";
         expect(decorate(id, ref, editor), `${kind} × ${id}`).toBe(expected);
       }
     }

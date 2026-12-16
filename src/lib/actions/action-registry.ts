@@ -213,9 +213,10 @@ import {
   TEXT_OBJECT_REGISTRY,
   isTextObjectKind,
   posBlockAllowsAction,
-  blockRangeAllowsAction,
   inlineRangeAllowsAtom,
-  INLINE_INSERT_ACTIONS,
+  RANGE_MARK_ACTIONS,
+  RANGE_SENSITIVE_ACTIONS,
+  blockKindAllowsAction,
   blockRangeHostsBlockInsert,
   blockTypeHostsBlockInsert,
   blockRangeReachesVerbatim,
@@ -1487,6 +1488,12 @@ function cardApplies(
  *     three at a caret one position inside. The two layers COMPOSE, policy
  *     first: `titleField` still refuses Citation (a title has no bibliography)
  *     though the schema would host it.
+ *   - task 2026-12-16-1848 — the same for the `RANGE_MARK_ACTIONS` family
+ *     (`highlight`): a block ref asks whether its resolved range holds TEXT a
+ *     `linkedAnchor` mark can wrap, so a block atom, a `marks: ""` block, an
+ *     empty paragraph and an empty-caption figure grey the row instead of
+ *     offering a click that does nothing. Both families are
+ *     `RANGE_SENSITIVE_ACTIONS`.
  *
  * Defensive: a probe that didn't thread a live `view` (the minimal
  * `{ ref, canEdit }` context the grab/lightning menu-decoration passes) falls
@@ -1498,28 +1505,53 @@ function cardApplies(
  */
 function cardActionAllowedForCtx(id: CardActionId, ctx: ActionContext): boolean {
   const ref = ctx.ref;
-  const raw = ctx.view?.state?.doc;
-  // No live view threaded (the minimal `{ ref, canEdit }` menu-decoration ctx),
-  // or a non-PM mock doc (unit-test probe) → historic gesture-ref "allow", so we
-  // degrade to prior behavior rather than throw on a doc without `resolve`.
-  const doc = raw && typeof raw.resolve === "function" ? raw : null;
-
-  if (ref.kind !== "cursor" && ref.kind !== "selection") {
-    if (!kindAllowsCardAction(ref, id)) return false;
-    if (!doc || !INLINE_INSERT_ACTIONS.has(id as DragHandleAction)) return true;
-    const scope = cardResolveScope(id, ctx);
-    if (!scope) return true;
-    return blockRangeAllowsAction(
-      doc,
-      scope.from,
-      scope.to,
-      id as DragHandleAction,
-    );
+  if (ref.kind !== "cursor" && ref.kind !== "selection" && !kindAllowsCardAction(ref, id)) {
+    return false;
   }
-  if (!doc) return true;
-  const from = ref.kind === "cursor" ? ref.pos : ref.from;
-  const to = ref.kind === "cursor" ? ref.pos : ref.to;
-  return blockRangeAllowsAction(doc, from, to, id as DragHandleAction);
+  return positionalRefusedAt(id, ctx) === null;
+}
+
+/**
+ * The POSITIONAL layer of a card row's gate, answered as WHERE it refuses
+ * (`null` = allowed or unanswerable). ONE walk for both the verdict
+ * (`cardActionAllowedForCtx`) and its reason (`cardRefusal`).
+ *
+ *   - A block ref asks positionally only for `RANGE_SENSITIVE_ACTIONS`, over
+ *     the range the dispatcher will resolve (`cardResolveScope`); everything
+ *     else is the curated kind set the caller already asked.
+ *   - A gesture ref (cursor / selection) asks its own range. A COLLAPSED
+ *     gesture range has no text for a `RANGE_MARK_ACTIONS` row to wrap — but
+ *     that is the row's `selection: "required"` gate's refusal to give
+ *     ("needs a selection"), not a container's, so that question is skipped:
+ *     only whether the caret's block could EVER carry the mark (its policy,
+ *     its schema `marks`) is asked here (task 2026-12-16-1848).
+ *
+ * No live PM doc threaded / an unresolvable block ref → `null` (the historic
+ * allow: the positional layer only tightens).
+ */
+function positionalRefusedAt(id: CardActionId, ctx: ActionContext): number | null {
+  const ref = ctx.ref;
+  const raw = ctx.view?.state?.doc;
+  const doc = raw && typeof raw.resolve === "function" ? raw : null;
+  if (!doc) return null;
+  const action = id as DragHandleAction;
+  if (ref.kind !== "cursor" && ref.kind !== "selection") {
+    if (!RANGE_SENSITIVE_ACTIONS.has(action)) return null;
+    const scope = cardResolveScope(id, ctx);
+    if (!scope) return null;
+    return blockRangeActionRefusedAt(doc, scope.from, scope.to, action);
+  }
+  const [from, to] = ref.kind === "cursor" ? [ref.pos, ref.pos] : [ref.from, ref.to];
+  if (from === to && RANGE_MARK_ACTIONS.has(action)) {
+    const at = Math.max(0, Math.min(from, doc.content.size));
+    const parent = doc.resolve(at).parent;
+    const mark = doc.type.schema.marks.linkedAnchor;
+    // A caret's block that could NEVER carry the mark (policy, or a
+    // `marks: ""` textblock) is still the container's refusal.
+    const markless = !!mark && parent.isTextblock && !parent.type.allowsMarkType(mark);
+    return !markless && blockKindAllowsAction(parent.type.name, action) ? null : at;
+  }
+  return blockRangeActionRefusedAt(doc, from, to, action);
 }
 
 /**
@@ -1532,21 +1564,10 @@ function cardActionAllowedForCtx(id: CardActionId, ctx: ActionContext): boolean 
  */
 function cardRefusal(id: CardActionId, ctx: ActionContext): Refusal | null {
   const ref = ctx.ref;
-  const raw = ctx.view?.state?.doc;
-  const doc = raw && typeof raw.resolve === "function" ? raw : null;
-  if (ref.kind !== "cursor" && ref.kind !== "selection") {
-    if (!kindAllowsCardAction(ref, id)) {
-      return { cause: "kind", subject: isTextObjectKind(ref.kind) ? ref.kind : null };
-    }
-    if (!doc || !INLINE_INSERT_ACTIONS.has(id as DragHandleAction)) return null;
-    const scope = cardResolveScope(id, ctx);
-    if (!scope) return null;
-    const at = blockRangeActionRefusedAt(doc, scope.from, scope.to, id as DragHandleAction);
-    return at === null ? null : { cause: "container", subject: containerAt(ctx, at) };
+  if (ref.kind !== "cursor" && ref.kind !== "selection" && !kindAllowsCardAction(ref, id)) {
+    return { cause: "kind", subject: isTextObjectKind(ref.kind) ? ref.kind : null };
   }
-  if (!doc) return null;
-  const [from, to] = ref.kind === "cursor" ? [ref.pos, ref.pos] : [ref.from, ref.to];
-  const at = blockRangeActionRefusedAt(doc, from, to, id as DragHandleAction);
+  const at = positionalRefusedAt(id, ctx);
   return at === null ? null : { cause: "container", subject: containerAt(ctx, at) };
 }
 

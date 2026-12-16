@@ -34,9 +34,9 @@
  *      A node declaring `marks: ""` can never wear a carrier, so Virgil could
  *      never label part of it raw LaTeX — which is precisely the shape of
  *      byte-literal content (`latexComment`, `codeBlock`). Read from the live
- *      schema (`type.markSet`), which is the derivation
- *      `text-object-registry.ts` asks for in place next to its own
- *      `MARKLESS_BLOCK_ACTIONS` hand-assignment.
+ *      schema (`type.markSet`) — the same derivation
+ *      `text-object-registry.ts`'s `markableTextRefusedAt` now makes for
+ *      Highlight (task 2026-12-16-1848 retired its hand-listed set).
  *   3. Anything that is NOT a text node contributes no prose characters —
  *      which covers every inline atom in `ATOM_REGISTRY` (footnote, citation,
  *      `\ref`, inline math) and every block atom (`texBlock`, `forestBlock`,

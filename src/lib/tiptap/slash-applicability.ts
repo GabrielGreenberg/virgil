@@ -50,8 +50,8 @@
  * for a caller that reaches `action` without consulting a verdict; today they
  * cannot diverge from `applies()` for the containers in play — the card rows'
  * `cardApplies` routes a cursor ref through the SAME `blockRangeAllowsAction`,
- * and `posHostsInlineAtom` only refuses the MARKLESS verbatim blocks, whose
- * curated sets (`MARKLESS_BLOCK_ACTIONS`) already subtract every
+ * and `posHostsInlineAtom` only refuses the `marks: ""` verbatim blocks, whose
+ * curated sets (`ATOM_BLOCK_ACTIONS`) already subtract every
  * `INLINE_INSERT_ACTIONS` member. If that coincidence ever breaks, the schema
  * half must move INTO the row's `applies()` (where task 396 put its siblings),
  * not be re-forked here: a second table is what this module deletes.
