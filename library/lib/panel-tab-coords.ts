@@ -134,3 +134,34 @@ export function resolveReplaceTargetId(
   if (!rawIds.includes(displayedActiveId)) return null;
   return isReplaceable(displayedActiveId) ? displayedActiveId : null;
 }
+
+/**
+ * The CLOSE RULE — which tab takes over when `id` leaves `ids`: its left
+ * neighbour, else the new head, else nothing (`""`). Stated once and applied
+ * in BOTH coordinate spaces: raw (the persisted `activeId`, via
+ * `removeTabFromPanel`) and displayed (the left pin, via the hook's
+ * `reseatLeftPinOnRemoval`), so a close can't pick one successor in the
+ * state it persists and another in the strip it renders (task 1842).
+ */
+export function closeSuccessorId(ids: readonly string[], id: string): string {
+  const idx = ids.indexOf(id);
+  if (idx < 0) return "";
+  return ids[idx - 1] ?? ids.find((x) => x !== id) ?? "";
+}
+
+/**
+ * Remove `id` from a panel's RAW state, handing the active slot to the close
+ * rule's successor when `id` held it. The ONE reducer behind every path that
+ * takes a tab out of a panel — close, delete-library, and the source side of
+ * a cross-panel move — which used to carry three copies of it.
+ */
+export function removeTabFromPanel(
+  t: PanelTabsState,
+  id: string,
+): PanelTabsState {
+  if (!t.openIds.includes(id)) return t;
+  return {
+    openIds: t.openIds.filter((x) => x !== id),
+    activeId: t.activeId === id ? closeSuccessorId(t.openIds, id) : t.activeId,
+  };
+}

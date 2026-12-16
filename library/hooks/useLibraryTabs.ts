@@ -17,8 +17,10 @@ import {
   type Registry,
 } from "@library/lib/library-store";
 import {
+  closeSuccessorId,
   displayedIndexToRaw,
   projectLeftTabs,
+  removeTabFromPanel,
   resolveReplaceTargetId,
 } from "@library/lib/panel-tab-coords";
 import {
@@ -316,8 +318,8 @@ export function useLibraryTabs(opts: UseLibraryTabsOptions = {}): LibraryTabsApi
       setProjectPinnedIds(loadIdSet(PROJECT_PINNED_KEY));
       setPaperPinnedIds(loadIdSet(PAPER_PINNED_KEY));
       // Restore the left active-tab override from the view-session store
-      // (singleton scope). The `:386` includes-guard makes a stale id that
-      // no longer resolves a no-op, so restoring it is always safe.
+      // (singleton scope). A restored id whose tab is no longer open is
+      // dropped by the pin-normaliser effect below (task 1842).
       const restored = getSession().scopes[""]?.left?.leftPinnedActiveId;
       if (typeof restored === "string") setLeftPinnedActiveId(restored);
     }
@@ -473,6 +475,21 @@ export function useLibraryTabs(opts: UseLibraryTabsOptions = {}): LibraryTabsApi
   // reads it from here and translates through `panel-tab-coords`.
   const displayedLeftTabsRef = useRef(displayedLeftTabs);
   displayedLeftTabsRef.current = displayedLeftTabs;
+  const leftPinnedActiveIdRef = useRef(leftPinnedActiveId);
+  leftPinnedActiveIdRef.current = leftPinnedActiveId;
+
+  // The pin names an OPEN left tab or nothing (task 1842). The mutators
+  // above re-seat it when THEY remove a tab; this catches the paths that
+  // replace the whole row from outside — the one-shot hydrate restoring a
+  // pin whose tab is gone, and a peer window's sync closing it — so a stale
+  // pin is dropped (and its persisted copy with it) rather than lying in
+  // wait to seize the active slot if that id ever reopens.
+  useEffect(() => {
+    if (!hydrated || !projectsEnabled) return;
+    if (leftPinnedActiveId && !leftTabs.openIds.includes(leftPinnedActiveId)) {
+      setLeftPinnedActiveId(null);
+    }
+  }, [hydrated, projectsEnabled, leftPinnedActiveId, leftTabs.openIds]);
 
   /** The tab list the given panel actually RENDERS. The right panel has no
    *  projection, so displayed === raw there and every translation below is
@@ -496,6 +513,38 @@ export function useLibraryTabs(opts: UseLibraryTabsOptions = {}): LibraryTabsApi
         return;
       }
       setLeftPinnedActiveId(id);
+    },
+    [projectsEnabled],
+  );
+
+  /**
+   * A tab is leaving the LEFT panel (close, delete-library, move to the
+   * right). The pin names an OPEN tab or nothing (task 1842): if the user had
+   * pinned the departing tab, the pin moves to the tab the close rule hands
+   * the active slot to — resolved in DISPLAYED space, the strip the user was
+   * looking at — so their choice survives the doc-open fallback instead of
+   * the current doc's project tab silently winning. A project successor
+   * clears the pin (project tabs are never pinned; the display then follows
+   * the current doc). Must be called in the same handler as the raw
+   * removal, reading the pre-removal displayed snapshot.
+   */
+  const reseatLeftPinOnRemoval = useCallback(
+    (id: string) => {
+      if (!projectsEnabled) return;
+      const displayed = displayedLeftTabsRef.current;
+      const successor = closeSuccessorId(displayed.openIds, id);
+      const pinTo = successor && !isProjectDocId(successor) ? successor : null;
+      setLeftPinnedActiveId((prev) => (prev === id ? pinTo : prev));
+      // Keep the raw active slot coherent with the pin it now carries (the
+      // two spaces can disagree on the neighbour when project tabs sit
+      // between Central and the departing tab).
+      if (pinTo && leftPinnedActiveIdRef.current === id) {
+        setLeftTabs((t) =>
+          t.openIds.includes(pinTo) && t.activeId !== pinTo
+            ? { ...t, activeId: pinTo }
+            : t,
+        );
+      }
     },
     [projectsEnabled],
   );
@@ -548,17 +597,9 @@ export function useLibraryTabs(opts: UseLibraryTabsOptions = {}): LibraryTabsApi
     // it any time. Customs/papers stay in the registry for "recent"
     // recall via the navigator (customs) or the catalog (papers).
     const setter = panel === "left" ? setLeftTabs : setRightTabs;
-    setter((t) => {
-      const idx = t.openIds.indexOf(id);
-      if (idx < 0) return t;
-      const nextOpen = t.openIds.filter((x) => x !== id);
-      let nextActive = t.activeId;
-      if (t.activeId === id) {
-        nextActive = t.openIds[idx - 1] ?? nextOpen[0] ?? "";
-      }
-      return { openIds: nextOpen, activeId: nextActive };
-    });
-  }, []);
+    setter((t) => removeTabFromPanel(t, id));
+    if (panel === "left") reseatLeftPinOnRemoval(id);
+  }, [reseatLeftPinOnRemoval]);
 
   const rename = useCallback(
     (id: string, label: string) => {
@@ -590,19 +631,14 @@ export function useLibraryTabs(opts: UseLibraryTabsOptions = {}): LibraryTabsApi
       if (isBuiltin(id)) return; // never delete Central / project / paper libs
       // Close any open tab for this library in both panels before its
       // manifest disappears, so no strip renders a dangling tab.
-      const closer = (t: PanelTabsState): PanelTabsState => {
-        const idx = t.openIds.indexOf(id);
-        if (idx < 0) return t;
-        const nextOpen = t.openIds.filter((x) => x !== id);
-        const nextActive =
-          t.activeId === id ? (t.openIds[idx - 1] ?? nextOpen[0] ?? "") : t.activeId;
-        return { openIds: nextOpen, activeId: nextActive };
-      };
+      const closer = (t: PanelTabsState): PanelTabsState =>
+        removeTabFromPanel(t, id);
       setLeftTabs(closer);
       setRightTabs(closer);
+      reseatLeftPinOnRemoval(id);
       diskLibs.remove(id);
     },
-    [diskLibs],
+    [diskLibs, reseatLeftPinOnRemoval],
   );
 
   const createFromBib = useCallback(
@@ -680,16 +716,10 @@ export function useLibraryTabs(opts: UseLibraryTabsOptions = {}): LibraryTabsApi
 
       // Cross-panel: remove from source, add to destination.
       const sourceSetter = fromPanel === "left" ? setLeftTabs : setRightTabs;
-      sourceSetter((t) => {
-        const idx = t.openIds.indexOf(libId);
-        if (idx < 0) return t;
-        const nextOpen = t.openIds.filter((x) => x !== libId);
-        let nextActive = t.activeId;
-        if (t.activeId === libId) {
-          nextActive = t.openIds[idx - 1] ?? nextOpen[0] ?? "";
-        }
-        return { openIds: nextOpen, activeId: nextActive };
-      });
+      sourceSetter((t) => removeTabFromPanel(t, libId));
+      // Leaving the left panel: a pin on it must not outlive its tab. (The
+      // move into the left panel pins it again below via `pinIfLeft`.)
+      if (fromPanel === "left") reseatLeftPinOnRemoval(libId);
 
       const destSetter = toPanel === "left" ? setLeftTabs : setRightTabs;
       destSetter((t) => {
@@ -701,7 +731,7 @@ export function useLibraryTabs(opts: UseLibraryTabsOptions = {}): LibraryTabsApi
       });
       pinIfLeft(toPanel, libId);
     },
-    [pinIfLeft, displayedTabsFor],
+    [pinIfLeft, displayedTabsFor, reseatLeftPinOnRemoval],
   );
 
   const addEntryToLibrary = useCallback(
