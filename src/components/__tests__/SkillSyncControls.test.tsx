@@ -42,7 +42,7 @@ describe("SkillSyncControls", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("Fix 1: a non-permission failure renders a loud alert with Retry", () => {
+  it("Fix 1: a non-permission failure renders a warning with Retry, announced politely", () => {
     const onResync = vi.fn();
     const onDismissError = vi.fn();
     render(
@@ -53,9 +53,15 @@ describe("SkillSyncControls", () => {
       />,
       { wrapper: BarStatusAnnouncer },
     );
-    // The bar's ONE announcer speaks it, assertively (task 1390).
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toMatch(/skill sync failed/i);
+    // The bar's ONE announcer speaks it POLITELY (task 1390): a failed skill
+    // sync is a `warning`, not a `danger` — the paper is safe on disk, so it
+    // must not interrupt a screen reader as an assertive alert (task
+    // 2026-12-16-1853).
+    expect(screen.getByRole("status").textContent).toMatch(/skill sync failed/i);
+    expect(screen.getByRole("alert").textContent).toBe("");
+    expect(document.querySelector("[data-bar-status-pill]")?.getAttribute("data-bar-status-pill")).toBe(
+      "warning",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /^retry$/i }));
     expect(onResync).toHaveBeenCalledTimes(1);
@@ -76,7 +82,8 @@ describe("SkillSyncControls", () => {
       />,
       { wrapper: BarStatusAnnouncer },
     );
-    expect(screen.getByRole("alert").textContent).toMatch(/needs permission/i);
+    expect(screen.getByRole("status").textContent).toMatch(/needs permission/i);
+    expect(screen.getByRole("alert").textContent).toBe("");
     fireEvent.click(screen.getByRole("button", { name: /grant & retry/i }));
     expect(onResync).toHaveBeenCalledTimes(1);
   });

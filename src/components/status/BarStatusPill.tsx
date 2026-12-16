@@ -354,11 +354,8 @@ export function BarStatusAction({
 
 /* ── the pill ───────────────────────────────────────────────────────── */
 
-export interface BarStatusPillProps {
+interface BarStatusPillBaseProps {
   tone: BarStatusTone;
-  /** A 14–16px stroke glyph; the pill inks it with the tone's glyph ink. Optional
-   *  only for a `widget` pill, whose controls lead. */
-  glyph?: ReactNode;
   /** An IDENTITY colour (a collaborator's) replacing the register's edge on
    *  the pill's hairline — data, never a design token. */
   identityEdge?: string | null;
@@ -387,19 +384,40 @@ export interface BarStatusPillProps {
    */
   onActivate?: () => void;
   /**
-   * Inline controls rendered INSIDE the pill's chrome (task 1214 — the
-   * Pomodoro). The chrome becomes a `group` named by `ariaLabel`; `label`
-   * renders after the controls. A widget's NAME is not news, so it announces
-   * only its `announce`.
-   */
-  widget?: ReactNode;
-  /**
    * The sentence spoken through the bar's announcer when the pill appears or
    * the sentence changes (task 1390). Defaults to `ariaLabel` (a widget pill:
    * nothing); `null` says nothing. A `presence` pill never speaks.
    */
   announce?: string | null;
 }
+
+/**
+ * The occupant contract's glyph rule, made STRUCTURAL (task 2026-12-16-1853):
+ * a bar occupant states its tone, glyph and label, so `glyph` is REQUIRED —
+ * the one exception is a `widget` pill, whose controls lead and whose glyph is
+ * optional. Before this the prop was `glyph?:` for every pill, so the rule was
+ * prose only and two mode chips (Focus view, Zen) shipped glyphless; now tsc
+ * names any occupant that omits it.
+ */
+export type BarStatusPillProps = BarStatusPillBaseProps &
+  (
+    | {
+        /** A 14–16px stroke glyph; the pill inks it with the tone's glyph ink. */
+        glyph: ReactNode;
+        widget?: undefined;
+      }
+    | {
+        /** Optional for a `widget` pill, whose controls lead. */
+        glyph?: ReactNode;
+        /**
+         * Inline controls rendered INSIDE the pill's chrome (task 1214 — the
+         * Pomodoro). The chrome becomes a `group` named by `ariaLabel`; `label`
+         * renders after the controls. A widget's NAME is not news, so it announces
+         * only its `announce`.
+         */
+        widget: ReactNode;
+      }
+  );
 
 export function BarStatusPill({
   tone,
