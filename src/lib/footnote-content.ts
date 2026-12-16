@@ -61,6 +61,7 @@ import {
   matchControlSymbolAt,
   matchInlineMathAt,
   emitInlineMath,
+  lineEndBeforeCloser,
   inlineMathDelimAttr,
   matchCommentTailAt,
   matchInlineVerbAt,
@@ -505,13 +506,20 @@ export function richJsonToLatex(
     }
     if (node.type === "bulletList" || node.type === "orderedList") {
       const items = (node.content || []).map((li) => {
-        const inner = trimKeepingCommentLineEnd((li.content || []).map(walk).join(""));
+        const inner = trimKeepingCommentLineEnd(walk(li));
         return `\u00b7 ${inner}`;
       });
       return items.join("; ");
     }
     if (node.type === "listItem") {
-      return (node.content || []).map(walk).join("");
+      // A card list item is `paragraph block*` — several BLOCKS flattened onto
+      // one bullet line. They are joined by a space, never `""` (task 1854):
+      // the empty join fused two paragraphs into one word, rebound a texBlock
+      // `\foo` + paragraph `bar` into `\foobar`, and put the next block on a
+      // texBlock's `%` comment line. Each block first ENDS ITS LINE if it ends
+      // in a comment. Not the doc's blank-line join: a `\par` inside a
+      // flattened item would re-read as a paragraph that owns the NEXT bullet.
+      return joinFlattenedBlocks((node.content || []).map(walk));
     }
     if (node.type === "doc") {
       return (node.content || []).map(walk).join("\n\n");
@@ -521,7 +529,11 @@ export function richJsonToLatex(
     // table below — but it is still an attr-carrier the fall-through would
     // erase, so it keeps its own arm here.
     if (node.type === "displayMath") {
-      return `$$${(node.attrs?.latex as string) || ""}$$`;
+      // The closer obeys THE payload-closer rule (task 1854): a payload whose
+      // last line is a `%` comment ends that line before `$$`, or the closer
+      // — and the footnote's `}` after it — is commented out.
+      const latex = (node.attrs?.latex as string) || "";
+      return `$$${latex}${lineEndBeforeCloser(latex)}$$`;
     }
     // Block atoms — these end up here only when card-borne content
     // (note / footnote body that originated from an archive restore, a
@@ -533,8 +545,13 @@ export function richJsonToLatex(
     // this projection are the same vocabulary, so an atom the schema admits
     // can never reach the `node.content` fall-through below and return `""`.
     // That is what happened to `forestBlock`, whose whole model is its bytes.
+    //
+    // And every block atom ENDS ITS LINE (task 1854), through one helper
+    // rather than per arm: a `texBlock` whose code ends in `% c` otherwise
+    // put whatever came next on its comment line. `latexComment` already
+    // ends its own (1810) and passes through unchanged.
     const blockAtom = BLOCK_ATOM_TO_LATEX[node.type as CardBodyBlockAtom];
-    if (blockAtom) return blockAtom(node, walk);
+    if (blockAtom) return endBlockLine(blockAtom(node, walk));
     if (node.content) {
       return node.content.map(walk).join("");
     }
@@ -621,7 +638,7 @@ function normalizeBodyWhitespace(s: string): string {
   // The body is spliced into a `{…}` argument: if it still ENDS inside a
   // comment, the closing brace would be commented out (task 1810). Every arm
   // above supplies its own line end; this is the floor under all of them.
-  return endsInCommentTail(out) ? `${out}\n` : out;
+  return endBlockLine(out);
 }
 
 /**
@@ -658,8 +675,30 @@ function endsInCommentTail(s: string): boolean {
  * trimming the comment's newline put them on the comment's line.
  */
 function trimKeepingCommentLineEnd(s: string): string {
-  const trimmed = s.trim();
-  return endsInCommentTail(trimmed) ? `${trimmed}\n` : trimmed;
+  return endBlockLine(s.trim());
+}
+
+/**
+ * THE card-body line-end contract (task 1854): a block's bytes ENDING in a
+ * live `%` comment get one line end, so nothing after the block — a sibling,
+ * a `; · ` bullet join, the footnote's closing `}` — lands on the comment's
+ * line. Every block arm, the list flattening, and (through
+ * {@link normalizeBodyWhitespace}'s floor) the body as a whole read this one
+ * predicate; a block that does not end in a comment is unchanged.
+ */
+function endBlockLine(s: string): string {
+  return endsInCommentTail(s) ? `${s}\n` : s;
+}
+
+/** The blocks of one flattened list item, each ending its own line, joined so
+ *  that no two can fuse (task 1854). Empty blocks contribute nothing. */
+function joinFlattenedBlocks(parts: string[]): string {
+  // A block that ended its line needs no space after it (the line end IS the
+  // separator); every other block is followed by one.
+  return parts
+    .filter((part) => part !== "")
+    .map(endBlockLine)
+    .reduce((acc, part) => (acc === "" || acc.endsWith("\n") ? acc + part : `${acc} ${part}`), "");
 }
 
 /** Walk callback a container-shaped block atom uses for its own children. */
@@ -701,14 +740,20 @@ const BLOCK_ATOM_TO_LATEX: Record<
     // preserve the verbatim env if we have it, otherwise emit a
     // stub the user can clean up.
     const raw = (node.attrs?.raw as string) || "";
-    if (raw) return `\\begin{figure}${raw}\\end{figure}`;
+    // The env body is a payload before a closer too (task 1854): a `raw`
+    // ending in a comment would otherwise comment out `\end{figure}`.
+    if (raw) return `\\begin{figure}${endBlockLine(raw)}\\end{figure}`;
     const source = (node.attrs?.source as string) || "";
     return source ? `\\includegraphics{${source}}` : "";
   },
   // A caption is a CONTAINER, not an attr-carrier: its prose lives in child
   // nodes, so it walks them. Declared rather than left to the fall-through so
   // the table stays total and the next reader can see it was decided.
-  figureCaption: (node, walk) => (node.content ?? []).map(walk).join(""),
+  //
+  // Its content is `inline*`, so it is emitted as ONE inline RUN — the
+  // paragraph arm — not node by node with a `""` join (task 1854), which split
+  // a shared wrapper per node (task 377's law) exactly as a paragraph's did.
+  figureCaption: (node, walk) => walk({ type: "paragraph", content: node.content ?? [] }),
   graphicsBlock: (node) => {
     const command = (node.attrs?.command as string) || "";
     if (command) return command;

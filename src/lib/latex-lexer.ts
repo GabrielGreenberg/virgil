@@ -811,7 +811,26 @@ export function isDisplayInlineMathDelim(delim: unknown): boolean {
  */
 export function emitInlineMath(latex: unknown, delim?: unknown): string {
   const row = delimRow(delim);
-  return `${row.open}${(latex as string) || ""}${row.close}`;
+  const payload = (latex as string) || "";
+  return `${row.open}${payload}${lineEndBeforeCloser(payload)}${row.close}`;
+}
+
+/**
+ * **THE payload-closer rule** (task 1854): the line end a delimited payload
+ * owes before its CLOSER — `"\n"` when the payload's last line carries a live
+ * `%` comment, else `""`. Without it `$x % note$` comments out its own `$`
+ * (and `$$…$$`, `\]`): math mode never closes on compile, and whatever follows
+ * — a footnote's closing `}` included — is swallowed.
+ *
+ * ONE rule read by every math emitter ({@link emitInlineMath},
+ * {@link emitDisplayMath}, the card-body fork's display arm). A payload that
+ * does not end in a comment gets nothing, so every other byte is unchanged;
+ * one that does already ends its line on re-read (its last line is then
+ * empty), so the rule is idempotent.
+ */
+export function lineEndBeforeCloser(payload: string): string {
+  const lastLine = payload.slice(payload.lastIndexOf("\n") + 1);
+  return /(^|[^\\])(\\\\)*%/.test(lastLine) ? "\n" : "";
 }
 
 /** The parse-side attr spread: a non-default `delim` only, so a `$…$` node's
@@ -935,10 +954,7 @@ export function emitDisplayMath(attrs: Record<string, unknown> | undefined): str
     typeof v === "string" && /^\s*$/.test(v) ? v : "\n";
   const open = pad(attrs?.padOpen);
   let close = pad(attrs?.padClose);
-  if (!close.includes("\n")) {
-    const lastLine = latex.slice(latex.lastIndexOf("\n") + 1);
-    if (/(^|[^\\])(\\\\)*%/.test(lastLine)) close = "\n";
-  }
+  if (!close.includes("\n") && lineEndBeforeCloser(latex)) close = "\n";
   return `\\[${open}${latex}${close}\\]`;
 }
 
