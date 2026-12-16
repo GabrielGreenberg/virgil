@@ -21,7 +21,7 @@ vi.mock("@/lib/storage", async () =>
 import type { RefObject } from "react";
 import { Editor } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
-import { act, render, cleanup, fireEvent } from "@testing-library/react";
+import { act, render, renderHook, cleanup, fireEvent } from "@testing-library/react";
 import { buildEditorExtensions, type EditorExtensionsCtx } from "@/lib/editor-extensions";
 import { DragHandleMenu, type DragHandleAction } from "@/components/DragHandleMenu";
 import type { DragHandleRef } from "../drag-handle-actions";
@@ -29,6 +29,7 @@ import {
   followGrabTarget,
   initialGrabSpan,
   liveGrabRef,
+  useLiveGrabTarget,
   type GrabTargetState,
 } from "../grab-menu-target";
 import { TEXT_OBJECT_REGISTRY, isRangeKind } from "@/text-objects/text-object-registry";
@@ -383,7 +384,6 @@ describe("task 1846 — a re-target or an editor swap re-seeds ALL derived state
     const { rerender } = render(<DragHandleMenu {...props} anchorRect={RECT} target={BETA} />);
     // Let the menu follow one edit so it holds a PUBLISHED copy for BETA.
     act(() => {
-      editor.commands.insertContentAt(editor.state.doc.content.size - 1, "");
       editor.commands.insertContentAt(13, "!");
     });
     await flushFrame();
@@ -393,31 +393,27 @@ describe("task 1846 — a re-target or an editor swap re-seeds ALL derived state
     expect(enabledLabels().some((l) => l.includes("Footnote"))).toBe(false);
   });
 
-  it("re-targeting anchors the menu beside the NEW target", async () => {
+  it("re-targeting re-derives the anchor beside the NEW target (the hook's own anchorRect)", async () => {
     vi.spyOn(editor.view, "coordsAtPos").mockImplementation(
       (pos: number) => ({ top: pos * 10, bottom: pos * 10 + 20, left: 150, right: 160 }) as never,
     );
-    const props = {
-      kind: "selection" as const,
-      editor,
-      canEdit: true,
-      onSelect: () => {},
-      onClose: () => {},
-    };
-    const menuTop = () => parseFloat((document.querySelector('[role="menu"]') as HTMLElement).style.top);
-    const { rerender } = render(<DragHandleMenu {...props} anchorRect={RECT} target={BETA} />);
+    const B: DragHandleRef = { kind: "selection", from: 21, to: 24, paragraphId: "p-B" };
+    const RECT_B = { ...RECT, top: 400, bottom: 440 };
+    const { result, rerender } = renderHook(
+      ({ target, rect }: { target: DragHandleRef; rect: typeof RECT }) =>
+        useLiveGrabTarget(editor, target, rect, () => {}),
+      { initialProps: { target: BETA, rect: RECT } },
+    );
+    // The menu follows one edit for BETA, so it holds a PUBLISHED copy of A.
     act(() => {
       editor.commands.insertContentAt(13, "!");
     });
     await flushFrame();
-    const B: DragHandleRef = { kind: "selection", from: 21, to: 24, paragraphId: "p-B" };
-    rerender(<DragHandleMenu {...props} anchorRect={{ ...RECT, top: 400, bottom: 440 }} target={B} />);
-    await flushFrame();
-    const fresh = menuTop();
-    cleanup();
-    render(<DragHandleMenu {...props} anchorRect={{ ...RECT, top: 400, bottom: 440 }} target={B} />);
-    await flushFrame();
-    expect(fresh).toBeCloseTo(menuTop(), 0);
+    expect(result.current!.anchorRect.top).toBeCloseTo(200, 0);
+    // The same grip re-targets beside B — no document change in between.
+    rerender({ target: B, rect: RECT_B });
+    expect(result.current!.anchorRect.top).toBeCloseTo(400, 0);
+    expect(result.current!.ref).toMatchObject({ from: 21, to: 24 });
   });
 
   it("an editor swap under an open SELECTION closes the menu and never acts", () => {
