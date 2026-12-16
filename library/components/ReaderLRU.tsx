@@ -58,6 +58,7 @@ interface Props {
   entries: CatalogEntry[];
   bibByKey: Map<string, BibEntry>;
   bibStateByKey?: ReadonlyMap<string, BibAuthState>;
+  bibRevision?: number;
   onBibChanged?: () => void;
   scope: string;
   panel: PanelKey;
@@ -69,6 +70,7 @@ export default function ReaderLRU({
   entries,
   bibByKey,
   bibStateByKey,
+  bibRevision,
   onBibChanged,
   scope,
   panel,
@@ -88,6 +90,7 @@ export default function ReaderLRU({
               entries={entries}
               bibByKey={bibByKey}
               bibStateByKey={bibStateByKey}
+              bibRevision={bibRevision}
               onBibChanged={onBibChanged}
               scope={scope}
               panel={panel}

@@ -31,6 +31,16 @@ export function useMasterBib(handle: FileSystemDirectoryHandle | null) {
   const [bibStateByKey, setBibStateByKey] =
     useState<ReadonlyMap<string, BibAuthState>>(EMPTY_STATES);
   const [error, setError] = useState<Error | null>(null);
+  // master.bib's REVISION as this hook has observed it (task 1839): bumped
+  // every time a reload finds master.bib CHANGED (the bib-index stamp is
+  // master.bib's mtime:size, so a stamp move is a master.bib move; the
+  // fallback compares the text itself) — never on an unchanged poll. It is
+  // the ONE signal the detail surface keys its full-entry read on, so a
+  // queued edit landed by a skill, or an authenticate-bib rewrite, re-reads
+  // the full entry in a kept-alive reader instead of serving the block it
+  // read at mount.
+  const [revision, setRevision] = useState(0);
+  const bump = useCallback(() => setRevision((r) => r + 1), []);
   // Change signals that let an unchanged reload short-circuit (keeping the
   // entries array reference stable for downstream identity-keyed memos /
   // the Fuse WeakMap). `lastStampRef` guards the fast path; `lastTextRef`
@@ -59,6 +69,7 @@ export function useMasterBib(handle: FileSystemDirectoryHandle | null) {
           lastTextRef.current = null;
           setEntries(result.entries);
           setBibStateByKey(result.stateByKey);
+          bump();
           setError(null);
           return;
         }
@@ -68,10 +79,13 @@ export function useMasterBib(handle: FileSystemDirectoryHandle | null) {
       // Fallback: parse master.bib (old libraries, or unreadable index).
       const text = await readTextFile(handle, ROOT_FILES.masterBib);
       if (text === undefined) {
+        // A VANISHING master.bib is a change; a still-absent one is not.
+        const hadFile = lastTextRef.current !== null || lastStampRef.current !== null;
         lastTextRef.current = null;
         lastStampRef.current = null;
         setEntries([]);
         setBibStateByKey(EMPTY_STATES);
+        if (hadFile) bump();
         // Absence is an answer, not a fault (task 1210): an earlier read
         // error must not outlive the file it was about.
         setError(null);
@@ -87,11 +101,12 @@ export function useMasterBib(handle: FileSystemDirectoryHandle | null) {
       // The citation-js fallback drops comments, so no state projection is
       // available here — keep the universe states empty (→ "none").
       setBibStateByKey(EMPTY_STATES);
+      bump();
       setError(null);
     } catch (e) {
       setError(e as Error);
     }
-  }, [handle]);
+  }, [handle, bump]);
 
   useEffect(() => {
     if (!handle) return;
@@ -104,5 +119,5 @@ export function useMasterBib(handle: FileSystemDirectoryHandle | null) {
     return () => window.removeEventListener("focus", onFocus);
   }, [handle, reload]);
 
-  return { entries, bibStateByKey, error, reload };
+  return { entries, bibStateByKey, error, reload, revision };
 }

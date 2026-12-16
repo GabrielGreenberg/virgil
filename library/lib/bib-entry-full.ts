@@ -13,8 +13,10 @@
 // surface re-reads them from `raw` via `bibEditBase` (bib-raw-entry.ts).
 //
 // Always reads fresh (an explicit edit/format is a deliberate user action, and
-// ~30-40ms for the FSA read is imperceptible there). Callers should resolve
-// once on selection/mount and hold the result, not call per render.
+// ~30-40ms for the FSA read is imperceptible there). Callers resolve once per
+// (citekey, master.bib REVISION) and hold the result — never per render, and
+// never once per MOUNT: a kept-alive reader outlives the block it read, so the
+// read is keyed on `useMasterBib`'s revision token (task 1839).
 
 import { readTextFile, ROOT_FILES } from "./library-storage";
 import { parseBibFile } from "@/lib/bib-parser";
