@@ -31,6 +31,13 @@
  * the LATEST edit for figures too — closing a latent `FigurePopover` bug where
  * the empty-dep click-outside listener captured a stale first-render `commit`
  * and silently discarded figure edits on click-away.
+ *
+ * Two menu-family contracts it must state itself, since it is no
+ * `MenuProvider` (task 1843): its anchor is LIVE (`trackAnchor`, a
+ * `nodeAnchor` over the session's tracked position — pinned for every direct
+ * `useFloatingMenuPosition` caller by `menu-live-anchor-census.test.ts`), and
+ * the keyboard / in-popover endings hand focus BACK to the owning editor
+ * (`returnFocus` → `refocusEditor`, no scroll) — never a click-away commit.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -46,6 +53,7 @@ import { chordPress, FIELD_COMMIT_SHORTCUT } from "@/lib/portable-chord";
 import { pressProps } from "@/lib/press-props";
 import { claimGestureKey } from "@/lib/pane-resize/pointer-invariants";
 import { subscribeOutsidePress } from "@/lib/outside-press";
+import type { LiveAnchor } from "./menu/live-anchor";
 
 export type NodeEditFamily = "math" | "figure";
 
@@ -59,10 +67,28 @@ interface NodeEditPopoverProps {
   /** The verbatim text to edit (LaTeX math body, or the figure env body /
    *  `\includegraphics` command). */
   value: string;
+  /** The rect captured at open — the first frame's fallback only. */
   anchorRect: DOMRect;
+  /** The LIVE anchor (task 1843; Scroll-anchor stability law): re-reads where
+   *  the edited node is NOW, so the fixed-position popover follows its formula
+   *  / figure on scroll instead of floating over unrelated text. Required —
+   *  the popover is always anchored to document content. Hosts pass
+   *  `nodeAnchor(session.editor, session.at.get)`. */
+  trackAnchor: LiveAnchor;
+  /** Give the OWNING editor its focus back without navigating (task 1843):
+   *  hosts pass `() => refocusEditor(session.editor)`. Called on the keyboard
+   *  / in-popover endings (Enter commit, Escape cancel, the Cancel button) and
+   *  only while focus is still the popover's own (or has fallen to `<body>`)
+   *  — never on a click-away commit, which sent focus somewhere on purpose
+   *  (the MenuProvider "return, never steal" rule). Without it the textarea
+   *  unmounts holding focus and focus drops to `<body>`. */
+  returnFocus: () => void;
   onSave: (next: string) => void;
   onClose: () => void;
 }
+
+/** How an edit session ENDED — only the outside press leaves focus alone. */
+type Ending = "key" | "outside";
 
 /** Per-family popover width (px). Math is tighter; figure holds full commands. */
 const WIDTH: Record<NodeEditFamily, number> = { math: 320, figure: 420 };
@@ -72,6 +98,8 @@ export default function NodeEditPopover({
   kind,
   value: initial,
   anchorRect,
+  trackAnchor,
+  returnFocus,
   onSave,
   onClose,
 }: NodeEditPopoverProps) {
@@ -101,6 +129,7 @@ export default function NodeEditPopover({
     ],
     gap: 6,
     margin: 8,
+    trackAnchor,
   });
 
   const setContainerRef = (el: HTMLDivElement | null) => {
@@ -145,16 +174,37 @@ export default function NodeEditPopover({
     return () => cancelAnimationFrame(id);
   }, []);
 
-  const commit = () => {
+  // Mirrored like `valueRef`: the mount-time listeners must call the host's
+  // LATEST focus-return (the session object can be rebuilt while open).
+  const returnFocusRef = useRef(returnFocus);
+  returnFocusRef.current = returnFocus;
+
+  /** Return focus to the owning editor — "return, never steal": only when the
+   *  ending was a key / in-popover press AND focus is still ours (or on
+   *  `<body>`). Runs BEFORE `onClose` unmounts the textarea, so focus moves
+   *  straight from the field to the editor with no `<body>` frame between. */
+  const maybeReturnFocus = (ending: Ending) => {
+    if (ending === "outside") return;
+    const active = document.activeElement;
+    const ours =
+      !active ||
+      active === document.body ||
+      (containerRef.current !== null && containerRef.current.contains(active));
+    if (ours) returnFocusRef.current();
+  };
+
+  const commit = (ending: Ending = "key") => {
     if (committedRef.current) return;
     committedRef.current = true;
     const next = valueRef.current;
     if (next !== initial) onSave(next);
+    maybeReturnFocus(ending);
     onClose();
   };
 
   const cancel = () => {
     committedRef.current = true;
+    maybeReturnFocus("key");
     onClose();
   };
 
@@ -168,7 +218,7 @@ export default function NodeEditPopover({
       (target) =>
         !containerRef.current ||
         (target !== null && containerRef.current.contains(target)),
-      () => commit(),
+      () => commit("outside"),
       { arm: "frame" },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps

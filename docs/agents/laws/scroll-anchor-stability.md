@@ -16,6 +16,8 @@ A portaled `<MenuProvider>` is shape (b) by construction — but only if it is h
 
 CI: `menu-live-anchor-census.test.ts` (census + allowlist-only-shrinks), `menu-live-anchor.test.tsx` (real consumers follow a moved anchor on scroll).
 
+**The primitive half (task 1843).** A floating surface over the document need not be a `<MenuProvider>`: `NodeEditPopover` (the math / figure LaTeX popover) called `useFloatingMenuPosition` directly with a click-time rect and floated off its formula on scroll, invisible to the open-tag census. So the census also reads every direct `useFloatingMenuPosition(...)` call: it must pass `trackAnchor` or sit on `PERMITTED_HOOK_FROZEN_ANCHORS` with its reason (today only `HintLayer`, which hides on any scroll). The same task gave the popover the menu family's other contract it had missed — the keyboard endings return focus to the owning editor via `refocusEditor`, never a click-away commit.
+
 ## The selection-alignment half (task 1179)
 
 Selecting a card from the document (margin marker, in-text anchor, footnote /
