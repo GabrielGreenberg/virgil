@@ -2,7 +2,7 @@
 
 Task 1470. `metadataLock: true` on a catalog row is the operator's pin: the
 pipeline must not rewrite that paper's catalog title (or its other
-bibliographic fields) — `_doctrine.md` §4. The one script that checked it
+bibliographic fields) — `_doctrine.md` §0 rule 4. The one script that checked it
 was `apply_metadata_mismatch_policy`; every OTHER writer of the row's title
 wrote straight through it, and triage's `.bib` import did worse — it REBUILT
 an already-held row from a hand-listed preserve allowlist, so the lock key
@@ -14,7 +14,7 @@ The fix is one door, `_tools.split_lock_held`, read by `upsert_catalog_entry`
 refresh, and triage's existing-row branch — which now PATCHES the keys it owns
 instead of rebuilding the row.
 
-Task 1624 closes the master.bib half: `_doctrine.md` §4's "do not touch
+Task 1624 closes the master.bib half: `_doctrine.md` §0 rule 4's "do not touch
 master.bib" is honoured by the master.bib WRITE DOOR itself
 (`update_master_bib_entry` holds the pinned bib fields of a locked row), so
 index_paper's re-authentication of an `unverified`/`failed` locked entry, the

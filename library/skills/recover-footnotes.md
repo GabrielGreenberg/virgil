@@ -379,14 +379,19 @@ sites can't be found; later tiers (3.5, 3.7) then *decrease* it as
 exact placements are recovered. **Tier-4 placement is strictly better
 than leaving a numbered paragraph unattached.**
 
-Optionally, when many orphans converge to nearby positions, emit a
-summary warning of the form:
+Optionally, when many orphans converge to nearby positions, add a
+line to the reattach summary of the form:
 
-`footnote-recovery-needed: <N> footnotes attached with approximate
+`footnote-placement-approximate: <N> footnotes attached with approximate
 placement (orphan-prefix tag) — Tiers 0–3.5 could not pin call sites`
 
 Where `<N>` is the count of footnotes attached with `[orphan fn N]`
-prefix. This warning is informational, not a blocker. Re-running
+prefix. This line is a RUN-SUMMARY note, informational, not a blocker —
+and **not** a catalog warning: the footnotes ARE in `main.tex`, so nothing
+needs recovering. It deliberately does not reuse the
+`footnote-recovery-needed:` head, which has exactly one meaning — footnotes
+missing from `main.tex` (the DOCX-native case below) — and is the one
+§3d line deep-index step 5 persists. Re-running
 deep-index does NOT re-do these — `[orphan fn N]` is the canonical
 form for approximate placements.
 

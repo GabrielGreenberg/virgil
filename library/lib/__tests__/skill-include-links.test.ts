@@ -293,7 +293,21 @@ function resolvesIn(src: string, token: string): boolean {
       `(^|[^A-Za-z0-9.])${escapeRe(t).replace(/\\-/g, "[-\\s]")}(?![A-Za-z0-9]|\\.[0-9])`,
       "i",
     );
-  if (anchors.some((a) => whole(token).test(a.line))) return true;
+  // A WORD pointer names a section by its TITLE, so it must be the title's
+  // first word (task 1862): `§Persistence` ↔ `## Persistence: internal
+  // convergence loop`, but `§Convergence` — a word from the middle of that
+  // heading — dangles, because a literal reader hunting a "Convergence"
+  // section finds none. Leading markup and one ordinal word are skipped
+  // (`## §0 …`, `### Step 0.0`, `#### Steps 3a / …`, `**4. …**`). A NUMERIC
+  // pointer keeps the whole-token rule: `Steps 3a / 3b / 3c` anchors `§3b`.
+  const titleStart = (t: string) =>
+    new RegExp(
+      `^(?:#{1,6}\\s+|\\*\\*)(?:§\\s*)?(?:(?:Steps?|Phase|Tier)\\s+)?` +
+        `${escapeRe(t).replace(/\\-/g, "[-\\s]")}(?![A-Za-z0-9])`,
+      "i",
+    );
+  const test = /^[A-Za-z]/.test(token) ? titleStart(token) : whole(token);
+  if (anchors.some((a) => test.test(a.line))) return true;
   const compound = /^([0-9]+(?:\.[0-9]+)*)([a-z])$/.exec(token);
   if (!compound) return false;
   const [, num, letter] = compound;
@@ -510,16 +524,19 @@ describe("skill include links", () => {
       "## Step 9.5 — Audit",
       "### 1. Run",
       "**b. `repair`** — removes",
+      "## Persistence: internal convergence loop",
       "",
       "Per §9.5 and §1b, but not §7 or §1c; [_doctrine.md](_doctrine.md) §0",
       "and [_doctrine.md](_doctrine.md) §99; see §9.5 / §42.",
+      "Per §Persistence, not §Convergence.",
       'Example: "cite it in §6".',
     ].join("\n");
     expect(danglingSectionPointers("library/skills/canary.md", canary)).toEqual([
-      "library/skills/canary.md:6 -> (self) §7",
-      "library/skills/canary.md:6 -> (self) §1c",
-      "library/skills/canary.md:7 -> library/skills/_doctrine.md §99",
-      "library/skills/canary.md:7 -> (self) §42",
+      "library/skills/canary.md:7 -> (self) §7",
+      "library/skills/canary.md:7 -> (self) §1c",
+      "library/skills/canary.md:8 -> library/skills/_doctrine.md §99",
+      "library/skills/canary.md:8 -> (self) §42",
+      "library/skills/canary.md:9 -> (self) §Convergence",
     ]);
   });
 

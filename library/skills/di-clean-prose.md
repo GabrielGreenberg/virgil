@@ -14,7 +14,7 @@ arguments: <citekey>
 
 # Deep-index prose cleanup
 
-> **Allowable-LaTeX doctrine.** The `\title{}`, `\section*` hierarchy and
+> **Allowable-LaTeX doctrine.** The `\title{}`, `\section` hierarchy and
 > `\pgmark{N}` anchors this skill rewrites must stick to the vocabulary Virgil
 > renders meaningfully — read
 > [_latex-output.md](_latex-output.md) — the **library appendix** (document
@@ -72,9 +72,12 @@ export VIRGIL_LIBRARY_ROOT="$library_root"
 Operates on `papers/<citekey>/main.tex` after `/library/di-preflight`
 has run.
 
-## Verdict (emit exactly one, on its own line, after Step 3c)
+## Verdict (emit exactly one, on its own line, as this skill's last output)
 
-The orchestrator reads this, so it is greppable and terminal:
+The orchestrator reads this, so it is greppable and terminal. It is the
+LAST line on BOTH exits: after Step 3c on a normal run, or at the §3a
+metadata-lock block, which stops before 3b — a run that stops early still
+ends on its verdict, never on silence.
 
 - `CLEAN_PROSE_OK` — 3a–3c ran; the pass may continue.
 - `CLEAN_PROSE_BLOCKED reason=<token>` — the pass must not proceed. Print
@@ -139,7 +142,9 @@ source PDF as the authoritative title. Apply this **automatically**
 
 When `detect_metadata_mismatch.py` (run in di-preflight) flagged a
 mismatch, the policy script in preflight already updated
-`master.bib`. Otherwise, apply the update directly:
+`master.bib`. Otherwise — on an UNLOCKED row (a locked row with a
+pending rewrite takes the lock exception below instead) — apply the
+update directly:
 
 1. Read the cover/title page via `pdftotext -layout`.
 2. Choose the longest reasonable candidate title from the cover. If
@@ -171,14 +176,20 @@ single-field fields file, so `--merge-existing` is required here too.
 carries **`metadataLock: true`** (camelCase — that is the catalog key;
 `metadata-lock` is only the STALLED *reason token*), the user has
 explicitly pinned the metadata. Do **not** touch `master.bib` or the
-catalog `title`. Print `metadataLock: true on catalog row; pass blocked`
+catalog `title`. The lock BLOCKS only a rewrite that is actually pending
+— the content-vs-metadata mismatch above holds, so the steps above would
+change `master.bib` or the catalog (or a shim already exited 5). A locked
+row whose metadata already matches the file — the common case — has
+nothing to block: skip the metadata update, keep the in-file `\title{}`
+consistent with the pinned `master.bib`, and run 3a–3c normally
+([_doctrine.md](_doctrine.md) §0 rule 4). When a rewrite IS pending, print `metadataLock: true on catalog row; pass blocked`
 (plus the pinned fields a shim's exit 5 listed), then emit
 `CLEAN_PROSE_BLOCKED reason=metadata-lock` (§Verdict) and stop — run
 neither 3b nor 3c. The notification, the stalled banner and the claim
 release are the orchestrator's ([deep-index.md](deep-index.md) §Stall
 exit) — the same door as the three-iteration validator abort. Do not
 emit it as an outstanding-work item — it's a terminal-state
-block. The pin is hand-set; `_doctrine.md` §4 carries the
+block. The pin is hand-set; [_doctrine.md](_doctrine.md) §0 rule 4 carries the
 `update_catalog_entry.py` recipe.
 
 **Multi-article PDF detection.** If `detect_genre.py` (preflight)

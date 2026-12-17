@@ -30,7 +30,7 @@ banner (§Output format):
   (`source-missing` | `figure-reconstruction` | `validator-false-positive`).
 - `DEEP_INDEX_STALLED` — pathological-loop guard fired, OR three-iteration
   validator abort, OR a metadata-lock block (`metadataLock: true` on the
-  catalog row — [_doctrine.md](_doctrine.md) §4), OR a Step 0 preflight
+  catalog row — [_doctrine.md](_doctrine.md) §0 rule 4), OR a Step 0 preflight
   block (`extraction-empty-body`).
 
 The last reason is not new behavior — the empty-body hard-stop has always
@@ -121,7 +121,7 @@ guessing at one. When it reports `PREFLIGHT_BLOCKED`, this pass stops
 per §Step 0.
 
 
-**Shared doctrine.** Read [_doctrine.md](_doctrine.md) for the §0 Autonomous-execution contract (long form), the §Scope doctrine (in-scope categories + three narrow out-of-scope-only carveouts), the §Persistence convergence loop (no hard cap, two-fingerprint stop, never deferring in-scope work, full idempotency rules), the anti-pattern table ("no existing tool" ≠ exhaustion, etc.), and the self-check checklist before tagging any outstanding-work item. The doctrine is load-bearing for every subskill listed in §3 below.
+**Shared doctrine.** Read [_doctrine.md](_doctrine.md) for the §0 Autonomous-execution contract (long form), the [_doctrine.md](_doctrine.md) §Scope doctrine (in-scope categories + three narrow out-of-scope-only carveouts), the [_doctrine.md](_doctrine.md) §Persistence convergence loop (no hard cap, two-fingerprint stop, never deferring in-scope work, full idempotency rules), the anti-pattern table ("no existing tool" ≠ exhaustion, etc.), and the self-check checklist before tagging any outstanding-work item. The doctrine is load-bearing for every subskill listed in §3 below.
 
 ## Steps
 
@@ -209,7 +209,7 @@ notification — both are this door's. The producers, stated once:
 | [di-preflight.md](di-preflight.md) | `PREFLIGHT_BLOCKED` | `extraction-empty-body`, `metadata-lock` | §Step 0 |
 | [di-clean-prose.md](di-clean-prose.md) | `CLEAN_PROSE_BLOCKED` | `metadata-lock` | §Steps 3a / 3b / 3c |
 | [di-validate.md](di-validate.md) | `VALIDATE_BLOCKED` | `validator-abort` | §Step 3i |
-| this orchestrator (convergence loop) | — | `pathological-loop` | [_doctrine.md](_doctrine.md) §Convergence |
+| this orchestrator (convergence loop) | — | `pathological-loop` | [_doctrine.md](_doctrine.md) §Persistence (pathological-loop guard) |
 
 A dispatched subskill in this table whose output carries neither its
 `_OK` nor its `_BLOCKED` keyword has violated the contract: treat it as a
@@ -776,7 +776,8 @@ None. Document is fully cleaned.
 
 A missing `## Outstanding work` section is a skill-protocol violation.
 The persistence loop reads this list (together with the §9.5 audit
-punch-list) as the convergence fingerprint — see
+punch-list and the §3i validator findings) as the three-part convergence
+fingerprint — see
 [_doctrine.md](_doctrine.md) §Persistence.
 
 ### 9.5. Audit punch-list (REQUIRED — drives convergence)
@@ -919,7 +920,7 @@ stdout and the keyword to the trailing line of the summary log.
 
 The stalled state is rare — the convergence loop normally drives
 everything to resolved or narrow-residual. If you find the loop
-emitting stalled frequently, escalate by re-reading §Scope doctrine
+emitting stalled frequently, escalate by re-reading [_doctrine.md](_doctrine.md) §Scope doctrine
 and the tier ladder; the typical cause is prematurely tagging
 in-scope items as out-of-scope. The detailed stats (preprocessing
 counts, pgmark repair counts, per-tier escalation counts, AI-changes

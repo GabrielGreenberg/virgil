@@ -399,7 +399,7 @@ false positive" (shimojima2015semantic memo).
 this block, and the summary log carries it verbatim — the
 `## Audit punch-list` section is never omitted or shortened to "None",
 because the empty punch-list is half of the
-orchestrator's resolved terminal state ([_doctrine.md](_doctrine.md) §2):
+orchestrator's resolved terminal state ([_doctrine.md](_doctrine.md) §0 rule 2):
 
 ```markdown
 ## Audit punch-list

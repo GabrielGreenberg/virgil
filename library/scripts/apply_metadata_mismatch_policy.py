@@ -14,7 +14,7 @@ Policy (post-2026-05 rewrite):
   notification (same door as the three-iteration validator abort). `metadataLock` (camelCase) is the
   exact catalog key this script reads; `metadata-lock` is the kebab
   *reason token* the STALLED banner prints, and the two are not
-  interchangeable. See `_doctrine.md` §4 for the set-it recipe.
+  interchangeable. See `_doctrine.md` §0 rule 4 for the set-it recipe.
 - **All other previously-deferred cases proceed automatically** with
   the file-is-source-of-truth default: notes.json asserts
   chapter-level identity → file still wins (override logged);
@@ -287,7 +287,7 @@ def apply(citekey: str, dry_run: bool = False) -> dict:
     (task 802). Blocking stays where it was — after the kind and
     page-count gates, see `_apply` — but "is this row pinned?" is read
     first and reported on every exit, error exits included. Otherwise the
-    documented confirmation recipe (`--dry-run`, `_doctrine.md` §4) said
+    documented confirmation recipe (`--dry-run`, `_doctrine.md` §0 rule 4) said
     nothing about the lock on every locked row whose mismatch kind the
     policy does not act on — the common case — and an operator read the
     silence as "the lock isn't live".
@@ -345,7 +345,7 @@ def _apply(
     # di-preflight maps this to PREFLIGHT_BLOCKED reason=metadata-lock;
     # deep-index's stall exit turns that into DEEP_INDEX_STALLED + one
     # deep-index-blocked notification.
-    # See _doctrine.md §4.
+    # See _doctrine.md §0 rule 4.
     #
     # ORDERING IS DELIBERATE: the lock is checked AFTER the kind and
     # page-count gates, not before. The pin blocks a metadata rewrite;
