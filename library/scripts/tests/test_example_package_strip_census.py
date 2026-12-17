@@ -46,7 +46,8 @@ def test_latex_output_rationale_is_the_family_rule_not_the_stale_parser_claim():
 
 
 if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
-            print(f"ok {name}")
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _standalone import main
+
+    sys.exit(main(globals()))
