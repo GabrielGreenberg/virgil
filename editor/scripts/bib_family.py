@@ -36,10 +36,21 @@ THE LADDER — the app's, in the app's order (`useCitations`' resolved
      ships.
 
 Rungs 2 and 3 believe only LIVE bytes: the source is projected through
-`project_executed_latex` first, so a commented-out `% \usepackage{biblatex}`
+`project_detectable_latex` first, so a commented-out `% \usepackage{biblatex}`
 — the single most ordinary thing in an academic preamble — is inert here
 exactly as it is in the app. The skill needle this replaces scanned raw source
 and read that comment as a live load.
+
+ONE ANSWER IN TWO SILOS (task 1855). "Which family?" is asked through the
+app's DETECTOR door (`projectDetectableLatex`), not the executed one, because
+the app's save path INJECTS the family off that door — a skill that composed
+its cite against a different projection would write a command the paper is
+about to stop loading. And rung 2 asks what is IN FORCE, not merely what the
+preamble spells: a class that loads a family itself
+(`CLASS_PROVIDED_PACKAGES` — `langscibook` → biblatex) and the paper folder's
+own `.sty`/`.cls` files (`read_local_package_manifest`, task 1090's manifest)
+count exactly as a `\usepackage` would. Held to `detectBibFamily` on RAW
+documents by `src/lib/__tests__/fixtures/bib-family-detect-corpus.json`.
 
 NO WRITES. This module only reads, and it never persists what it detected —
 same reason the app doesn't: a caller cannot distinguish "detected natbib" from
@@ -59,7 +70,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import (  # noqa: E402
     BEGIN_DOCUMENT_RE,
     find_tex_file,
-    project_executed_latex,
+    project_detectable_latex,
     read_json,
     resolve_doc,
     sidecar,
@@ -113,6 +124,138 @@ def preamble_list_loads_package(live_preamble_text: str, name: str) -> bool:
     return False
 
 
+#: Packages a document CLASS loads itself — the twin of
+#: `CLASS_PROVIDED_PACKAGES` (src/lib/document-class.ts, task 1019). To TeX a
+#: class's own `\RequirePackage{biblatex}` is a load like any other, so
+#: `\documentclass{langscibook}` is a biblatex paper whether or not its
+#: preamble says so. Held EQUAL to the TS table by
+#: `editor/skills/__tests__/bib-family-authority.test.ts` (task 1855) — a row
+#: added on either side fails CI rather than splitting the silos again.
+CLASS_PROVIDED_PACKAGES: dict[str, tuple[str, ...]] = {
+    "elsarticle": ("natbib",),
+    "revtex4": ("natbib",),
+    "revtex4-1": ("natbib",),
+    "revtex4-2": ("natbib",),
+    "sp": ("natbib",),
+    "semprag": ("natbib",),
+    "langscibook": ("biblatex",),
+}
+
+_LIVE_DOCUMENTCLASS_RE = re.compile(r"\\documentclass(?:\s*\[[^\]]*\])?\s*\{([^}]+)\}")
+_LOAD_CLASS_RE = re.compile(r"\\LoadClass(?:WithOptions)?\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}")
+
+#: The file extensions a paper folder's LOCAL package manifest reads.
+LOCAL_PACKAGE_EXTS = ("sty", "cls")
+
+
+def live_document_class(live_text: str) -> str | None:
+    """The first `\\documentclass` name in already-LIVE text, or `None`."""
+    m = _LIVE_DOCUMENTCLASS_RE.search(live_text)
+    return m.group(1).strip() if m else None
+
+
+def class_provides_package(live_preamble_text: str, name: str) -> bool:
+    """Does this (live) preamble's `\\documentclass` load `name`? Port of
+    `classProvidesPackage` — wrapper-aware the same way the load reader is."""
+    cls = live_document_class(live_preamble_text)
+    return any(p == name or p.startswith(name + "-")
+               for p in CLASS_PROVIDED_PACKAGES.get(cls or "", ()))
+
+
+def preamble_provides_package(live_preamble_text: str, name: str) -> bool:
+    """THE question "is package X in force in this preamble?" — loaded by the
+    preamble itself OR by its class. Port of `preambleProvidesPackage`."""
+    return (preamble_list_loads_package(live_preamble_text, name)
+            or class_provides_package(live_preamble_text, name))
+
+
+def _list_package_entries(live_text: str) -> list[str]:
+    return [e.strip()
+            for m in _PACKAGE_LOAD_RE.finditer(live_text)
+            for e in m.group(1).split(",") if e.strip()]
+
+
+def _direct_loads(text: str) -> list[str]:
+    """What one local `.sty`/`.cls` LOADS (live bytes only); a local class
+    built on a CTAN class inherits that class's table row. Port of
+    `directLoads` (src/lib/local-packages.ts)."""
+    live = project_detectable_latex(text)
+    out = _list_package_entries(live)
+    for m in _LOAD_CLASS_RE.finditer(live):
+        out.extend(CLASS_PROVIDED_PACKAGES.get(m.group(1).strip(), ()))
+    return out
+
+
+def build_local_package_manifest(files) -> dict | None:
+    """The paper folder's own package/class files → `{"packages": {name:
+    loads}, "classes": {name: loads}}`, or `None` when there are none. Port of
+    `buildLocalPackageManifest` (task 1090): `files` is any iterable of
+    `(path, text)`; non-`.sty`/`.cls` entries are ignored."""
+    packages: dict[str, list[str]] = {}
+    classes: dict[str, list[str]] = {}
+    for path, text in files:
+        if "." not in path:
+            continue
+        stem, ext = path.rsplit(".", 1)
+        if ext.lower() not in LOCAL_PACKAGE_EXTS:
+            continue
+        name = stem[2:] if stem.startswith("./") else stem
+        (classes if ext.lower() == "cls" else packages)[name] = _direct_loads(text)
+    if not packages and not classes:
+        return None
+    return {"packages": packages, "classes": classes}
+
+
+def read_local_package_manifest(doc: Path) -> dict | None:
+    """Read the manifest off a paper folder — TOP LEVEL only, as the app's
+    `readLocalPackages` does (`\\usepackage{mystyle}` resolves beside the
+    `.tex`); an unreadable file is skipped."""
+    files = []
+    try:
+        entries = sorted(doc.iterdir())
+    except OSError:
+        return None
+    for f in entries:
+        if not f.is_file() or f.suffix[1:].lower() not in LOCAL_PACKAGE_EXTS:
+            continue
+        try:
+            files.append((f.name, f.read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return build_local_package_manifest(files)
+
+
+def with_local_loads(live_preamble_text: str, local: dict | None) -> str:
+    """The live preamble with every package its LOCAL files load appended as
+    a synthetic `\\RequirePackage{…}` — port of `withLocalLoads`, transitive
+    over local-to-local loads. SCAN-only: never written."""
+    if not local:
+        return live_preamble_text
+    pkgs, classes = local["packages"], local["classes"]
+    seen: set[str] = set()
+    extra: list[str] = []
+
+    def visit(loads):
+        for name in loads or ():
+            extra.append(name)
+            if name in seen:
+                continue
+            seen.add(name)
+            visit(pkgs.get(name))
+
+    cls = live_document_class(live_preamble_text)
+    if cls and cls in classes:
+        visit(classes[cls])
+    for e in _list_package_entries(live_preamble_text):
+        if e in seen or e not in pkgs:
+            continue
+        seen.add(e)
+        visit(pkgs[e])
+    if not extra:
+        return live_preamble_text
+    return f"{live_preamble_text}\n\\RequirePackage{{{','.join(dict.fromkeys(extra))}}}\n"
+
+
 _NATBIB_ONLY_CMD_RE = bucket_pattern(NATBIB_ONLY_SPELLINGS)
 _BIBLATEX_ONLY_CMD_RE = bucket_pattern(BIBLATEX_ONLY_SPELLINGS)
 # biblatex's bibliography-PRINTING commands pin biblatex too (port of
@@ -153,17 +296,18 @@ def live_preamble(tex: str) -> str:
     file carrying `\usepackage{biblatex}` would report no preamble at all and
     fall through to the default, which is the family it is not.
     """
-    live = project_executed_latex(tex)
+    live = project_detectable_latex(tex)
     m = BEGIN_DOCUMENT_RE.search(live)
     return live[: m.start()] if m else live
 
 
 def detect_preamble_bib_family(live_preamble_text: str) -> str | None:
-    """Which family does this (already-projected) preamble hard-load? biblatex
-    wins a pathological both-present, as on the app side."""
-    if preamble_list_loads_package(live_preamble_text, "biblatex"):
+    """Which family does this (already-projected) preamble hard-load — by its
+    own load OR its class's (task 1855)? biblatex wins a pathological
+    both-present, as on the app side."""
+    if preamble_provides_package(live_preamble_text, "biblatex"):
         return "biblatex"
-    if preamble_list_loads_package(live_preamble_text, "natbib"):
+    if preamble_provides_package(live_preamble_text, "natbib"):
         return "natbib"
     return None
 
@@ -195,12 +339,18 @@ def body_pinned_family(live_source: str) -> str | None:
     return fam
 
 
-def detect_bib_family(tex: str) -> str:
-    """Rungs 2-4 over a `.tex` source. Never `None` — with nothing pinning a
-    family the answer is `DEFAULT_BIB_FAMILY`, which is exactly why the result
-    is a SEED and must never be written back."""
-    live = project_executed_latex(tex)
-    loaded = detect_preamble_bib_family(live_preamble(tex))
+def detect_bib_family(tex: str, local_packages: dict | None = None) -> str:
+    """Rungs 2-4 over a `.tex` source — the twin of `detectBibFamily`, held to
+    it on RAW documents by the shared corpus
+    `src/lib/__tests__/fixtures/bib-family-detect-corpus.json` (task 1855).
+    Never `None` — with nothing pinning a family the answer is
+    `DEFAULT_BIB_FAMILY`, which is exactly why the result is a SEED and must
+    never be written back. `local_packages` is the paper folder's own
+    `.sty`/`.cls` manifest (`read_local_package_manifest`)."""
+    live = project_detectable_latex(tex)
+    m = BEGIN_DOCUMENT_RE.search(live)
+    preamble = live[: m.start()] if m else live
+    loaded = detect_preamble_bib_family(with_local_loads(preamble, local_packages))
     if loaded:
         return loaded
     by_command = body_pinned_family(live)
@@ -235,7 +385,7 @@ def resolve_bib_family(doc: Path) -> str:
         tex = find_tex_file(doc).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return DEFAULT_BIB_FAMILY
-    return detect_bib_family(tex)
+    return detect_bib_family(tex, read_local_package_manifest(doc))
 
 
 def cite_command_for(family: str, voice: str = "textual") -> str:

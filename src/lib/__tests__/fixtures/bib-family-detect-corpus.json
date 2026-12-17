@@ -1,0 +1,150 @@
+{
+  "_doc": "Which bib family does a RAW .tex document use? — the shared corpus for task 1855. Both silos answer it from RAW text (not pre-projected), so the PROJECTION each side chooses and the IN-FORCE knowledge (class-provided packages, the paper folder's own .sty/.cls) are both under test. The app reader is src/lib/__tests__/bib-family-detect-parity.test.ts (detectBibFamily + buildLocalPackageManifest); the editor reader is editor/scripts/tests/test_bib_family_detect_parity.py (bib_family.detect_bib_family + build_local_package_manifest, and resolve_bib_family over a real folder). `localFiles` is the paper folder's top-level .sty/.cls files as [path, text] pairs.",
+  "cases": [
+    {
+      "name": "class-provided biblatex: langscibook + \\cite",
+      "tex": "\\documentclass{langscibook}\n\\begin{document}\nSee \\cite{k}.\n\\end{document}\n",
+      "family": "biblatex"
+    },
+    {
+      "name": "class-provided biblatex with options",
+      "tex": "\\documentclass[output=paper,modfonts]{langscibook}\n\\begin{document}\nSee \\cite{k}.\n\\end{document}\n",
+      "family": "biblatex"
+    },
+    {
+      "name": "class-provided natbib: elsarticle + \\cite",
+      "tex": "\\documentclass{elsarticle}\n\\begin{document}\nSee \\cite{k}.\n\\end{document}\n",
+      "family": "natbib"
+    },
+    {
+      "name": "class-provided natbib outranks a biblatex-only body cite",
+      "tex": "\\documentclass{sp}\n\\begin{document}\n\\autocite{k}.\n\\end{document}\n",
+      "family": "natbib"
+    },
+    {
+      "name": "commented-out class does not provide",
+      "tex": "% \\documentclass{langscibook}\n\\documentclass{article}\n\\begin{document}\nSee \\cite{k}.\n\\end{document}\n",
+      "family": "natbib"
+    },
+    {
+      "name": "fragment: class-provided family with no begin-document",
+      "tex": "\\documentclass{langscibook}\n\\title{x}\n",
+      "family": "biblatex"
+    },
+    {
+      "name": "lstlisting-only biblatex cite is LIVE to the detector",
+      "tex": "\\documentclass{article}\n\\usepackage{listings}\n\\begin{document}\nText \\cite{a}.\n\\begin{lstlisting}\n\\textcite{k}\n\\end{lstlisting}\n\\end{document}\n",
+      "family": "biblatex"
+    },
+    {
+      "name": "minted-only natbib cite is LIVE to the detector",
+      "tex": "\\documentclass{article}\n\\begin{document}\n\\begin{minted}{latex}\n\\citet{k}\n\\end{minted}\n\\printbibliography\n\\end{document}\n",
+      "family": "natbib"
+    },
+    {
+      "name": "verbatim-only biblatex cite is inert",
+      "tex": "\\documentclass{article}\n\\begin{document}\nText \\cite{a}.\n\\begin{verbatim}\n\\textcite{k}\n\\end{verbatim}\n\\end{document}\n",
+      "family": "natbib"
+    },
+    {
+      "name": "comment-env preamble load is inert",
+      "tex": "\\documentclass{article}\n\\begin{comment}\n\\usepackage{biblatex}\n\\end{comment}\n\\begin{document}\n\\cite{a}\n\\end{document}\n",
+      "family": "natbib"
+    },
+    {
+      "name": "percent-commented load is inert, live natbib wins",
+      "tex": "\\documentclass{article}\n% \\usepackage{biblatex}\n\\usepackage{natbib}\n\\begin{document}\n\\autocite{a}\n\\end{document}\n",
+      "family": "natbib"
+    },
+    {
+      "name": "iffalse'd biblatex load is inert",
+      "tex": "\\documentclass{article}\n\\iffalse\n\\usepackage{biblatex}\n\\fi\n\\begin{document}\n\\cite{a}\n\\end{document}\n",
+      "family": "natbib"
+    },
+    {
+      "name": "inline \\verb load stays live to the detector (stated residual)",
+      "tex": "\\documentclass{article}\n\\newcommand{\\x}{\\verb|\\usepackage{biblatex}|}\n\\begin{document}\n\\cite{a}\n\\end{document}\n",
+      "family": "biblatex"
+    },
+    {
+      "name": "wrapper biblatex-chicago",
+      "tex": "\\documentclass{article}\n\\usepackage[notes]{biblatex-chicago}\n\\begin{document}\n\\cite{a}\n\\end{document}\n",
+      "family": "biblatex"
+    },
+    {
+      "name": "plain article, shared cite only → default",
+      "tex": "\\documentclass{article}\n\\begin{document}\n\\cite{a}\n\\end{document}\n",
+      "family": "natbib"
+    },
+    {
+      "name": "local .sty loads biblatex",
+      "tex": "\\documentclass{article}\n\\usepackage{mystyle}\n\\begin{document}\n\\cite{k}\n\\end{document}\n",
+      "localFiles": [
+        [
+          "mystyle.sty",
+          "\\RequirePackage[style=apa]{biblatex}\n"
+        ]
+      ],
+      "family": "biblatex"
+    },
+    {
+      "name": "local .sty loads biblatex transitively",
+      "tex": "\\documentclass{article}\n\\usepackage{outer}\n\\begin{document}\n\\cite{k}\n\\end{document}\n",
+      "localFiles": [
+        [
+          "outer.sty",
+          "\\RequirePackage{inner}\n"
+        ],
+        [
+          "inner.sty",
+          "\\RequirePackage{biblatex}\n"
+        ]
+      ],
+      "family": "biblatex"
+    },
+    {
+      "name": "local .sty's commented load is inert",
+      "tex": "\\documentclass{article}\n\\usepackage{mystyle}\n\\begin{document}\n\\cite{k}\n\\end{document}\n",
+      "localFiles": [
+        [
+          "mystyle.sty",
+          "% \\RequirePackage{biblatex}\n"
+        ]
+      ],
+      "family": "natbib"
+    },
+    {
+      "name": "local .sty that is not loaded does not count",
+      "tex": "\\documentclass{article}\n\\begin{document}\n\\cite{k}\n\\end{document}\n",
+      "localFiles": [
+        [
+          "mystyle.sty",
+          "\\RequirePackage{biblatex}\n"
+        ]
+      ],
+      "family": "natbib"
+    },
+    {
+      "name": "local .cls built on a CTAN class inherits its row",
+      "tex": "\\documentclass{mythesis}\n\\begin{document}\n\\autocite{k}\n\\end{document}\n",
+      "localFiles": [
+        [
+          "mythesis.cls",
+          "\\LoadClass[12pt]{elsarticle}\n"
+        ]
+      ],
+      "family": "natbib"
+    },
+    {
+      "name": "local .cls loads biblatex directly",
+      "tex": "\\documentclass{mythesis}\n\\begin{document}\n\\cite{k}\n\\end{document}\n",
+      "localFiles": [
+        [
+          "mythesis.cls",
+          "\\LoadClass{book}\n\\RequirePackage{biblatex}\n"
+        ]
+      ],
+      "family": "biblatex"
+    }
+  ]
+}

@@ -263,6 +263,13 @@ export function detectPreambleBibFamily(preamble: string): BibFamily | null {
  * `localPackages` (task 1090) is the paper folder's own `.sty`/`.cls` loads:
  * a biblatex that `mystyle.sty` loads pins biblatex exactly as a preamble
  * load would.
+ *
+ * ONE answer in two silos (task 1855): the skills' `bib_family.py`
+ * `detect_bib_family` is a port of THIS function — the DETECTOR projection
+ * (not the executed one: the family is injected off this door, so a skill
+ * composing a cite must read the same bytes), the class-provided table and the
+ * local manifest. Held to it on RAW documents by
+ * `src/lib/__tests__/fixtures/bib-family-detect-corpus.json`.
  */
 export function detectBibFamily(
   tex: string,

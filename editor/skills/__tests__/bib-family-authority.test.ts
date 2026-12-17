@@ -53,6 +53,9 @@ import {
   NATBIB_ONLY_CITE_COMMANDS,
   SHARED_CITE_COMMANDS,
 } from "@/lib/cite-commands";
+import { CLASS_PROVIDED_PACKAGES } from "@/lib/document-class";
+import { DETECTOR_INERT_ENVS } from "@/lib/latex-lexer";
+import { LOCAL_PACKAGE_EXTS } from "@/lib/local-packages";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const read = (rel: string) => readFileSync(join(REPO, rel), "utf8");
@@ -156,6 +159,40 @@ describe("bib-family authority — the vocabulary is a PORT, not a restatement",
     expect(py.natbibSpell).toEqual(s(NATBIB_ONLY_CITE_SPELLINGS));
     expect(py.biblatexSpell).toEqual(s(BIBLATEX_ONLY_CITE_SPELLINGS));
     expect(py.sharedSpell).toEqual(s(SHARED_NON_KERNEL_CITE_SPELLINGS));
+  });
+});
+
+describe("bib-family authority — the IN-FORCE knowledge is a PORT (task 1855)", () => {
+  // "Which family?" is "which package is IN FORCE?", and the app answers that
+  // from a class table, a local-file manifest and the DETECTOR projection. The
+  // Python silo had none of the three. Each is now a port, checked here rather
+  // than restated, so a row added on either side fails instead of drifting.
+  it("bib_family.py's class table, local extensions and detector envs equal the app's", () => {
+    const dumped = execFileSync(
+      "python3",
+      [
+        "-c",
+        [
+          `import sys, json; sys.path.insert(0, ${JSON.stringify(join(REPO, SCRIPTS))})`,
+          "import bib_family as B, _common as C",
+          "print(json.dumps({",
+          " 'classes': {k: list(v) for k, v in B.CLASS_PROVIDED_PACKAGES.items()},",
+          " 'exts': list(B.LOCAL_PACKAGE_EXTS),",
+          " 'envs': list(C.DETECTOR_INERT_ENVS)}))",
+        ].join("\n"),
+      ],
+      { cwd: REPO, encoding: "utf8" },
+    );
+    const py = JSON.parse(dumped) as {
+      classes: Record<string, string[]>;
+      exts: string[];
+      envs: string[];
+    };
+    expect(py.classes).toEqual(
+      Object.fromEntries(Object.entries(CLASS_PROVIDED_PACKAGES).map(([k, v]) => [k, [...v]])),
+    );
+    expect(py.exts).toEqual([...LOCAL_PACKAGE_EXTS]);
+    expect(py.envs).toEqual([...DETECTOR_INERT_ENVS]);
   });
 });
 

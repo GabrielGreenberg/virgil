@@ -2518,11 +2518,23 @@ VERBATIM_ENVS_FULL = (
     "comment",
 )
 
-_VERB_ALT = "|".join(
-    re.escape(e) for e in sorted(VERBATIM_ENVS_FULL, key=len, reverse=True)
-)
-_VERB_BEGIN_RE = re.compile(r"\\begin\{(?:" + _VERB_ALT + r")\}")
-_VERB_END_RE = re.compile(r"\\end\{(?:" + _VERB_ALT + r")\}")
+# The environments a DETECTOR treats as inert — the twin of
+# `DETECTOR_INERT_ENVS` in src/lib/latex-lexer.ts: the NARROW verbatim family
+# plus the `comment` package's env. `lstlisting` / `minted` stay LIVE to a
+# detector (the app's P3 fork F1: the requirements pass injects packages off
+# this projection, so its family is pinned for byte-compatibility of saves).
+# Pinned to the TS list by `bib-family-detect-corpus` parity (task 1855).
+DETECTOR_INERT_ENVS = ("verbatim", "verbatim*", "comment")
+
+
+def _family_res(envs) -> tuple[re.Pattern, re.Pattern]:
+    alt = "|".join(re.escape(e) for e in sorted(envs, key=len, reverse=True))
+    return (re.compile(r"\\begin\{(?:" + alt + r")\}"),
+            re.compile(r"\\end\{(?:" + alt + r")\}"))
+
+
+_VERB_BEGIN_RE, _VERB_END_RE = _family_res(VERBATIM_ENVS_FULL)
+_DETECT_BEGIN_RE, _DETECT_END_RE = _family_res(DETECTOR_INERT_ENVS)
 # Group 1 is the (unescaped) run right before the `%`; the `%` sits at
 # m.start() + len(m.group(1)). Mirrors `commentTailStart`.
 _COMMENT_TAIL_RE = re.compile(r"((?:^|[^\\])(?:\\\\)*)%")
@@ -2559,13 +2571,26 @@ def _blank_inline_verb(text: str) -> str:
     return "".join(out)
 
 
-def _project_comments_and_verbatim(src: str, unterminated_is_live: bool) -> str:
-    r"""The comment / FULL-verbatim-family / inline-`\verb` pass, blanking to
-    spaces (same length as `src`). Port of `projectCommentsAndVerbatim` at the
-    FULL family with `inlineVerb` and `preserveOffsets`. `unterminated_is_live`
-    decides a family `\begin` with no `\end` below it: TRANSPARENT (the
-    structural/boundary door) or swallowing to EOF, as TeX lexes it (the
-    executed door)."""
+def _project_comments_and_verbatim(
+    src: str,
+    unterminated_is_live: bool,
+    *,
+    detector: bool = False,
+) -> str:
+    r"""The comment / verbatim-family / inline-`\verb` pass, blanking to
+    spaces (same length as `src`). Port of `projectCommentsAndVerbatim` with
+    `preserveOffsets`. `unterminated_is_live` decides a family `\begin` with
+    no `\end` below it: TRANSPARENT (the structural/boundary door) or
+    swallowing to EOF, as TeX lexes it (the executed door).
+
+    `detector=False` is the FULL family with `inlineVerb` (the executed and
+    structural doors); `detector=True` is the app's DETECTOR door
+    (`projectDetectableLatex`): `DETECTOR_INERT_ENVS` and inline `\verb` LEFT
+    LIVE — the TS door's stated byte-compat residual, mirrored."""
+    begin_re, end_re = (
+        (_DETECT_BEGIN_RE, _DETECT_END_RE) if detector
+        else (_VERB_BEGIN_RE, _VERB_END_RE))
+    blank_verb = (lambda t: t) if detector else _blank_inline_verb
     out = []
     lines = src.split("\n")
     # Backward pass: does any line at or after i carry a family close? One O(n)
@@ -2573,7 +2598,7 @@ def _project_comments_and_verbatim(src: str, unterminated_is_live: bool) -> str:
     close_at_or_after = [False] * (len(lines) + 1)
     for i in range(len(lines) - 1, -1, -1):
         close_at_or_after[i] = (
-            bool(_VERB_END_RE.search(lines[i])) or close_at_or_after[i + 1]
+            bool(end_re.search(lines[i])) or close_at_or_after[i + 1]
         )
     in_verbatim = False
     for li, raw_line in enumerate(lines):
@@ -2581,7 +2606,7 @@ def _project_comments_and_verbatim(src: str, unterminated_is_live: bool) -> str:
         kept = ""
         while True:
             if in_verbatim:
-                end = _VERB_END_RE.search(line)
+                end = end_re.search(line)
                 if not end:
                     kept += " " * len(line)
                     break
@@ -2589,23 +2614,23 @@ def _project_comments_and_verbatim(src: str, unterminated_is_live: bool) -> str:
                 kept += " " * end.end()
                 line = line[end.end() :]
                 continue
-            begin = _VERB_BEGIN_RE.search(line)
+            begin = begin_re.search(line)
             comment = _comment_tail_start(line)
             if not begin or (comment != -1 and begin.start() >= comment):
                 visible = line if comment == -1 else line[:comment]
-                kept += _blank_inline_verb(visible)
+                kept += blank_verb(visible)
                 if comment != -1:
                     kept += " " * (len(line) - comment)
                 break
             rest = line[begin.end() :]
-            if (unterminated_is_live and not _VERB_END_RE.search(rest)
+            if (unterminated_is_live and not end_re.search(rest)
                     and not close_at_or_after[li + 1]):
                 visible = line if comment == -1 else line[:comment]
-                kept += _blank_inline_verb(visible)
+                kept += blank_verb(visible)
                 if comment != -1:
                     kept += " " * (len(line) - comment)
                 break
-            kept += _blank_inline_verb(line[: begin.start()])
+            kept += blank_verb(line[: begin.start()])
             in_verbatim = True
             kept += " " * len(begin.group(0))
             line = rest
@@ -2754,6 +2779,24 @@ def project_executed_latex(src: str) -> str:
     `preserveOffsets: true` form. The dropping form has no Python reader."""
     return blank_false_conditionals(
         _project_comments_and_verbatim(src, unterminated_is_live=False))
+
+
+def project_detectable_latex(src: str) -> str:
+    r"""The bytes a DETECTOR may believe — the Python twin of
+    `projectDetectableLatex` (src/lib/latex-lexer.ts), the door the app's
+    `detectBibFamily` and package-requirements pass read (task 1855).
+
+    It differs from `project_executed_latex` exactly where the TS doors
+    differ, and for the TS reason: the requirements pass injects
+    `\usepackage` lines off this projection, so its verbatim family stays
+    NARROW (`DETECTOR_INERT_ENVS` — `verbatim`, `verbatim*`, `comment`) and
+    inline `\verb` stays LIVE. A cite inside `lstlisting` therefore COUNTS
+    here, as it does for the app — and a skill asking "which family?" must
+    get the app's answer, because the app is what injects the package.
+    `%`-comments and top-level `\iffalse` / `\if0` blocks are dead.
+    Offset-preserving (the TS door drops; no reader here indexes into it)."""
+    return blank_false_conditionals(
+        _project_comments_and_verbatim(src, unterminated_is_live=False, detector=True))
 
 
 # `\bibliography{a,b}` / `\addbibresource[opts]{x}` — the app's
