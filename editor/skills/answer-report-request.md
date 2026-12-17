@@ -52,7 +52,11 @@ Report Request by appending a **Report card authored by AI** to
 2. **Compose the report.** A Report is free-form prose (sans-serif, like
    a margin Note) — an analysis, summary, or write-up that answers the
    request. Do the research/thinking the request asks for, then write it as
-   focused plain text (short paragraphs; substance over length).
+   focused plain text (short paragraphs; substance over length). A report
+   that says what a source contains, or whether a claim is right, is
+   evidence, and [_find-or-surface.md](_find-or-surface.md) §5 governs it: name what you consulted;
+   what you could not reach is "Could not verify", never a confirmation
+   from recollection.
    `create_card.py` wraps the body as the report's rich-text `content` plus a
    plain-text `text` mirror — you no longer hand-build the card JSON. (Rich
    structure beyond paragraphs — `bulletList` / `bold` — isn't carried by
@@ -164,6 +168,7 @@ writer's `noop: true` is the belt — never a `status` test of your own.
   route the write through `create_card.py` so the anchor, byline, status/result,
   and version bump stay centralized (the same contract `draft-footnote` /
   `create-card` use).
+- Never report a finding you did not check — [_find-or-surface.md](_find-or-surface.md) §5.
 - Never edit the source Report Request in place — always create a new Report
   card; `create_card.py` clears the request's `aiRequest` flag for you.
 - Never splice the answer into the prose — the only `.tex` write is a `--range` card's `\vlid…\vlidend` anchor pair (see [_proposals.md](_proposals.md)). A Report is apparatus anchored beside the

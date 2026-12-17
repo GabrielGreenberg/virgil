@@ -54,7 +54,7 @@ once — see step 5).
    "is this pulling its weight" → proceed, that is this skill's job. A
    question about the world whose answer is **findings** ("is this claim
    actually sourced", "check this quote against the original") belongs in a
-   report instead:
+   report instead, its findings held to [_find-or-surface.md](_find-or-surface.md) §5:
    ```bash
    t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-txt.XXXXXX")
    cat > "$t/title" <<'TXT'

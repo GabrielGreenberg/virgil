@@ -71,7 +71,8 @@ two paths:
      **findings** — "check this quote against the source", "is this
      attribution right", "what does X actually say"? → emit a **report**;
      a note's body is for commentary, not for a verification result with
-     page cites:
+     page cites. The findings are held to [_find-or-surface.md](_find-or-surface.md) §5 (what you
+     consulted; "Could not verify" for what you could not reach):
      ```bash
      t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-txt.XXXXXX")
      cat > "$t/title" <<'TXT'

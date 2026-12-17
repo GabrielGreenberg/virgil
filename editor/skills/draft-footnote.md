@@ -85,6 +85,7 @@ card:
      verification result with page cites; compressing findings into it is the
      tell [_ask-shape.md](_ask-shape.md) §3 names, and it costs the user twice — the findings arrive truncated
      *and* their footnote comes back edited when they never asked for that.
+     The findings are held to [_find-or-surface.md](_find-or-surface.md) §5.
      ```bash
      t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-txt.XXXXXX")
      cat > "$t/title" <<'TXT'
