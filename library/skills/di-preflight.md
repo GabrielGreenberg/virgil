@@ -103,7 +103,9 @@ missing, and the stall would be reported twice or not at all.
 
 A non-`none` metadata mismatch, an unrecognized genre, a Caesar step
 skipped for want of its conditions — none of those block. They are flags,
-and every one of them is `PREFLIGHT_OK` with a catalog warning.
+and every one of them is `PREFLIGHT_OK`: the mismatch with its declared
+`metadata-mismatch` catalog warning (Step 0.2), the others as notes in the
+Step 0.7 summary (a genre is never a catalog warning — Step 0.5).
 
 ## Step 0.0 — Body-populated / OCR-recovery gate
 
@@ -350,10 +352,14 @@ python3 .virgil/scripts/library/detect_genre.py papers/<citekey>
 
 `detect_genre.py` prints one of six primary labels to stdout:
 `article`, `article-vancouver`, `endnote-style`, `multi-article-pdf`,
-`scanned-ocr`, `book`. Record the result and propagate it to downstream subskills via
-the catalog entry's `warnings` (e.g. `"genre: scanned-ocr"`) or via
-an in-memory pass-through if you are inside the
-`/library/deep-index` orchestrator.
+`scanned-ocr`, `book`. Report it on the `genre:` line of the verdict
+(Step 0.7); inside the `/library/deep-index` orchestrator it is passed to
+the downstream subskills in memory. **Do not persist it to the catalog**
+— a genre is a classification, not a problem, so it is no
+`indexed.warnings` kind (none is declared, nothing reads it back, and a
+bare `"warnings"` patch would replace the array). A standalone subskill
+that needs the label re-runs `detect_genre.py`: it is deterministic and
+cheap, so the script itself is the one source of the genre.
 
 **Primary-label downstream actions (what each label means in practice):**
 
@@ -406,8 +412,9 @@ catalog/bib/file inspection):**
   `consolidate_margin_glossary` (Phase 2.4 deferred).
 
 If `detect_genre.py` returns a label not in the primary list (script
-evolution), pass it through as-is and log it as an unrecognized
-genre in the catalog warnings — do not abort.
+evolution), pass it through as-is on the `genre:` line and note it as
+unrecognized in the Step 0.7 summary — not in the catalog warnings — and
+do not abort.
 
 ## Step 0.6 — Pgmark coverage check
 
