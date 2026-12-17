@@ -694,8 +694,10 @@ since task 148, and recorded why.
 
 > **`inlineRangeAllowsAtom(doc, from, to, atomType)` is the RANGE form of the
 > inline-atom SSOT and `posHostsInlineAtom` is its caret form (`from === to`).
-> Both families read ONE walk — `inlineInsertTargetTypes`, factored out of
-> `blockRangeAllowsAction` — so the policy gate and the schema gate cannot
+> Both families read ONE walk — `rangeTextblocks` (since task 1184; first
+> factored out of `blockRangeAllowsAction`), consumed through the `…RefusedAt`
+> family (`blockRangeActionRefusedAt` / `blockRangeBlockInsertRefusedAt` /
+> `inlineRangeAtomRefusedAt`) — so the policy gate and the schema gate cannot
 > disagree about what "the textblocks this range reaches" means. Fails CLOSED:
 > every reachable textblock must admit the atom.**
 
@@ -1017,9 +1019,10 @@ on the pre-427 tree through the REAL stack:
 
 > **The gate lives in a LEAF the lowest surface can reach** —
 > [src/lib/tiptap/wrapper-gate.ts](../../../src/lib/tiptap/wrapper-gate.ts)
-> (`wrapperSafeInState` = identity half `selectionIsListable` + container half
-> `selectionHostsWrapper`, moved out of the two editor-coupled modules that held
-> them; `text-object-registry` re-exports the container half). The `.extend()`
+> (`wrapperSafeInState` = `selectionHostsWrapper` — identity and container are
+> one derivation since task 1107 retired the separate identity half — moved out
+> of the editor-coupled modules that held it; callers import it from the leaf
+> directly). The `.extend()`
 > owns the binding and the binding asks the predicate: `guardWrapperShortcuts` /
 > `guardWrapperInputRules` wrap the PARENT binding, restating nothing about what
 > triggers a wrap. A refused chord is CONSUMED (a disabled control does nothing);
@@ -3703,7 +3706,7 @@ anywhere in the tree. The remedy is the twin: `blockRangeHostsBlockInsert`, with
 `posHostsBlockInsert` reduced to its caret form (`from === to`) exactly as
 `posHostsInlineAtom` is of `inlineRangeAllowsAtom` and `posBlockAllowsAction` of
 `blockRangeAllowsAction`, and all three reading ONE walk
-(`rangeTextblockTypes`) so they cannot come to disagree about what "the
+(`rangeTextblocks`, through the `…RefusedAt` family since task 1184) so they cannot come to disagree about what "the
 textblocks this range reaches" means.
 
 Three things this half turns on, each of which looked like a backstop and is
