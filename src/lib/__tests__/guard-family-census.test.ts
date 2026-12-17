@@ -132,9 +132,11 @@ describe("guard family — the derived selection", () => {
 });
 
 describe("guard family — the script runs the derived rule, not a list", () => {
-  it("`npm run test:guards` runs vitest on the guards config", () => {
+  it("`npm run test:guards` runs vitest on the guards config (through the bounded runner, task 1863)", () => {
     const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
-    expect(pkg.scripts["test:guards"]).toBe("vitest run --config vitest.guards.config.ts");
+    expect(pkg.scripts["test:guards"]).toBe(
+      "node scripts/lib/vitest-bounded.mjs run --config vitest.guards.config.ts",
+    );
   });
 
   it("the guards config replaces include with guardFamily(base include) and nothing else", () => {
