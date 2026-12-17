@@ -76,7 +76,9 @@ jobs:
         run: npm run typecheck
 
       - name: Unit tests
-        run: npx vitest run
+        # Through the bounded runner (task 1863): a startup hang is a red
+        # HUNG gate with its process group killed, never a stalled job.
+        run: npm test
         # No bytecode in the tree the source censuses walk (task 954).
         env:
           PYTHONDONTWRITEBYTECODE: "1"
