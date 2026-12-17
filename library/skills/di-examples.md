@@ -238,7 +238,9 @@ the next `\section`. Convert single-line `\ex. <body>` →
 `\vexid{<uuid>}\pex\n<preamble?>\n\a item1\n\a item2\n\xe`. An
 example ends at the next blank line not followed by an
 `\a.`/`\b.`/`\c.` continuation, or at an explicit `\z.`. Strip
-`\usepackage{linguex}` from the preamble. `\sn.` / `\nl.`
+`\usepackage{linguex}` from the preamble — **only under the
+all-or-nothing gate below** ("A source package is stripped only by a
+CLEAN conversion"). `\sn.` / `\nl.`
 (un-numbered linguex variants) — convert to `\ex` and accept that
 they'll be auto-numbered; un-numbered linguex examples are rare.
 
@@ -280,7 +282,8 @@ as a *separate* `\ex…\xe` block with its own `\vexid` — gb4e's `exe`
 is a numbered list of unrelated examples while expex's `\pex` is
 parts of one. When `\begin{xlist}` nests inside an `\ex`, the outer
 becomes `\pex` and the inner items become `\a` items. Preserve
-`\ex\label{…}` and `\ex[exno=N]` verbatim. Strip `\usepackage{gb4e}`.
+`\ex\label{…}` and `\ex[exno=N]` verbatim. Strip `\usepackage{gb4e}`
+— again **only under the all-or-nothing gate below**.
 
 If the source has `\setcounter{ExNo}{N}` (gb4e's global counter
 override), translate it to `[exno=N+1]` on the next `\ex` after the
@@ -420,6 +423,44 @@ John was disappointed in Tim.
 \xe
 ```
 
+#### A source package is stripped only by a CLEAN conversion (all-or-nothing)
+
+Variants B and C are **all-or-nothing per paper**. Every LaTeX package
+that defines `\ex` belongs to ONE example-package family
+(`EXAMPLE_PACKAGE_FAMILY` in `src/lib/example-dialect.ts`, task 543),
+and a paper loads exactly one member: two `\ex` owners cannot co-load.
+So a paper half-converted to expex compiles under neither package —
+leftover gb4e `\begin{exe}` blocks lose their environment (gb4e is
+carried raw and never injected), and leftover linguex `\ex.` blocks
+next to expex ones make the family rule report a conflict instead of
+loading both.
+
+The gate, run per source variant after drafting its conversion:
+
+1. **Draft the conversion of EVERY block of that dialect.** If any one
+   block cannot be converted (malformed, ambiguous end, a construct
+   with no expex equivalent, or any of the "What NOT to convert" cases
+   below), the variant FAILS the gate.
+2. **Mechanical check before stripping.** After the draft, the body
+   (everything after `\begin{document}`) must contain **zero** tokens
+   of the source dialect: for linguex, no paragraph-starting `\ex.` /
+   `\a.` / `\b.` / `\sn.` / `\nl.` / `\z.`; for gb4e, no
+   `\begin{exe}`, `\begin{xlist}`, or `\begin{xlisti}`. Any survivor
+   fails the gate.
+3. **Pass** → keep the converted blocks, translate the counter
+   directives (`\setcounter{exx|ExNo}`), and strip the package line.
+   **Fail** → convert NONE of that dialect's blocks: discard the
+   draft, keep the original blocks, counter directives, and
+   `\usepackage{linguex|gb4e}` line exactly as they were, and emit one
+   `examples-not-converted: <dialect> paper kept in <dialect>: <reason>
+   near pgmark <N>` line per block that blocked the conversion. The
+   paper stays in one dialect and still compiles (Virgil models
+   linguex natively; gb4e is carried raw).
+
+Prose `(N)` candidates you leave as prose (the cases below) are not
+dialect tokens and never fail this gate — only raw package blocks do.
+Variant A (already-expex) has no package to strip and is unaffected.
+
 ### What NOT to convert
 
 Top-level `(N)` examples become `\vexid{<uuid>} \ex[exno=N] body
@@ -477,6 +518,9 @@ block with `\a` sub-items. Refuses to convert inside:
 In any of those cases, leave the region alone and emit a warning of
 the form `examples-not-converted: <reason> near pgmark <N>` for
 step 5 to merge into `entry.indexed.warnings`.
+If the region you leave is a raw linguex / gb4e block (not a prose
+`(N)` candidate), the whole dialect falls back per the all-or-nothing
+gate above — never strip a package while one of its blocks remains.
 
 > **Why this kind defers to step 5 rather than persisting here.**
 > `/library/clean-bibliography` persists its three kinds at source
