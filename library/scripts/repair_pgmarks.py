@@ -21,19 +21,41 @@ Algorithm:
 
 Usage::
 
-    python repair_pgmarks.py <main.tex> [--dry-run]
+    python repair_pgmarks.py <main.tex> [--dry-run] [--max-page N]
+        [--safeguard-pct 0.5]
+        [--resume-baseline <pre-deepindex.tex> | --no-baseline]
+
+Resume baseline (task 2026-12-17-1859). The 50% safeguard must measure
+against the paper's PRE-deep-index pgmark count, never the in-place
+count a prior pass already pruned (the willats1997art failure: 86 correct
+body-page anchors deleted on a resume). That used to be carried by prose
+— every skill call site had to remember `--resume-baseline`, and
+di-clean-prose §3c, dispatched on every convergence pass, did not. It is
+now STRUCTURAL: a tex at the canonical `<library>/papers/<ck>/main.tex`
+resolves `<library>/.virgil/baselines/<ck>-pre-deepindex.tex`
+(`_tools.deep_index_baseline_path`) by itself whenever that snapshot
+exists. An explicit `--resume-baseline` wins; `--no-baseline` opts out.
+The result reports `resume_baseline_used` and `resume_baseline_source`
+(`explicit` / `convention` / null).
+
+Arguments are parsed strictly (argparse): an unknown token — e.g. the
+stray literal `\\` a broken shell continuation leaves behind — is an
+error (exit 2), never silently swallowed into a baseline-less run.
 
 Exit code 0 on success, 1 on parse failure, 2 on argument error.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
-from _tools import _atomic_write_text
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _tools import _atomic_write_text, deep_index_baseline_path  # noqa: E402
 
 
 PGMARK_RE = re.compile(r"\\pgmark(?:\[([a-z]+)\])?\{([^}]*)\}")
@@ -174,12 +196,36 @@ def _baseline_pgmark_count(baseline_path: str | None) -> int | None:
     return sum(1 for pm in pgmarks if pm.value is not None)
 
 
+def conventional_baseline(path: str) -> Path | None:
+    """The deep-index baseline snapshot for the paper `path` IS, if any.
+
+    Only a tex at the canonical `<library>/papers/<ck>/main.tex` names its
+    paper by its path (the same rule `pgmark_validate._resolve_subject`
+    applies); anything else — including the baseline snapshot itself —
+    resolves nothing. Returns the snapshot path only when it exists."""
+    tex = Path(path)
+    if tex.parent.parent.name != "papers":
+        return None
+    citekey = tex.parent.name
+    library = tex.resolve().parent.parent.parent
+    try:
+        baseline = deep_index_baseline_path(library, citekey)
+    except ValueError:
+        return None
+    if not baseline.is_file():
+        return None
+    if baseline.resolve() == tex.resolve():
+        return None
+    return baseline
+
+
 def repair(
     path: str,
     dry_run: bool = False,
     max_page: int | None = None,
     safeguard_pct: float = 0.5,
     resume_baseline: str | None = None,
+    use_conventional_baseline: bool = True,
 ) -> dict:
     """Repair the file at `path`. Returns a summary dict.
 
@@ -191,13 +237,15 @@ def repair(
 
     On a **resume pass** (where a prior /deep-index run already removed
     some pgmarks), the in-place file's pgmark count is lower than the
-    baseline's. The 50% safeguard then mis-fires — it compares against
-    the already-reduced count and may delete legitimate body anchors
-    (willats1997art lost 86 body-page anchors this way). When
-    `resume_baseline` points to the pre-deepindex baseline file, the
-    safeguard ratio is computed against the baseline pgmark count
-    instead of the in-place count. Skill callers should always pass the
-    matching `.virgil/baselines/<citekey>-pre-deepindex.tex` path.
+    baseline's, and a per-pass ratio lets successive passes each delete
+    just under half of what remains (willats1997art lost 86 body-page
+    anchors this way). When a baseline is in hand the safeguard bounds
+    the CUMULATIVE loss: pgmarks already gone since the baseline plus
+    this pass's removals may not exceed `safeguard_pct` of the baseline
+    count. When `resume_baseline` is None and
+    `use_conventional_baseline` holds (the default), the paper's own
+    `.virgil/baselines/<citekey>-pre-deepindex.tex` is found by
+    convention (`conventional_baseline`), so no caller can forget it.
 
     The `max_page` argument bypasses the safeguard for unambiguously-bad
     high-value markers (`v > max_page`); those are stripped regardless.
@@ -209,12 +257,32 @@ def repair(
     pgmarks = _parse_pgmarks(content)
     removals = _decide_removals(pgmarks)
     numeric_count = sum(1 for pm in pgmarks if pm.value is not None)
+    baseline_source: str | None = None
+    if resume_baseline is not None:
+        baseline_source = "explicit"
+    elif use_conventional_baseline:
+        found = conventional_baseline(path)
+        if found is not None:
+            resume_baseline = str(found)
+            baseline_source = "convention"
     baseline_count = _baseline_pgmark_count(resume_baseline)
-    safeguard_denom = (
-        baseline_count
-        if baseline_count is not None and baseline_count >= numeric_count
-        else numeric_count
-    )
+    if baseline_count is None:
+        baseline_source = None
+    # The safeguard bounds CUMULATIVE loss since the baseline, not this
+    # pass's removals alone. Measuring one pass's removals against the
+    # (larger) baseline count made the guard MORE permissive than the
+    # in-place count — and passes that each stay under 50% of what is left
+    # compound (100 → remove 45 → remove 27 = 72% gone). So a resume pass
+    # counts what earlier passes already removed (`prior_removed`) toward
+    # the same budget. A baseline with FEWER pgmarks than the file (stale,
+    # or anchors since recovered) says nothing about loss; fall back to the
+    # in-place count.
+    if baseline_count is not None and baseline_count >= numeric_count:
+        safeguard_denom = baseline_count
+        prior_removed = baseline_count - numeric_count
+    else:
+        safeguard_denom = numeric_count
+        prior_removed = 0
     # Pre-stage: forced removals for max_page-exceeding pgmarks.
     forced_removals: set[int] = set()
     if max_page is not None:
@@ -222,7 +290,11 @@ def repair(
             if pm.value is not None and pm.value > max_page:
                 forced_removals.add(i)
     aborted = False
-    if safeguard_denom > 0 and len(removals) > safeguard_denom * safeguard_pct:
+    if (
+        removals
+        and safeguard_denom > 0
+        and prior_removed + len(removals) > safeguard_denom * safeguard_pct
+    ):
         aborted = True
         removals = set()
     # Forced removals always go through, even when safeguard fires.
@@ -243,61 +315,56 @@ def repair(
         "dry_run": dry_run,
         "aborted_50_percent_guard": aborted,
         "safeguard_denom": safeguard_denom,
+        "prior_removed": prior_removed,
         "resume_baseline_used": baseline_count is not None,
+        "resume_baseline_source": baseline_source,
+        "resume_baseline_path": resume_baseline if baseline_count is not None else None,
     }
 
 
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="repair_pgmarks.py",
+        description="Remove spurious \\pgmark{} anchors from an indexed main.tex.",
+    )
+    p.add_argument("tex", help="Path to main.tex (typically papers/<citekey>/main.tex)")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--max-page", type=int, default=None,
+                   help="Strip numeric pgmarks above N regardless of the safeguard.")
+    p.add_argument("--safeguard-pct", type=float, default=0.5,
+                   help="Abort when more than this fraction would be removed (default 0.5).")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--resume-baseline", default=None,
+                   help="Pre-deep-index snapshot the safeguard measures against. "
+                        "Default: <library>/.virgil/baselines/<ck>-pre-deepindex.tex "
+                        "when the tex is papers/<ck>/main.tex and the snapshot exists.")
+    g.add_argument("--no-baseline", action="store_true",
+                   help="Measure the safeguard against the in-place count only.")
+    return p
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) < 2:
-        print(
-            "usage: python repair_pgmarks.py <main.tex> "
-            "[--dry-run] [--max-page N] [--safeguard-pct 0.5] "
-            "[--resume-baseline <pre-deepindex.tex>]",
-            file=sys.stderr,
-        )
-        return 2
-    dry_run = "--dry-run" in argv[2:]
-    max_page: int | None = None
-    safeguard_pct = 0.5
-    resume_baseline: str | None = None
-    args = argv[2:]
-    i = 0
-    while i < len(args):
-        arg = args[i]
-        if arg == "--max-page" and i + 1 < len(args):
-            try:
-                max_page = int(args[i + 1])
-            except ValueError:
-                pass
-            i += 2
-            continue
-        if arg.startswith("--max-page="):
-            try:
-                max_page = int(arg.split("=", 1)[1])
-            except ValueError:
-                pass
-        elif arg.startswith("--safeguard-pct="):
-            try:
-                safeguard_pct = float(arg.split("=", 1)[1])
-            except ValueError:
-                pass
-        elif arg == "--resume-baseline" and i + 1 < len(args):
-            resume_baseline = args[i + 1]
-            i += 2
-            continue
-        elif arg.startswith("--resume-baseline="):
-            resume_baseline = arg.split("=", 1)[1]
-        i += 1
-    path = argv[1]
+    args = _parser().parse_args(argv[1:])
+    dry_run = args.dry_run
+    safeguard_pct = args.safeguard_pct
+    path = args.tex
     try:
         result = repair(
-            path, dry_run=dry_run, max_page=max_page,
+            path, dry_run=dry_run, max_page=args.max_page,
             safeguard_pct=safeguard_pct,
-            resume_baseline=resume_baseline,
+            resume_baseline=args.resume_baseline,
+            use_conventional_baseline=not args.no_baseline,
         )
     except FileNotFoundError:
         print(f"not found: {path}", file=sys.stderr)
         return 1
+    if result.get("resume_baseline_used"):
+        print(
+            f"Safeguard measured against {result['resume_baseline_source']} "
+            f"baseline {result['resume_baseline_path']} "
+            f"({result['safeguard_denom']} pgmarks, "
+            f"{result['prior_removed']} already removed)."
+        )
     if result.get("aborted_50_percent_guard"):
         forced = result.get("forced_removed_count", 0)
         extra = f" ({forced} forced removals applied)" if forced else ""

@@ -263,13 +263,11 @@ memo flagged 5 consecutive identical resume passes generating
 near-duplicate streamlining memos; this short-circuit stops that
 churn.
 
-**Repair-pgmarks resume baseline.** Whenever §1 calls
-`repair_pgmarks.py`, pass
-`--resume-baseline .virgil/baselines/<citekey>-pre-deepindex.tex`
-so the 50% safeguard computes its ratio against the baseline
-pgmark count, not the (already-reduced) in-place count. Without it
-the willats1997art catastrophic-deletion failure mode recurs on any
-paper a prior pass already pruned.
+**Repair-pgmarks resume baseline.** `repair_pgmarks.py` measures its
+50% safeguard against `.virgil/baselines/<citekey>-pre-deepindex.tex`
+by itself on every call (`_doctrine.md` §"Resume baseline for
+`repair_pgmarks.py`"), so a resume pass — this §1 or di-clean-prose
+§3c — cannot fall back to the already-reduced in-place count.
 
 The §1 preprocessing scripts are designed to be re-run safely (idempotent
 on already-clean input). Run them again — they'll be no-ops if there
@@ -300,7 +298,7 @@ the file, since [di-preflight.md](di-preflight.md) §0.1 strips
 lending-slip / JSTOR boilerplate and [di-preflight.md](di-preflight.md)
 §0.4 may rewrite a Caesar-shifted body. A baseline taken after those
 would not be the pre-deep-index state, so `--fresh` could not restore it
-and `repair_pgmarks --resume-baseline` would measure its 50% safeguard
+and `repair_pgmarks.py` (which finds this snapshot itself) would measure its 50% safeguard
 against an already-modified file. Future re-runs can then
 `--fresh`-restore.
 
@@ -365,8 +363,7 @@ subskill: treat it as a block, never as OK.
 python3 .virgil/scripts/library/normalize_whitespace.py papers/<citekey>/main.tex
 python3 .virgil/scripts/library/fix_invisibles.py papers/<citekey>/main.tex
 python3 .virgil/scripts/library/deep_preprocess.py papers/<citekey>/main.tex
-python3 .virgil/scripts/library/repair_pgmarks.py papers/<citekey>/main.tex \
-    --resume-baseline .virgil/baselines/<citekey>-pre-deepindex.tex
+python3 .virgil/scripts/library/repair_pgmarks.py papers/<citekey>/main.tex
 ```
 
 Four deterministic passes:
@@ -392,9 +389,8 @@ multi-section page-label collisions (book with front matter + body +
 indexes sharing printed page numbers). The script aborts and prints
 a warning in that case; revert to baseline pgmarks (skip the repair)
 and let the validator (§3i) emit pre-existing continuity warnings
-instead of silently dropping anchors. The `--resume-baseline` flag
-above ensures the 50% ratio is computed against the original baseline
-pgmark count, not the (already-reduced) in-place count, so a resume
+instead of silently dropping anchors. The ratio is the CUMULATIVE loss
+against the baseline snapshot the script resolves itself, so a resume
 pass can't fall through a drifted-ratio loophole and delete legitimate
 body anchors (willats1997art memo).
 
@@ -432,9 +428,12 @@ pgmarks inlined."`).
 
 `repair_pgmarks.py` prints either `"No spurious pgmarks in <path>."`
 (no changes) or `"Repaired <path>: N spurious pgmarks removed."`
-followed by one indented line per removed pgmark. Quote the
-*Repaired*/*No spurious* summary line; the per-line detail can be
-elided in the log.
+followed by one indented line per removed pgmark (or an `Aborted
+pgmark repair …` line when the safeguard fires). When a baseline
+snapshot exists it first prints `Safeguard measured against
+convention baseline <path> (N pgmarks, K already removed).` Quote the
+*Repaired*/*No spurious*/*Aborted* summary line; the baseline and
+per-line detail can be elided in the log.
 
 ### 2. Read inputs
 
