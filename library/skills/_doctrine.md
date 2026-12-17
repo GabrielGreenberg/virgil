@@ -316,7 +316,7 @@ since the pre-deep-index snapshot, and the script finds that snapshot
 itself: a `papers/<citekey>/main.tex` measures against
 `.virgil/baselines/<citekey>-pre-deepindex.tex` whenever it exists
 (`resume_baseline_source: convention` in its result). So every call —
-deep-index §1, di-clean-prose §3c on every convergence pass, a hand run
+deep-index §1, di-clean-prose Step 3c on every convergence pass, a hand run
 — is resume-safe without a flag; `--resume-baseline <path>` overrides,
 `--no-baseline` opts out (never on a deep-index run). The
 willats1997art memo (86 legitimate body-page anchors deleted on resume)
