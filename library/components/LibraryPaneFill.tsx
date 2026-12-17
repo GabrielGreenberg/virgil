@@ -45,6 +45,9 @@ const LibraryPaneFill = forwardRef<HTMLDivElement, Props>(function LibraryPaneFi
   return (
     <div
       ref={ref}
+      // Marks the Library's own drop territory: a FOLDER dropped here is the
+      // Library's to handle, not a paper to open (`usePaperDrop`).
+      data-library-pane-fill=""
       style={{
         ...PANE_FILL,
         ...(center ? { alignItems: "center", justifyContent: "center" } : null),

@@ -273,6 +273,7 @@ export const UNSYNTHESIZABLE_RETURNS: Readonly<Record<string, string>> = Object.
   deleteSidecarSiblings: "Promise<SidecarCleanupReceipt>",
   detectBibPackage: "BibPackage",
   openExistingDocFromPicker: "Promise<FsaDocMeta>",
+  pickFolderForTexFile: "Promise<FileSystemDirectoryHandle>",
   pickProjectFolder: "Promise<FolderPickResult>",
   planCreateInFolder: "Promise<CreateInFolderPlan>",
   readBib: "Promise<BibReadResult>",
