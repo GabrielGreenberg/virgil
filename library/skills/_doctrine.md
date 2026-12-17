@@ -30,7 +30,7 @@ mid-run. Every subskill in this family inherits the same contract.
 **1. Never ask the user a question.** Not via tools, not via prose,
 not via "I would normally ask…" hedging. The user is not in this
 loop and will not see questions until the skill terminates. If you
-are tempted to ask, apply the default in §Automatic decisions below
+are tempted to ask, apply the default in rule 3 (automatic decisions) below
 and proceed.
 
 **2. Only three terminal states.** The orchestrator emits exactly one
@@ -43,7 +43,7 @@ human-readable banner:
   remain (the three categories in §Scope doctrine).
 - `DEEP_INDEX_STALLED` — pathological-loop guard fired, OR
   three-iteration validator abort, OR metadata-lock block
-  (`metadataLock: true` on the catalog row, §4), OR a Step 0 preflight
+  (`metadataLock: true` on the catalog row, rule 4), OR a Step 0 preflight
   block. Four reasons, printed as one of the tokens
   `pathological-loop | validator-abort | metadata-lock |
   extraction-empty-body` (deep-index.md §Output format).

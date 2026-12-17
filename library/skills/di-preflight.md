@@ -207,17 +207,23 @@ Applies the four-condition auto-resolution policy (see
 updates the catalog, sets `bib.state = needs-reauth`, updates the
 in-file `\title{...}`.
 
-**The metadata lock blocks this step, and only this step's script
-enforces it.** If the catalog row carries `metadataLock: true`
-([_doctrine.md](_doctrine.md) §4), `apply_metadata_mismatch_policy.py`
-writes nothing and returns
+**The metadata lock blocks this step's rewrite.** If the catalog row
+carries `metadataLock: true` ([_doctrine.md](_doctrine.md) §0 rule 4) AND
+the policy would actually rewrite (its kind and page-count gates pass),
+`apply_metadata_mismatch_policy.py` exits **2**, writes nothing and returns
 `{"blocked": true, "reason": "metadataLock: true on catalog row; pass
 blocked"}` — from BOTH the `--dry-run` and the commit invocation, before
-it reads the cover page. Emit `PREFLIGHT_BLOCKED reason=metadata-lock`
+it reads the cover page. A locked row the policy would not rewrite returns
+its ordinary "not applied" result and the pass runs on; the pin is simply
+honoured. The policy script is not the only enforcer: the two write shims
+it drives — `update_master_bib_entry.py` and `update_catalog_entry.py
+--honour-metadata-lock` — re-judge the lock inside their own file lock
+and exit **5** on a pinned field (task 1624), which is what holds the
+hand-run twin in [di-clean-prose.md](di-clean-prose.md) §3a. Emit `PREFLIGHT_BLOCKED reason=metadata-lock`
 (print the script's `reason` string above it) and stop — do not run
 0.3–0.6. The orchestrator turns that verdict into the stalled banner
 and the `deep-index-blocked` notification ([_doctrine.md](_doctrine.md)
-§4); this skill prints neither. Do not
+§0 rule 4); this skill prints neither. Do not
 hand-apply the twin in [di-clean-prose.md](di-clean-prose.md) §3a
 instead — the lock binds the operator as well as the script.
 

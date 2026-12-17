@@ -31,7 +31,7 @@
 // forbids the kebab only in the shape that makes it a key
 // (`metadata-lock: true`, `"metadata-lock":`), never the bare token.
 //
-// Prose: library/skills/_doctrine.md §4.
+// Prose: library/skills/_doctrine.md §0 rule 4.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";

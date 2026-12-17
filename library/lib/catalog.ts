@@ -167,7 +167,7 @@ export interface CatalogEntry {
    * block-the-pass condition in the whole convergence loop — the pipeline
    * emits `DEEP_INDEX_STALLED` with reason token `metadata-lock` instead
    * of applying the file-is-source-of-truth default
-   * (`library/skills/_doctrine.md` §4).
+   * (`library/skills/_doctrine.md` §0 rule 4).
    *
    * Hand-set today via `update_catalog_entry.py --patch-file` (the recipe
    * is in §4); there is no UI for it yet. Declared here so the field is

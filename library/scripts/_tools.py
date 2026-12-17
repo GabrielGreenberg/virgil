@@ -1120,7 +1120,7 @@ def citekey_matches(stored: str, query: str) -> bool:
 # `metadata-lock` is the STALLED *reason token*, never this key — the two
 # were forked for months and the docs taught the one nothing reads
 # (task 449). `library/lib/catalog.ts::CatalogEntry` declares it so the
-# app round-trips it; `_doctrine.md` §4 carries the patch recipe. Read by
+# app round-trips it; `_doctrine.md` §0 rule 4 carries the patch recipe. Read by
 # `apply_metadata_mismatch_policy` (the block-the-pass check) and by
 # `split_lock_held` below (every pipeline catalog writer), so it lives here.
 METADATA_LOCK_KEY = "metadataLock"
