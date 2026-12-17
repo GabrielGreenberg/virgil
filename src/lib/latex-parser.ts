@@ -43,6 +43,7 @@ import {
 import {
   extractBraced,
   extractBracketed,
+  skipArgumentSpaceAt,
   findGroupClose,
   groupCrossesStructure,
   findMatchingEnv,
@@ -285,7 +286,9 @@ function findPreambleTitleFields(
     // raw preamble rather than claimed: none of the three has one, and a fact
     // the model cannot carry must not be swallowed.
     const braced = matchStarOptBraceAt(text, word.end);
-    if (!braced || braced.starred) {
+    // A title field does not carry an inter-group gap (`\title[S] {L}`), so it
+    // REFUSES one — the bytes stay raw preamble, as before task 1858.
+    if (!braced || braced.starred || braced.gap !== "") {
       // Unbalanced argument — fail closed: the bytes stay put as raw preamble.
       i++;
       continue;
@@ -819,6 +822,8 @@ function parseInlineInScope(
           // `\footnote[3]` prints its mark and does not STEP the counter, and
           // `footnoteNumbersFor` is the one place that rule lives.
           if (args.optional !== null) attrs.numberOverride = args.optional;
+          // `\footnote[3] {x}` — the gap between the groups, verbatim (1858).
+          if (args.gap !== "") attrs.numberOverrideGap = args.gap;
           nodes.push({ type: "footnote", attrs });
           i = args.end;
           continue;
@@ -1550,10 +1555,15 @@ function parseBody(
         ctx.pos = inner.end;
         // Check for optional \label{...} immediately after (whitespace allowed)
         const afterHeading = ctx.src.slice(ctx.pos);
-        const labelMatch = afterHeading.match(/^[ \t]*\n?[ \t]*\\label\{([^}]*)\}/);
+        const labelMatch = afterHeading.match(/^([ \t]*\n?[ \t]*)\\label\{([^}]*)\}/);
         let label: string | null = null;
+        // The bytes between `}` and `\label`, when they are not the emitter's
+        // own `\n` (task 1858): a same-line `\section{A}\label{a}` was moved
+        // onto two lines by the first save.
+        let labelGap: string | null = null;
         if (labelMatch) {
-          label = labelMatch[1];
+          label = labelMatch[2];
+          if (labelMatch[1] !== "\n") labelGap = labelMatch[1];
           ctx.pos += labelMatch[0].length;
         }
         // Check for optional %!v:xxxx UUID anchor after heading/label
@@ -1569,6 +1579,9 @@ function parseBody(
         // `figureBlock.shortCaption` has (task 263): Virgil has no editor
         // surface for it, and a fact with no surface is still the user's bytes.
         if (sec.shortTitle !== null) attrs.shortTitle = sec.shortTitle;
+        // `\section[S] {L}` — the gap between the groups, verbatim (task 1858).
+        if (sec.shortTitleGap !== "") attrs.shortTitleGap = sec.shortTitleGap;
+        if (labelGap !== null) attrs.labelGap = labelGap;
         if (uuid) attrs.uuid = uuid;
         parent.content.push({
           type: "heading",
@@ -1592,6 +1605,7 @@ function parseBody(
         titleWord &&
         titleArgs &&
         !titleArgs.starred &&
+        titleArgs.gap === "" &&
         !seenTitleFields.has(titleWord.name)
       ) {
       const field = titleWord.name;
@@ -2490,6 +2504,9 @@ function stripUuidAnchor(
 interface ListItemSlice {
   text: string;
   label: string | null;
+  /** The argument space between `\item` and its `[label]`, verbatim; `""`
+   *  when they abut or there is no label (task 1858). */
+  labelGap: string;
 }
 
 /**
@@ -2568,6 +2585,7 @@ function splitListItems(content: string): {
   let currentStart = -1;
   // Label of the item whose body starts at `currentStart`.
   let currentLabel: string | null = null;
+  let currentLabelGap = "";
   // Track where the first \item is so we can extract the preamble
   let firstItemPos = -1;
   while (pos < content.length) {
@@ -2607,6 +2625,7 @@ function splitListItems(content: string): {
           items.push({
             text: content.slice(currentStart, pos).trim(),
             label: currentLabel,
+            labelGap: currentLabelGap,
           });
         }
         pos += 5;
@@ -2615,12 +2634,22 @@ function splitListItems(content: string): {
         // reader — never a local `indexOf("]")`, which finds the wrong close
         // for `\item[\textbf{a]b}]`. An unterminated argument answers null and
         // the bytes stay put as ordinary body text.
-        while (pos < content.length && /[ \t]/.test(content[pos])) pos++;
+        //
+        // The gap before `[` is TeX's argument space, read by the lexer's ONE
+        // reader (task 1858): `\item\n[x] text` and `\item %c\n[x] text` give
+        // the label `x` in TeX, and a `[ \t]`-only skip showed "[x] text" as
+        // body instead. The gap rides the node verbatim so the first save is
+        // byte-identical; with no label it is not consumed at all.
         currentLabel = null;
-        const bracket = extractBracketed(content, pos);
+        currentLabelGap = "";
+        const labelAt = skipArgumentSpaceAt(content, pos, { comments: true });
+        const bracket = extractBracketed(content, labelAt);
         if (bracket) {
           currentLabel = bracket.content;
+          currentLabelGap = content.slice(pos, labelAt);
           pos = bracket.end;
+        } else {
+          while (pos < content.length && /[ \t]/.test(content[pos])) pos++;
         }
         while (pos < content.length && /[ \t]/.test(content[pos])) pos++;
         currentStart = pos;
@@ -2630,7 +2659,11 @@ function splitListItems(content: string): {
     pos++;
   }
   if (currentStart >= 0) {
-    items.push({ text: content.slice(currentStart).trim(), label: currentLabel });
+    items.push({
+      text: content.slice(currentStart).trim(),
+      label: currentLabel,
+      labelGap: currentLabelGap,
+    });
   }
   // Extract preamble: everything before the first \item, trimmed.
   //
@@ -2694,6 +2727,9 @@ function parseList(
     if (itemUuid) itemDoc.attrs = { uuid: itemUuid };
     if (slice.label !== null) {
       itemDoc.attrs = { ...itemDoc.attrs, itemLabel: slice.label };
+      if (slice.labelGap !== "") {
+        itemDoc.attrs = { ...itemDoc.attrs, itemLabelGap: slice.labelGap };
+      }
     }
     const itemCtx: ParseContext = { pos: 0, src: itemText };
     parseBody(itemCtx, itemDoc);

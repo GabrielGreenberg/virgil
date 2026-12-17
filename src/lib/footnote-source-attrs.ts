@@ -31,6 +31,7 @@ export const FOOTNOTE_CARRIED_ATTRS = [
   "title",
   "thanks",
   "numberOverride",
+  "numberOverrideGap",
 ] as const;
 
 /** Attrs the atom re-derives on its own (numbering pass, link wiring, its own
@@ -46,7 +47,13 @@ export const FOOTNOTE_DERIVED_ATTRS = [
 /** The carried attrs that are LaTeX MARKUP rather than prose: which command
  *  the `.tex` spells (`\thanks` vs `\footnote`) and its optional mark
  *  (`\footnote[3]`). */
-export const FOOTNOTE_MARKUP_ATTRS = ["thanks", "numberOverride"] as const;
+export const FOOTNOTE_MARKUP_ATTRS = [
+  "thanks",
+  "numberOverride",
+  // The argument space of `\footnote[3] {x}` (task 1858) — provenance of
+  // `numberOverride`, so it travels exactly where the mark does.
+  "numberOverrideGap",
+] as const;
 
 /** The markup attrs in their RECORD spelling: absent ≡ the node default
  *  (`thanks: false`, `numberOverride: null`) — one spelling, like `title`. */
@@ -55,6 +62,9 @@ export interface FootnoteMarkupAttrs {
   thanks?: boolean;
   /** The source was `\footnote[<mark>]{…}` (task 376 M5). */
   numberOverride?: string;
+  /** The source's gap between `[<mark>]` and `{…}` (task 1858); only ever
+   *  present alongside `numberOverride`. */
+  numberOverrideGap?: string;
 }
 
 /** Read the markup attrs off anything shaped like the node's attrs or a record
@@ -68,7 +78,11 @@ export function pickFootnoteMarkupAttrs(
   const src = raw as Readonly<Record<string, unknown>>;
   if (src.thanks === true) out.thanks = true;
   const mark = src.numberOverride;
-  if (typeof mark === "string" && mark !== "") out.numberOverride = mark;
+  if (typeof mark === "string" && mark !== "") {
+    out.numberOverride = mark;
+    const gap = src.numberOverrideGap;
+    if (typeof gap === "string" && gap !== "") out.numberOverrideGap = gap;
+  }
   return out;
 }
 
@@ -76,10 +90,11 @@ export function pickFootnoteMarkupAttrs(
  *  explicit defaults, so a rebuild never inherits anything by omission. */
 export function footnoteMarkupNodeAttrs(
   attrs: FootnoteMarkupAttrs,
-): { thanks: boolean; numberOverride: string | null } {
+): { thanks: boolean; numberOverride: string | null; numberOverrideGap: string | null } {
   return {
     thanks: attrs.thanks === true,
     numberOverride: attrs.numberOverride ?? null,
+    numberOverrideGap: attrs.numberOverrideGap ?? null,
   };
 }
 
@@ -90,7 +105,8 @@ export function footnoteMarkupEqual(
 ): boolean {
   return (
     (a.thanks === true) === (b.thanks === true) &&
-    (a.numberOverride ?? null) === (b.numberOverride ?? null)
+    (a.numberOverride ?? null) === (b.numberOverride ?? null) &&
+    (a.numberOverrideGap ?? null) === (b.numberOverrideGap ?? null)
   );
 }
 

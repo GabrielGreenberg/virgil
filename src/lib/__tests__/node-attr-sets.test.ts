@@ -289,23 +289,26 @@ describe("node-attr-sets · MAIN_STARTERKIT_NODE_ATTRS is checked against the sc
     ).toEqual([]);
   });
 
-  it("the table really carries the nine names, across nineteen pairs", () => {
+  it("the table really carries the twelve names, across twenty-two pairs", () => {
     // A canary for the two legs above: both would pass vacuously on an empty
     // table, which is precisely the shape the pre-402 excerpt surface had.
     const pairs = Object.entries(MAIN_STARTERKIT_NODE_ATTRS).flatMap(
       ([type, attrs]) => Object.keys(attrs).map((a) => `${type}.${a}`),
     );
-    expect(pairs.length).toBe(19);
+    expect(pairs.length).toBe(22);
     const names = new Set(pairs.map((p) => p.split(".")[1]));
     expect([...names].sort()).toEqual([
       "itemLabel",
+      "itemLabelGap",
       "label",
+      "labelGap",
       "listOptions",
       "listPreamble",
       "numbered",
       "parTitle",
       "sectionNumber",
       "shortTitle",
+      "shortTitleGap",
       "uuid",
     ]);
   });
@@ -317,7 +320,7 @@ describe("node-attr-sets · MAIN_STARTERKIT_NODE_ATTRS is checked against the sc
     // is a resolution key (`resolveDomForUuid`, the grab-handle hover scan, the
     // marginalia registry) that a card body must not mint a second copy of.
     const out = dataOnlyAttrs(MAIN_STARTERKIT_NODE_ATTRS.listItem);
-    expect(Object.keys(out).sort()).toEqual(["itemLabel", "uuid"]);
+    expect(Object.keys(out).sort()).toEqual(["itemLabel", "itemLabelGap", "uuid"]);
     // keepOnSplit is CARRIED, not defaulted away — an item split in a card body
     // must no more inherit its neighbour's `\item[(b)]` than one in the doc.
     expect(out.itemLabel.keepOnSplit).toBe(false);
@@ -739,9 +742,15 @@ describe("node-attr-sets · MAIN_STARTERKIT_NODE_CONTENT is checked against the 
 describe("node-attr-sets · cutFreshAttrs — what a node cut OPEN by a capture leaves behind (task 563)", () => {
   it("names the identity trio exactly where the type declares each, plus every keepOnSplit:false attr", () => {
     expect([...cutFreshAttrs("paragraph")].sort()).toEqual(["parTitle", "uuid"]);
-    expect([...cutFreshAttrs("listItem")].sort()).toEqual(["itemLabel", "uuid"]);
+    expect([...cutFreshAttrs("listItem")].sort()).toEqual(["itemLabel", "itemLabelGap", "uuid"]);
     expect([...cutFreshAttrs("bulletList")].sort()).toEqual(["listOptions", "parTitle", "uuid"]);
-    expect([...cutFreshAttrs("heading")].sort()).toEqual(["label", "shortTitle", "uuid"]);
+    expect([...cutFreshAttrs("heading")].sort()).toEqual([
+      "label",
+      "labelGap",
+      "shortTitle",
+      "shortTitleGap",
+      "uuid",
+    ]);
     expect([...cutFreshAttrs("codeBlock")].sort()).toEqual(["uuid"]);
     expect(cutFreshAttrs("latexComment")).toContain("uuid");
     expect(cutFreshAttrs("exampleBlock")).toEqual(expect.arrayContaining(["uuid", "parTitle", "label"]));

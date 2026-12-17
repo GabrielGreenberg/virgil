@@ -148,6 +148,9 @@ export const Footnote = Node.create<FootnoteOptions>({
       // plain `\footnote`; never set on a `\thanks`, which has no optional
       // argument.
       numberOverride: { default: null },
+      // The argument space between `[3]` and `{…}` (`\footnote[3] {x}`),
+      // verbatim, so the first save is byte-identical (task 1858).
+      numberOverrideGap: { default: null },
     });
   },
 

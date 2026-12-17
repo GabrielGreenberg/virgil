@@ -60,6 +60,7 @@ import {
   wrapVerbatimEnvBody,
   TEX_BLOCK_END_ESCAPE,
   HARD_BREAK_LATEX,
+  texArgGap,
 } from "@/lib/latex-lexer";
 import type { BibFamily } from "@/lib/bib-family";
 import { classifyCiteFamily, foldFamilies } from "@/lib/bib-family";
@@ -559,8 +560,17 @@ function serializeNode(node: JSONContent, suppressChildUuids = false, listDepth 
       // The opaque `[short]` running-head title, re-emitted verbatim on the
       // side the parser read it from — `figureBlock.shortCaption`'s shape.
       const shortTitle = node.attrs?.shortTitle;
-      const shortArg = typeof shortTitle === "string" ? `[${shortTitle}]` : "";
-      const labelStr = label ? `\n\\label{${label}}` : "";
+      // The gap between `[short]` and `{title}` rides verbatim (task 1858).
+      const shortArg =
+        typeof shortTitle === "string"
+          ? `[${shortTitle}]${texArgGap(node.attrs?.shortTitleGap)}`
+          : "";
+      // The separator before `\label`: the source's own when the parser
+      // carried one (`""` = same line, task 1858), else the canonical newline.
+      const rawLabelGap = node.attrs?.labelGap;
+      const labelGap =
+        rawLabelGap === "" ? "" : texArgGap(rawLabelGap) || "\n";
+      const labelStr = label ? `${labelGap}\\label{${label}}` : "";
       const anchor = uuidAnchorSuffix(uuid);
       return `${cmd}${star}${shortArg}{${inner}}${labelStr}${anchor}\n\n`;
     }
@@ -855,7 +865,12 @@ function serializeNode(node: JSONContent, suppressChildUuids = false, listDepth 
       // `null` means the item had no optional argument at all and must emit a
       // bare `\item`; `""` is a real `\item[]` (a marker-suppressed item).
       const itemLabel = (node.attrs?.itemLabel as string | null) ?? null;
-      const label = itemLabel === null ? "" : `[${itemLabel}]`;
+      // The argument space between `\item` and `[label]` rides verbatim (task
+      // 1858): `\item\n[x]` / `\item %c\n[x]` are the same label to TeX.
+      const label =
+        itemLabel === null
+          ? ""
+          : `${texArgGap(node.attrs?.itemLabelGap)}[${itemLabel}]`;
       // Serialize trailing block children (nested lists, etc.) with bumped depth
       // Per-child memo, join-level strip: the `.replace` runs on the
       // CONCATENATION exactly as before (it can eat into the second-to-last
@@ -941,7 +956,7 @@ function serializeNode(node: JSONContent, suppressChildUuids = false, listDepth 
       const override = node.attrs?.numberOverride;
       const optArg =
         !node.attrs?.thanks && typeof override === "string"
-          ? `[${override}]`
+          ? `[${override}]${texArgGap(node.attrs?.numberOverrideGap)}`
           : "";
       return `${idMarker}\\${cmd}${optArg}{${richJsonToLatex(normalizeRichContent(node.attrs?.content), { declare: need })}}`;
     }

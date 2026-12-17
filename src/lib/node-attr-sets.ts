@@ -576,6 +576,15 @@ export const MAIN_STARTERKIT_NODE_ATTRS = {
     // carrying the short title across would give it a running head the user
     // never typed, on a section it does not name. `null` = no bracket.
     shortTitle: { default: null, rendered: false, keepOnSplit: false },
+    // The argument space between `[short]` and `{title}` (`\section[S] {L}`),
+    // verbatim, so the first save is byte-identical (task 1858). Rides with
+    // `shortTitle`, so it does not split either. `null` = the groups abut.
+    shortTitleGap: { default: null, rendered: false, keepOnSplit: false },
+    // The bytes between the heading's `}` and its `\label` when they are not
+    // the emitter's own newline — `""` for a same-line `\section{A}\label{a}`
+    // (task 1858). Source provenance of `label`, which a split never carries,
+    // so neither is this. `null` = the canonical newline.
+    labelGap: { default: null, rendered: false, keepOnSplit: false },
   },
   bulletList: {
     parTitle: { default: null },
@@ -613,6 +622,10 @@ export const MAIN_STARTERKIT_NODE_ATTRS = {
     // collision; a label has no such net and no meaning to re-mint, so the new
     // item must simply have none.
     itemLabel: { default: null, rendered: false, keepOnSplit: false },
+    // The argument space between `\item` and its `[label]` — `\item\n[x]`,
+    // `\item %c\n[x]` — verbatim (task 1858). Rides with `itemLabel`, so it
+    // does not split either. `null` = they abut.
+    itemLabelGap: { default: null, rendered: false, keepOnSplit: false },
   },
   blockquote: {
     // No NodeView -> renderHTML is the live DOM; emit uuid + kind (2d).
