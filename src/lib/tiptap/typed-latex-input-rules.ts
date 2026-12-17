@@ -150,8 +150,8 @@ const DELIMITER_INDICES: Record<
  * The scan is the comment-BLIND (`verbatim`) form: the subject is MODEL text,
  * where a typed `%` is the prose percent sign, not a comment opener — the
  * same reading the pre-1811 rule gave it. Cost: one O(subject) scan, on the
- * trigger key only; the subject is the textblock before the caret (bounded by
- * `typedSubjectBefore`), never the document.
+ * trigger key only; the subject is the typed run plus a small fixed context
+ * (`typedSubjectBefore`, task 1864), never the document.
  *
  * Rules absent here close on a delimiter with no nesting (a cite key, `$`).
  */

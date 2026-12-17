@@ -116,6 +116,24 @@ describe("typed-LaTeX census — the table IS the live surface", () => {
     }
   });
 
+  it("no rule picks its own look-back length — the subject IS the typed run (task 1864)", () => {
+    // Each rule used to pass a hand-picked window (120 / 200 / 200 / 500 / ∞),
+    // and an opener outside it could not match: a typed `\footnote{…}` past
+    // ~190 characters silently stayed prose. `typedSubjectBefore` takes no
+    // length now; this pins every call to (state, key, from[, text]).
+    for (const file of new Set(Object.values(RULE_SOURCE))) {
+      const src = read(file);
+      for (const m of src.matchAll(/typedSubjectBefore\(([^)]*)\)/g)) {
+        const args = m[1].split(",").map((a) => a.trim()).filter(Boolean);
+        expect(args.length, `${file}: typedSubjectBefore(${m[1]}) passes a look-back length`).toBeLessThanOrEqual(4);
+        expect(
+          args.some((a) => /^(?:\d+|Infinity)$/.test(a)),
+          `${file}: typedSubjectBefore(${m[1]}) passes a numeric window`,
+        ).toBe(false);
+      }
+    }
+  });
+
   it("holds five entries, each a RegExp, none shared between ids", () => {
     expect(TYPED_LATEX_ACTION_IDS).toEqual([
       "citation",

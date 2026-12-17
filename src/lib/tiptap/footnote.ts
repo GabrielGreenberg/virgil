@@ -208,7 +208,7 @@ export const Footnote = Node.create<FootnoteOptions>({
             // Caret form, deliberately (task 428): the typed match lies inside
             // ONE textblock, so `from` names every block the rule reaches.
             if (!posHostsInlineAtom(state.doc, from, nodeType)) return false;
-            const subject = typedSubjectBefore(state, footnoteRevert.key, from, 200, text);
+            const subject = typedSubjectBefore(state, footnoteRevert.key, from, text);
             const match = matchTypedLatexRule("footnote", subject);
             if (!match) return false;
             const content = normalizeRichContent(match[1]);

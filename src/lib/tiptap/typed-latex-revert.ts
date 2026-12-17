@@ -219,32 +219,55 @@ function mapRun(tr: Transaction, prev: TypedRun | null): TypedRun | null {
 }
 
 /**
- * The subject a typed-LaTeX rule matches against: the caret's textblock text
- * in the `window` characters before `from` (inline atoms as U+FFFC, one
+ * How far BEFORE the typed run the subject reaches (task 1864). The run is the
+ * only text a delimiter may come from (`delimitersAreTypedSource`), so nothing
+ * earlier can contribute a match; this margin exists only for the checks that
+ * LOOK BEHIND an opener — the escape check's backslash run (`isEscaped`) and
+ * the inline-math `(?<!\$)` lookbehind. A named constant beside the door, not
+ * a per-rule length: no rule picks how much of its own construct it can see.
+ */
+export const TYPED_SUBJECT_CONTEXT = 32;
+
+/** Stands in for the textblock text the subject does NOT reach, so a `^`
+ *  anchor still means "start of the textblock" and never "start of whatever
+ *  was read". The same placeholder inline atoms get: not typed source, and
+ *  excluded by every rule's body class. */
+const TRUNCATED = "\ufffc";
+
+/**
+ * The subject a typed-LaTeX rule matches against (task 1864: the subject IS
+ * the typed run): the caret's textblock text from `TYPED_SUBJECT_CONTEXT`
+ * characters before the TYPED RUN up to `from` (inline atoms as U+FFFC, one
  * character per position), plus `text` — the trigger, for the rules whose
- * pattern includes it — and the index where the TYPED RUN begins in it. A
- * rule built from this cannot forget the provenance half of the match door.
+ * pattern includes it — and the index where the run begins in it. With no live
+ * run, only the context is read: no delimiter can be typed source then anyway.
+ *
+ * Before 1864 each rule passed its own look-back length (120 / 200 / 200 /
+ * 500 / ∞), and an opener outside it could not match — so a typed
+ * `\footnote{…}` with a body past ~190 characters silently stayed prose. The
+ * run is the bound that means something: cost is O(typed run) on the trigger
+ * key only (the run is textblock-bounded and ends on any caret move, uiEvent
+ * or history step), never O(doc). A rule built from this cannot forget the
+ * provenance half of the match door.
  */
 export function typedSubjectBefore(
   state: EditorState,
   key: PluginKey,
   from: number,
-  window: number,
   text = "",
 ): TypedSubject {
   const $from = state.doc.resolve(from);
-  const before = $from.parent.textBetween(
-    Math.max(0, $from.parentOffset - window),
-    $from.parentOffset,
-    undefined,
-    "\ufffc",
-  );
-  const start = from - before.length;
+  const blockStart = $from.start();
   const run = (key.getState(state) as TypedInputState | undefined)?.run ?? null;
-  const typedFrom =
-    run && run.from <= from && from <= run.to
-      ? Math.max(0, run.from - start)
-      : before.length;
+  const live = run !== null && run.from <= from && from <= run.to;
+  const runOffset = live ? Math.max(0, run.from - blockStart) : $from.parentOffset;
+  const lo = Math.max(0, Math.min(runOffset, $from.parentOffset) - TYPED_SUBJECT_CONTEXT);
+  const read = $from.parent.textBetween(lo, $from.parentOffset, undefined, "\ufffc");
+  const head = lo > 0 ? TRUNCATED : "";
+  const before = head + read;
+  const typedFrom = live
+    ? head.length + Math.max(0, run.from - (from - read.length))
+    : before.length;
   return { text: before + text, typedFrom };
 }
 

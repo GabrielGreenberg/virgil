@@ -160,7 +160,7 @@ export const Citation = Node.create<CitationOptions>({
             // Caret form, deliberately (task 428): the typed match lies inside
             // ONE textblock, so `from` names every block the rule reaches.
             if (!posHostsInlineAtom(state.doc, from, nodeType)) return false;
-            const subject = typedSubjectBefore(state, citationRevert.key, from, 120, text);
+            const subject = typedSubjectBefore(state, citationRevert.key, from, text);
 
             if (text === "}") {
               // Full citation command ending with } (e.g. `\cite{key}`).
