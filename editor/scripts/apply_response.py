@@ -1123,23 +1123,29 @@ class _Txn:
         state[list_key].append(card)
         self.mark(path)
 
-    def remove_card(self, card_id: str) -> str | None:
-        """Remove a card by id from whichever panel holds it. Returns the panel
-        name it was found in, or None."""
-        for panel, (filename, list_key) in PANEL_TO_SIDECAR.items():
-            path = sidecar(self.doc, filename)
-            if not path.exists():
-                continue
-            state = self.jget(path, None)
-            if not isinstance(state, dict):
-                continue
-            cards = state.get(list_key, [])
-            kept = [c for c in cards if c.get("id") != card_id]
-            if len(kept) != len(cards):
-                state[list_key] = kept
-                self.mark(path)
-                return panel
-        return None
+    def remove_hit(self, hit) -> str:
+        """Remove the ONE card a resolved `CardHit` names, from exactly the
+        sidecar list that hit addresses (`hit.filename` / `hit.list_key`) —
+        the resolved hit is the ONLY address a write may use (task 1868). There
+        is deliberately no bare-id remove: a card id is not a global key (task
+        1112 — a footnote and a report can share `ab12`), so "the first panel
+        holding this id" deleted a card the caller never named. Refuses if the
+        txn-loaded list holds the id zero or several times (the sidecar moved
+        under us, or holds a duplicate). Returns `hit.panel`."""
+        card_id = hit.card.get("id")
+        path = sidecar(self.doc, hit.filename)
+        state = self.jget(path, None)
+        if not isinstance(state, dict) or not isinstance(state.get(hit.list_key), list):
+            die(f"could not remove {card_id} from {hit.filename}: sidecar missing or malformed")
+        cards = state[hit.list_key]
+        kept = [c for c in cards if not (isinstance(c, dict) and c.get("id") == card_id)]
+        removed = len(cards) - len(kept)
+        if removed != 1:
+            die(f"could not remove {card_id} from {hit.filename}: "
+                f"{'no such card' if removed == 0 else f'{removed} cards share the id'}")
+        state[hit.list_key] = kept
+        self.mark(path)
+        return hit.panel
 
     def clear_source_flag(self, linked: dict):
         # Clears the `aiRequest` flag on the SOURCE card `linked` names — the
@@ -2606,10 +2612,31 @@ def notification_kind_for(status: str) -> str:
     return "ai-request-failed" if status == STATUS_FAILED else "ai-request-complete"
 
 
-def cmd_revert(doc: Path, request_id: str) -> dict:
+def _resolve_result_hit(doc: Path, result_id: str, panel: str | None):
+    """The ONE live panel card a Task's `resultId` names (task 1868), or None
+    when no writeback panel holds it (already removed — revert still reopens).
+    Narrowed to the writeback panels (a result card is never an archive
+    snippet) and, when given, to `panel`. An id held by cards in two panels
+    REFUSES, naming them — the `find_card` contract (task 1112) — never the
+    first-panel guess that deleted the wrong card."""
+    from card_by_id import find_cards
+
+    if panel is not None and panel not in PANEL_TO_SIDECAR:
+        die(f"unknown panel {panel!r} (one of: {', '.join(PANEL_TO_SIDECAR)})")
+    hits = [h for h in find_cards(doc, result_id, panel) if h.panel in PANEL_TO_SIDECAR]
+    if len(hits) > 1:
+        where = ", ".join(f"{h.panel} ({h.filename})" for h in hits)
+        die(f"result id {result_id} is ambiguous — it names {len(hits)} cards: {where}. "
+            f"Re-run naming the panel (revert --panel <panel>).")
+    return hits[0] if hits else None
+
+
+def cmd_revert(doc: Path, request_id: str, panel: str | None = None) -> dict:
     """Undo a landed response: remove the result card, strip its footnote span
     from the .tex (if any), and reopen the Task (status → pending, result and
-    resultId / resultNote cleared). Atomic + pen-wrapped."""
+    resultId / resultNote cleared). Atomic + pen-wrapped. The result card is
+    removed by its RESOLVED address (`_resolve_result_hit`, task 1868); an id
+    shared across panels refuses unless `panel` names the one meant."""
     txn = _Txn(doc)
     ar_path = sidecar(doc, "ai-requests.json")
     ar = txn.jget(ar_path, None)
@@ -2620,10 +2647,11 @@ def cmd_revert(doc: Path, request_id: str) -> dict:
         die(f"request id not found: {request_id}")
 
     result_id = req.get("resultId")
-    if result_id:
-        panel = txn.remove_card(result_id)
+    hit = _resolve_result_hit(doc, result_id, panel) if result_id else None
+    if hit is not None:
+        removed_panel = txn.remove_hit(hit)
         # If it was a footnote, also strip its \vfid{}\footnote{} from the .tex.
-        if panel == "footnotes":
+        if removed_panel == "footnotes":
             def strip(t: str, rid=result_id) -> str:
                 out = _strip_footnote_from_tex(t, rid)
                 return t if out is None else out
@@ -2994,9 +3022,7 @@ def cmd_archive(doc: Path, op: dict) -> dict:
     if isinstance(original, dict) and original.get("aiRequest"):
         original = {**original, "aiRequest": False}
     txn = _Txn(doc)
-    panel = txn.remove_card(card_id)
-    if panel is None:
-        die(f"could not remove {card_id} from {hit.panel}.json")
+    panel = txn.remove_hit(hit)
     # Terminal-transition resolve, Leg A (bridged row): a user archive has no
     # requestId, so `_mutation_commit`'s request_id-only flip can't reach the
     # open `ai-requests.json` row bridged to this card — close it here by its
@@ -3671,8 +3697,9 @@ def _dispatch_subcommand(doc: Path, sub: str, sub_argv: list[str]) -> dict:
     if sub == "revert":
         p = argparse.ArgumentParser(prog="apply_response.py <doc> revert")
         p.add_argument("request", help="request id to reopen")
+        p.add_argument("--panel", help="the result card's panel, when its id is shared across panels")
         a = p.parse_args(sub_argv)
-        return cmd_revert(doc, a.request)
+        return cmd_revert(doc, a.request, a.panel)
 
     if sub in MUTATION_OPS:
         p = argparse.ArgumentParser(prog=f"apply_response.py <doc> {sub}")
