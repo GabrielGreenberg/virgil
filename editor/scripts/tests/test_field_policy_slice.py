@@ -122,6 +122,12 @@ def req_by_id(doc, rid):
     return next((r for r in ar.get("requests", []) if r.get("id") == rid), None)
 
 
+class _FakeHitCls:
+    def __init__(self, panel, card):
+        self.panel = panel
+        self.card = card
+
+
 # In-sample card ids (samples/annotation-history/virgil/*.json).
 REV_SUG = "374060f9-5710-49cd-8d60-696e85182709"   # revisions.json, kind=suggestion, pending
 CUT_SUG = "fe55c27a-5c73-42f2-aed6-c81329f2655f"   # cutter.json,    kind=suggestion, pending
@@ -278,6 +284,55 @@ for label, cid, filename, list_key, field, value, needle in [
     check(digest(sb, filename) == before_side and tex_digest(sb) == before_tex,
           f"sidecar + .tex byte-identical after the refusal — {label}")
     check(needle in r.stderr, f"the refusal routes to `{needle}` — {label}")
+
+
+# ══════════ 3b. identity + lifecycle fields (task 1869) ══════════════════════
+print("\n=== task 1869 — `kind` / `archived` / `archivedWith` are not field edits ===")
+for label, cid, filename, sets, needle in [
+    ("the side door: a Revisions comment re-kinded into an ACCEPTED suggestion",
+     REVISION_COMMENT, "revisions.json",
+     # the post-merge kind (suggestion) already refuses `status` — either owner's
+     # route is a correct refusal; the point is that nothing lands.
+     {"kind": "suggestion", "status": "accepted", "suggested_text": "x"}, ("create_card.py", "/editor/accept-suggestion")),
+    ("`kind` alone on a note (note → highlight)",
+     NOTE, "notes.json", {"kind": "highlight"}, "create_card.py"),
+    ("`archived: true` in place (skips archive's request legs)",
+     NOTE, "notes.json", {"archived": True}, "/editor/archive-card"),
+    ("`archivedWith` forged on a live todo",
+     TODO, "todos.json", {"archivedWith": "snip-1"}, "/editor/restore-card"),
+]:
+    sb = sandbox()
+    before_side, before_tex = digest(sb, filename), tex_digest(sb)
+    before_req = digest(sb, "ai-requests.json")
+    r = op(sb, "update", {"cardId": cid, "set": sets})
+    check(r.returncode != 0, f"refuses {label}")
+    check(digest(sb, filename) == before_side and tex_digest(sb) == before_tex
+          and digest(sb, "ai-requests.json") == before_req,
+          f"sidecar + .tex + ai-requests byte-identical — {label}")
+    needles = needle if isinstance(needle, tuple) else (needle,)
+    check(any(n in r.stderr for n in needles), f"the refusal routes to `{needles}` — {label}")
+# …and `kind` alone on that comment refuses on its own row.
+sb = sandbox()
+r = op(sb, "update", {"cardId": REVISION_COMMENT, "set": {"kind": "suggestion"}})
+check(r.returncode != 0 and "create_card.py" in r.stderr and "`kind`" in r.stderr,
+      "`kind` alone on a Revisions comment refuses, routed to create + archive")
+
+# The guard cannot be PIVOTED: a row scoped to the suggestion kinds applies when
+# the merged card would be a suggestion, even though the card is a comment now.
+try:
+    AR._guard_fields("update", _FakeHitCls("revisions", {"id": "c", "kind": "comment"}),
+                     "comment", {"kind": "suggestion", "appliedChange": {}})
+    check(False, "a kind-scoped row is asked under the POST-merge kind too")
+except SystemExit as e:
+    check(e.code != 0, "a kind-scoped row is asked under the POST-merge kind too")
+
+# `--body` on a suggestion routes only to fields --field may write.
+sb = sandbox()
+r = op(sb, "update", {"cardId": REV_SUG, "body": "x"})
+check(r.returncode != 0, "`--body` on a suggestion still refuses")
+hint = r.stderr.split("Not via --field")[0]
+check("suggested_text" in hint and "`status`" not in hint and " status" not in hint,
+      "the --body refusal's suggestions name no reserved field (it used to recommend `status`)")
 
 
 # ══════════ 4. the table: derived, not hand-listed ═══════════════════════════
