@@ -227,13 +227,7 @@ export const LatexComment = Node.create<LatexCommentOptions>({
             // already inside a comment (typing `%`/` ` there is literal now
             // that comments hold native content).
             if ($from.parent.type.name !== "paragraph") return false;
-            const subject = typedSubjectBefore(
-              state,
-              commentRevert.key,
-              from,
-              Infinity,
-              text,
-            );
+            const subject = typedSubjectBefore(state, commentRevert.key, from, text);
             const combined = subject.text;
             // The trigger pattern is READ from the typed-LaTeX census (task
             // 639), which is the same object the `latex-comment` registry row

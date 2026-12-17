@@ -174,3 +174,96 @@ describe("a typed closer completes only a TYPED opener (task 1562)", () => {
     editor.destroy();
   });
 });
+
+/** All nodes of `type` in the doc. */
+function nodesOf(editor: Editor, type: string): PMNode[] {
+  const out: PMNode[] = [];
+  editor.state.doc.descendants((node: PMNode) => {
+    if (node.type.name === type) out.push(node);
+    return true;
+  });
+  return out;
+}
+
+describe("the subject IS the typed run — no rule has a look-back length (task 1864)", () => {
+  const LONG_BODY = "A long footnote body that runs on. ".repeat(12).trim(); // ~400 chars
+
+  it("a typed `\\footnote{…}` with a ~400-char body mints ONE footnote holding the full body", () => {
+    expect(LONG_BODY.length).toBeGreaterThan(400);
+    const editor = mountParsed("Claim\n");
+    caretAt(editor, endOfFirstBlock(editor));
+    type(editor, `\\footnote{${LONG_BODY}}`);
+    const fns = nodesOf(editor, "footnote");
+    expect(fns).toHaveLength(1);
+    expect(JSON.stringify(fns[0].attrs.content)).toContain(LONG_BODY);
+    expect(editor.state.doc.firstChild!.textContent).not.toContain("\\footnote");
+    editor.destroy();
+  });
+
+  it("a ~150-char multi-key `\\citep[…][…]{a,b,c}` mints a citation", () => {
+    const command =
+      "\\citep[see the long and careful discussion in][chap.~3, pp.~12 and 40]{smith2001theory,jones2010another,brown2019third,green2021fourth}";
+    expect(command.length).toBeGreaterThan(120);
+    const editor = mountParsed("Claim\n");
+    caretAt(editor, endOfFirstBlock(editor));
+    type(editor, ` ${command}`);
+    const cites = nodesOf(editor, "citation");
+    expect(cites).toHaveLength(1);
+    expect(cites[0].attrs.command).toBe(command);
+    editor.destroy();
+  });
+
+  it("a ~250-char `$…$` mints inline math", () => {
+    const body = "x + y ".repeat(42).trim();
+    expect(body.length).toBeGreaterThan(240);
+    const editor = mountParsed("a\n");
+    caretAt(editor, endOfFirstBlock(editor));
+    type(editor, ` $${body}$`);
+    const inl = nodesOf(editor, "inlineMath");
+    expect(inl).toHaveLength(1);
+    expect(inl[0].attrs.latex).toBe(body);
+    editor.destroy();
+  });
+
+  it("a ~600-char `$$…$$` mints display math", () => {
+    const longer = "a+b ".repeat(150).trim();
+    expect(longer.length).toBeGreaterThan(500);
+    const editor = mountParsed("a\n");
+    caretAt(editor, endOfFirstBlock(editor));
+    type(editor, ` $$${longer}$$`);
+    const disp = nodesOf(editor, "displayMath");
+    expect(disp).toHaveLength(1);
+    expect(disp[0].attrs.latex).toBe(longer);
+    editor.destroy();
+  });
+
+  it("an opener far BEFORE the run still refuses (1562 provenance holds past the context margin)", () => {
+    const editor = mountParsed("a\n");
+    const end = endOfFirstBlock(editor);
+    caretAt(editor, end);
+    const tail = ` \\footnote{${"word ".repeat(20)}`;
+    type(editor, tail);
+    caretAt(editor, 1);
+    caretAt(editor, end + tail.length);
+    type(editor, "}");
+    expect(atomCounts(editor)).toEqual(NONE);
+    editor.destroy();
+  });
+
+  it("an escaped opener inside a long run still refuses (1368)", () => {
+    const editor = mountParsed("a\n");
+    caretAt(editor, endOfFirstBlock(editor));
+    type(editor, ` ${"pad ".repeat(60)}\\\\footnote{b}`);
+    // `\\footnote{b}` is a line break then prose — the opener is not a command.
+    expect(nodesOf(editor, "footnote")).toHaveLength(0);
+    editor.destroy();
+  });
+
+  it("a `%` past the context margin of a long typed run does not fake a line start", () => {
+    const editor = mountParsed("a\n");
+    caretAt(editor, endOfFirstBlock(editor));
+    type(editor, ` ${"pad ".repeat(30)}% `);
+    expect(atomCounts(editor)).toEqual(NONE);
+    editor.destroy();
+  });
+});

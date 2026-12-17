@@ -263,7 +263,7 @@ export const InlineMath = Node.create<MathOptions>({
             // Caret form, deliberately (task 428): an input rule's match range
             // lies inside ONE textblock, so `from` names every block it reaches.
             if (!posHostsInlineAtom(state.doc, from, nodeType)) return false;
-            const subject = typedSubjectBefore(state, inlineRevert.key, from, 200);
+            const subject = typedSubjectBefore(state, inlineRevert.key, from);
             // Match $...$ where the closing $ is what the user just typed
             // Task 578: the body class excludes the U+FFFC atom placeholder, and
             // the replace range is asked of the door — a `$` pair around an
@@ -404,7 +404,7 @@ export const DisplayMath = Node.create<MathOptions>({
             // share this `from`.
             if (!posHostsBlockInsert(state.doc, from, nodeType)) return false;
             const $from = state.doc.resolve(from);
-            const subject = typedSubjectBefore(state, displayRevert.key, from, 500);
+            const subject = typedSubjectBefore(state, displayRevert.key, from);
 
             // Case 1: $$ on an empty/start of paragraph → empty display math
             // block — when the first `$` was typed too (task 1562).
