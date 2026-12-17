@@ -497,6 +497,43 @@ describe("front door — the descriptions are the vocabulary, not a hand list", 
     ).toEqual([]);
   });
 
+  it("CENSUS: the no-library gate is keyed on the library: SILO in Step 2, not on weight in Step 4 (task 2026-12-17-1866)", () => {
+    // Pre-1866 the no-library refusal lived only inside Step 4 (heavy ops), so
+    // a LIGHT library ask with no library set up was dispatched to a subagent
+    // whose own Bootstrap stopped — and the mode table's "none" was a promise
+    // the procedure did not carry out. The gate reads "is there a library?",
+    // which has nothing to do with weight.
+    const body = read(`${FRONT_DOOR_DIR}/start.md`);
+    const section = (from: string, to: string) => {
+      const a = body.indexOf(from);
+      const b = body.indexOf(to, a + 1);
+      expect(a, `start.md has no "${from}"`).toBeGreaterThan(-1);
+      expect(b, `start.md has no "${to}" after "${from}"`).toBeGreaterThan(a);
+      return body.slice(a, b);
+    };
+    const step2 = section("### Step 2", "### Step 3");
+    const step4 = section("### Step 4", "## Done convention");
+    const SETUP = "You don't have a library set up yet";
+
+    expect(
+      body.split(SETUP).length - 1,
+      "the no-library set-up message must be stated exactly once in start.md",
+    ).toBe(1);
+    expect(step2.includes(SETUP), "the no-library set-up message must live in Step 2, before any dispatch").toBe(true);
+    const flat2 = step2.replace(/\s+/g, " ");
+    expect(
+      /no-library`?\*?\*? mode no `library:\*` skill is dispatched, light or heavy/.test(flat2),
+      "Step 2 must key the no-library refusal on the `library:*` silo, light or heavy",
+    ).toBe(true);
+    expect(flat2.includes("did not <action> — no library set up"), "Step 2's no-library close must be a `did not` close").toBe(true);
+
+    expect(step4.includes(SETUP), "Step 4 still carries the no-library explanation").toBe(false);
+    expect(/Skip for now\?/.test(step4), "Step 4 still asks the one-answer no-library question").toBe(false);
+    const trigger = stepFourTrigger().replace(/\s+/g, " ");
+    expect(trigger, "Step 4's trigger must name paper-session as its one mode").toMatch(/mode is \*\*`paper-session`\*\*/);
+    expect(trigger.includes("not** `in-library`"), "Step 4's trigger still reads 'not in-library' (which admits no-library)").toBe(false);
+  });
+
   it("CENSUS: queueable = heavy ∩ has-a-queue-kind, and the condition names exactly that (task 2026-12-09-1739)", () => {
     // Every write kind `queue_slot.py` knows, mapped to the library skill whose
     // `<skill> <citekey>` invocation an entry of that kind STANDS FOR (null: the

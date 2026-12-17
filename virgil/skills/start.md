@@ -68,7 +68,7 @@ namespaces.
 
    | Mode | Means | Library skills |
    |---|---|---|
-   | **no-library** | nothing in the resolution chain points at a library | none — the user picks a folder in Virgil's Library tab first |
+   | **no-library** | nothing in the resolution chain points at a library | none — the user picks a folder in Virgil's Library tab first (Step 2 rule 2) |
    | **in-library** | a library resolved AND this session's cwd is that root (or under it) | all of them, inline — this *is* the library session |
    | **paper-session** | a library resolved and cwd is elsewhere (a paper folder, or the Virgil source repo) | light ones inline; a **heavy** one takes Step 4 |
 
@@ -147,8 +147,25 @@ itself rather than a list kept here:
 1. **Developer-only skills are not user routes.** A description that opens
    `Developer-only` (the catalog's `developerOnly`) is for a Virgil maintainer working on the skill set
    itself. Do not offer one to an end user.
-2. **A heavy library op takes Step 4** when the mode is not `in-library` —
-   see Step 4, which reads the skill's own weight declaration.
+2. **The library mode gates every `library:*` skill — by its silo, not its
+   weight.** In **`no-library`** mode no `library:*` skill is dispatched,
+   light or heavy: every one of them resolves the library root in its own
+   Bootstrap and stops when there is none, so a dispatch would spend a
+   subagent to learn what Step 1 already knows. Print the front door's own
+   set-up message instead:
+
+   ```
+   You don't have a library set up yet. Open the Library tab in Virgil and pick a folder
+   (default: ~/Virgil-Library). Once it's set up, ask me again.
+   ```
+
+   and close `Done: did not <action> — no library set up. Output: none.`
+   There is no question to ask: nothing here can run without a library, so
+   an option would only be a false affordance (Step 4 says why). This is the
+   one place the mode table's "none" is carried out.
+   With a library resolved, **a heavy library op takes Step 4** when the mode
+   is `paper-session` — see Step 4, which reads the skill's own weight
+   declaration; a light one dispatches inline.
 3. **A specialist is Task-bound** when its own `Args:` line declares a
    *required* — unbracketed — `<requestId>` or `<bibKey>` (the catalog's
    `requiredIds`). Then the id
@@ -318,7 +335,7 @@ If the user follows up with a concrete request, jump to Step 2.
 Triggered when the matched library skill's **own description declares it a
 `Heavy operation`** — the phrase, in any capitalisation; the catalog's `heavy`
 field from `skill_catalog.py` (Step 2), read off the normalised text, so a hard
-wrap cannot hide it — AND the current mode is **not** `in-library`.
+wrap cannot hide it — AND the current mode is **`paper-session`**.
 
 That declaration is the gate — the phrase, not its casing: the one skill this
 Step's Queue branch is written for spells it `HEAVY operation`, and a
@@ -330,7 +347,9 @@ skill set, and there was: the previous hand list had already lost
 frontmatter, beside the reason ("must run from inside the library folder",
 "spawns multiple per-paper subagents"); a light one says `Light — safe to
 invoke from a paper session with --library` and dispatches inline in any mode
-where `library_path` resolves.
+where `library_path` resolves. Where it does not resolve — `no-library` — no
+library skill reaches this Step at all: Step 2 rule 2 closes the ask on the
+silo, before weight is read, so this Step has exactly one mode to reason about.
 
 The declaration is **total**: every non-developer library skill declares
 exactly one of the two, and a census in `front-door-doctrine.test.ts` fails the
@@ -346,8 +365,9 @@ So the choice is the user's to make, not the front door's to make for them.
 
 **Queueable** is one condition, stated here and read by the explanation, the
 question and the Queue branch below — none of them restates it: *the matched
-skill is `/library/deep-index <citekey>` AND the mode is `paper-session`.* A
-queue entry needs a library to write into, and a heavy op is queueable only if
+skill is `/library/deep-index <citekey>`.* A queue entry needs a library to
+write into — this Step's trigger already guarantees one, since it runs only in
+`paper-session` — and a heavy op is queueable only if
 `queue_slot.py` has a write kind (a `SLOT_SUFFIX` entry) that stands for running
 it. Taking a `<citekey>` is not enough — several heavy ops take one and still
 have no kind. Today the heavy ops with a kind are deep-index (`deepIndex`)
@@ -356,35 +376,30 @@ catalog's weights and the queue's kinds and fails when it stops matching the
 condition above, so the condition widens deliberately, never by inference.
 Offering Queue for any other heavy op promises an entry no door can write.
 
-Print a 3-line explanation tailored to the mode:
+Print a 3-line explanation:
 
-- **paper-session**:
-  ```
-  <op> is a heavy library operation — it wants to run from inside the library folder, not from this paper session.
-  Fastest path: open <resolved-library-path> as another project in this Cowork/Claude Code workspace, then ask me again.
-  <alternative>
-  ```
-  where `<alternative>` is, when **queueable**:
-  `Alternative: I can queue it for your library session to pick up — useful if you have /loop /library/index-pending running there.`
-  and otherwise:
-  `Alternative: I can run it here anyway — it works, but the whole job runs in this session, and your library session never sees it.`
+```
+<op> is a heavy library operation — it wants to run from inside the library folder, not from this paper session.
+Fastest path: open <resolved-library-path> as another project in this Cowork/Claude Code workspace, then ask me again.
+<alternative>
+```
 
-- **no-library**:
-  ```
-  You don't have a library set up yet. Open the Library tab in Virgil and pick a folder
-  (default: ~/Virgil-Library). Once it's set up, ask me again.
-  ```
+where `<alternative>` is, when **queueable**:
+`Alternative: I can queue it for your library session to pick up — useful if you have /loop /library/index-pending running there.`
+and otherwise:
+`Alternative: I can run it here anyway — it works, but the whole job runs in this session, and your library session never sees it.`
 
-Then ask — and ask only what the mode can honour, because an option nothing
-can carry out is the same false affordance this Step was rescued from:
+Then ask — and ask only what can be honoured, because an option nothing can
+carry out is the same false affordance this Step was rescued from:
 
-- **paper-session**, **queueable** → *Mount the library, queue this for
-  later, run it here anyway, or skip?*
-- **paper-session**, not queueable → *Mount the library, run it here anyway,
-  or skip?* — no Queue option, because the Queue branch cannot write one.
-- **no-library** → *Skip for now?* Mount has nothing to mount, Queue has
-  nowhere to write, and Run-here-anyway would dispatch a skill whose own
-  Bootstrap resolves the library root and is told to stop when it cannot.
+- **queueable** → *Mount the library, queue this for later, run it here
+  anyway, or skip?*
+- not queueable → *Mount the library, run it here anyway, or skip?* — no
+  Queue option, because the Queue branch cannot write one.
+
+(`no-library` never reaches this question: Step 2 rule 2 closes that mode
+without asking. The question this Step once put to it had one possible
+answer — a false affordance in miniature.)
 
 Branches:
 
@@ -469,7 +484,8 @@ For every exit that dispatched nothing, or whose dispatch failed, use:
 Done: did not <action> — <reason>. Output: none.
 ```
 
-That covers: no matching card ("no row", Card routes), a kind `create-card`
+That covers: a library ask with no library set up (Step 2 rule 2), no
+matching card ("no row", Card routes), a kind `create-card`
 refuses (Task routes 4), a specialist that failed (surfaced, not retried),
 **Skip**, **Mount** (the work happens in the next session, not this one), and a
 Queue whose door wrote nothing (`in-flight`, `occupied`). A can't-act close is
@@ -490,9 +506,12 @@ it closes as `did not queue deep-index — already queued`.)
   the lister returned and, when several fit, the one the user chose (Step 2,
   Card routes) — never the first match.
 - Does **not** silently run a heavy library operation from a paper session.
-  Whenever the mode is not `in-library`, Step 4 surfaces the choice first —
+  In `paper-session` mode, Step 4 surfaces the choice first —
   mount, queue (only when queueable), run here anyway, or skip. Running it *after* the user picks
   is not silence; skipping the question is.
+- Does **not** dispatch any library skill — light or heavy — when no library
+  is set up. Step 2 rule 2 prints the set-up message and closes `did not`;
+  no subagent is spent learning what Step 1 already knew.
 - Does **not** retry failed specialists. If a dispatch fails, surface
   the error and stop.
 - Does **not** keep its own list of what the skills do. Each skill's

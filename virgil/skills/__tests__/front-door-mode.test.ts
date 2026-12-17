@@ -444,24 +444,27 @@ describe("Step 4 is reachable, and its Queue branch states the entry", () => {
     const s4 = stepFour();
     expect(/\*\*Queueable\*\*[^]*?deep-index[^]*?paper-session/.test(s4),
       "Step 4 does not define the queueable condition (deep-index AND paper-session)").toBe(true);
-    // The paper-session template block itself must not hard-code the queue
-    // alternative — that line is chosen by the condition.
-    const tmpl = s4.match(/- \*\*paper-session\*\*:\s*```([\s\S]*?)```/);
-    expect(tmpl, "Step 4 lost its paper-session template").not.toBeNull();
+    // The explanation template itself must not hard-code the queue
+    // alternative — that line is chosen by the condition. Since task 1866
+    // Step 4 runs in paper-session ONLY (no-library closes in Step 2), so the
+    // template and the questions carry no per-mode label any more.
+    const tmpl = s4.match(/Print a 3-line explanation[^\n]*\n\s*```([\s\S]*?)```/);
+    expect(tmpl, "Step 4 lost its explanation template").not.toBeNull();
     expect(/queue/i.test(tmpl![1]),
-      `the paper-session template offers Queue unconditionally:\n\n${tmpl![1]}`).toBe(false);
-    // Every paper-session QUESTION that offers Queue names the condition, and
-    // one paper-session question offers no Queue at all.
-    const questions = [...s4.matchAll(/^- \*\*paper-session\*\*[^\n]*→[^]*?(?=\n- |\n\n)/gm)].map((m) => m[0]);
-    expect(questions.length, "Step 4 asks no paper-session question").toBeGreaterThan(0);
+      `the explanation template offers Queue unconditionally:\n\n${tmpl![1]}`).toBe(false);
+    // Every QUESTION that offers Queue names the condition, and one question
+    // offers no Queue at all.
+    const ask = s4.slice(s4.indexOf("Then ask"), s4.indexOf("Branches:"));
+    const questions = [...ask.matchAll(/^- [^\n]*→[^]*?(?=\n- |\n\n)/gm)].map((m) => m[0]);
+    expect(questions.length, "Step 4 asks no question").toBeGreaterThan(0);
     for (const q of questions) {
       if (/queue this/i.test(q)) {
         expect(/\*\*queueable\*\*/.test(q) && !/not queueable/.test(q),
-          `a paper-session question offers Queue without the queueable condition:\n\n${q}`).toBe(true);
+          `a question offers Queue without the queueable condition:\n\n${q}`).toBe(true);
       }
     }
     expect(questions.some((q) => !/queue this/i.test(q)),
-      "no paper-session question omits Queue for a non-queueable op").toBe(true);
+      "no question omits Queue for a non-queueable op").toBe(true);
     const branch = s4.match(/- \*\*Queue\*\*[^\n]*\n[^]*?:\n/);
     expect(branch && /queueable/.test(branch[0]),
       "the Queue branch is not gated on the queueable condition").toBe(true);
@@ -491,10 +494,14 @@ describe("Step 4 is reachable, and its Queue branch states the entry", () => {
     const flat = startFlat();
     const claim = flat.match(/Does \*\*not\*\* silently run[^.]*\.[^.]*\.[^.]*\./);
     expect(claim, "start.md no longer declares the heavy-op invariant").not.toBeNull();
+    // Tie the claim to the gate literally: it names the mode Step 4's own
+    // trigger names (paper-session since task 1866).
+    const gate = stepFourTrigger().match(/`(no-library|in-library|paper-session)`/);
+    expect(gate, "Step 4's trigger names no mode").not.toBeNull();
     expect(
-      /in-library/.test(claim![0]),
-      `start.md's heavy-op invariant does not name the mode that gates it, ` +
-        `so nothing ties the claim to Step 4:\n\n${claim![0]}`,
+      claim![0].includes(gate![1]),
+      `start.md's heavy-op invariant does not name the mode that gates it ` +
+        `(${gate![1]}), so nothing ties the claim to Step 4:\n\n${claim![0]}`,
     ).toBe(true);
   });
 });
