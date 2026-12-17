@@ -6,6 +6,7 @@ import { headingTypeName } from "@/lib/heading-types";
 import { insertInlineAtom } from "@/lib/tiptap/insert-inline-atom";
 import { resolveAtomEditTarget } from "@/lib/tiptap/atom-edit-target";
 import { collectExampleBodyLabelsPM } from "@/lib/example-refs";
+import { forEachLiveLabel } from "@/lib/labels";
 import {
   buildRefTargetIndexPM,
   resolveLabelDisplay,
@@ -15,8 +16,6 @@ import {
   type RefTargetIndex,
 } from "@/lib/ref-display";
 import type { ActiveRef, RefNodeIdentity } from "@/lib/tiptap/label";
-
-const LABEL_RE = /\\label\{([^}]+)\}/g;
 
 /** The picker badge for a raw-source target, read off the ONE index the chip
  *  itself resolves through (task 742) — so the badge and the rendered `\ref`
@@ -38,15 +37,15 @@ function rawTypeLabel(target: RefTarget | undefined): Pick<LabelInfo, "kind" | "
  * Collect every `\label{...}` occurrence from a raw-latex blob (figure
  * body, math source, stray command, etc.) into LabelInfo entries. A
  * single blob can declare several labels; each becomes its own entry,
- * badged by the kind and number the ref-target index assigns it.
+ * badged by the kind and number the ref-target index assigns it. Only LIVE
+ * labels count (`forEachLiveLabel`, the executed door — task 1857): a
+ * commented-out or `\iffalse`'d `\label` is no `\ref` target.
  */
 function extractLabelsFromRaw(text: string, index: RefTargetIndex<unknown>): LabelInfo[] {
   const out: LabelInfo[] = [];
-  LABEL_RE.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = LABEL_RE.exec(text)) !== null) {
-    out.push({ label: m[1], ...rawTypeLabel(index.targets.get(m[1])), title: "" });
-  }
+  forEachLiveLabel(text, (key) => {
+    out.push({ label: key, ...rawTypeLabel(index.targets.get(key)), title: "" });
+  });
   return out;
 }
 

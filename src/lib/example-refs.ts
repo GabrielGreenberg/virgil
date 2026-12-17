@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { forEachLiveLabel } from "@/lib/labels";
 
 /**
  * Body-`\label` capture for expex examples — read by the ONE ref-target
@@ -39,8 +40,6 @@ export interface ExampleBodyLabel {
   subLabel: string | null;
 }
 
-const BODY_LABEL_RE = /\\label\{([^}]+)\}/g;
-
 /**
  * Walk one example block's body, collecting every body-line `\label{…}` with
  * its binding context. Skips the header-adjacent label (already promoted onto
@@ -64,11 +63,9 @@ export function collectExampleBodyLabels<N>(
     }
     const text = acc.text(n);
     if (typeof text === "string" && text.includes("\\label{")) {
-      BODY_LABEL_RE.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = BODY_LABEL_RE.exec(text)) !== null) {
-        out.push({ key: m[1], subLabel: sub });
-      }
+      // Only LIVE labels bind (task 1857): the executed door blanks a
+      // comment / `\verb` / `\iffalse` region before the scan.
+      forEachLiveLabel(text, (key) => out.push({ key, subLabel: sub }));
     }
     for (const c of acc.children(n)) walk(c, sub);
   };
