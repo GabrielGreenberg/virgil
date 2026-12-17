@@ -477,14 +477,30 @@ pass `--max-page <hi+5>` to strip year-shaped or stray-page outliers
 without triggering the >50% safeguard):
 
 ```bash
-python3 .virgil/scripts/library/repair_pgmarks.py papers/<citekey>/main.tex --max-page 250
+python3 .virgil/scripts/library/repair_pgmarks.py papers/<citekey>/main.tex --max-page <hi+5>
 ```
 
+This step runs on EVERY convergence pass, so it is the resume case:
+the script measures its 50% safeguard as cumulative loss against
+`.virgil/baselines/<citekey>-pre-deepindex.tex` by itself (its first
+output line names the baseline) — never pass `--no-baseline` here
+([_doctrine.md](_doctrine.md) §"Resume baseline for
+`repair_pgmarks.py`").
+
 For `@book` entries (which normally lack a `pages` field), omit
-`--max-page` entirely — the script's IQR-envelope safeguard handles
-outlier protection on its own. If the catalog warns
-`pgmark-range-impossible` on a `@book`, run
-`recover_low_confidence_pgmarks.py` first to upgrade legitimate
-markers before invoking `repair_pgmarks` (so the IQR envelope is
-computed against the full population, not just the high-confidence
-subset).
+`--max-page` entirely and let the safeguard protect the anchors. A
+book's pre-step is driven by what the validator actually EMITS —
+`range-impossible` is a `pgmark_validate.py` finding, never a catalog
+warning kind (the catalog only ever holds its
+`pgmark-range-impossible-false-positive` suppression), so ask the
+validator, not the catalog:
+
+```bash
+python3 .virgil/scripts/library/pgmark_validate.py papers/<citekey>/main.tex --json --severity warn
+```
+
+If its `continuity_findings` include `"kind": "range-impossible"`, run
+the low-confidence promotion above (`recover_low_confidence_pgmarks.py`)
+before `repair_pgmarks.py` if you have not already this pass, so
+legitimate `[low]` markers are upgraded and the repair sees the full
+population, not just the high-confidence subset.

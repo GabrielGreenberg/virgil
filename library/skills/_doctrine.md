@@ -310,18 +310,17 @@ the document. The deterministic preprocessing scripts detect
 already-cleaned content and become no-ops. The AI subskills should
 similarly recognize when structural fixes have already been applied.
 
-**Resume-idempotency caveat for `repair_pgmarks.py`.** The 50%
-safeguard inside `repair_pgmarks.py` is NOT idempotent on a file
-whose pgmark distribution has changed since the baseline: a prior
-pass may have legitimately removed half the pgmarks, and a resume
-pass then sees the *already-reduced* count and refuses to remove
-anything else (or, worse, deletes correct anchors when the relative
-ratio drifts). When invoking `repair_pgmarks.py` from a deep-index
-resume, always pass
-`--resume-baseline .virgil/baselines/<citekey>-pre-deepindex.tex`
-so the safeguard computes its ratio against the baseline pgmark
-count. The willats1997art memo (86 legitimate body-page anchors
-deleted on resume) is the failure case this prevents.
+**Resume baseline for `repair_pgmarks.py` — structural, not a flag
+to remember.** Its 50% safeguard bounds the CUMULATIVE pgmark loss
+since the pre-deep-index snapshot, and the script finds that snapshot
+itself: a `papers/<citekey>/main.tex` measures against
+`.virgil/baselines/<citekey>-pre-deepindex.tex` whenever it exists
+(`resume_baseline_source: convention` in its result). So every call —
+deep-index §1, di-clean-prose §3c on every convergence pass, a hand run
+— is resume-safe without a flag; `--resume-baseline <path>` overrides,
+`--no-baseline` opts out (never on a deep-index run). The
+willats1997art memo (86 legitimate body-page anchors deleted on resume)
+is the failure case this prevents (task 2026-12-17-1859).
 
 **Suppression-write is a converging operation.** Writing a
 `<kind>-false-positive:` entry to `indexed.warnings` (via

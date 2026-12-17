@@ -496,7 +496,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _atomic_write_bytes(path: Path, data: bytes) -> None:
+def _atomic_write_bytes(path: "Path | str", data: bytes) -> None:
     """THE write door for every library content and state file (task 1122).
 
     Temp-file + fsync + rename: crash-safe and atomic from a reader's
@@ -510,7 +510,14 @@ def _atomic_write_bytes(path: Path, data: bytes) -> None:
     sidecar a library script writes goes through here (or its text sibling
     below); `tests/test_atomic_write_door.py` is the census that keeps it so.
     Atomicity is orthogonal to locking: per-paper files stay lock-free.
+
+    `path` may be a `str` as well as a `Path` (task 2026-12-17-1859): a
+    string-path caller (`repair_pgmarks.py` took its argv path straight
+    through) crashed HERE, after deciding its edit, with
+    `'str' object has no attribute 'parent'` — the door coerces once rather
+    than every caller remembering to.
     """
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     try:
@@ -524,7 +531,7 @@ def _atomic_write_bytes(path: Path, data: bytes) -> None:
         raise
 
 
-def _atomic_write_text(path: Path, text: str) -> None:
+def _atomic_write_text(path: "Path | str", text: str) -> None:
     """Write `text` to `path` through the ONE door, always as UTF-8.
 
     The encoding is explicit (not the locale default), so every caller —
@@ -2554,7 +2561,7 @@ def deep_index_baseline_path(library: Path, citekey: str) -> Path:
     """`.virgil/baselines/<citekey>-pre-deepindex.tex` — the snapshot
     `/library/deep-index` takes of main.tex before its first modifying step
     (deep-index.md §"No prior baseline?"), which `--fresh` restores and
-    `repair_pgmarks.py --resume-baseline` measures against.
+    `repair_pgmarks.py` resolves by convention and measures its safeguard against.
 
     Spelled once here because the indexer reads it too (task 800): its
     presence means deep-index has STARTED on this paper even when no pass
