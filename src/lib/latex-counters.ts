@@ -36,6 +36,8 @@
  * / `\subcaption` sub-numbers likewise.
  */
 
+import { projectExecutedLatex } from "@/lib/latex-lexer";
+
 /** Node types whose text is source that declares NOTHING to LaTeX: verbatim
  *  (`codeBlock`) and commented-out lines (`latexComment`). The index walk and
  *  the numberer's gate both read this one set. */
@@ -66,10 +68,16 @@ export function mayDeclareRawCounters(text: string): boolean {
   return text.includes("\\label") || text.includes("\\begin") || text.includes("\\tag");
 }
 
-/** Remove `%` comments (an escaped `\%` is text). Keeps line structure. */
-function stripComments(src: string): string {
-  if (!src.includes("%")) return src;
-  return src.replace(/(^|[^\\])%[^\n]*/g, "$1");
+/**
+ * The bytes LaTeX EXECUTES in a raw-source fragment — the executed door
+ * (`projectExecutedLatex`, task 1857): a `%` comment, an inline `\verb`, a
+ * verbatim-family / `comment` env body and an `\iffalse … \fi` block are
+ * blanked, so a commented-out or `\iffalse`'d `\begin{equation}` / `\label`
+ * neither numbers nor declares anything. Offset-preserving (line structure
+ * kept); unterminated ⇒ live, because the input is a block fragment.
+ */
+function executedSource(src: string): string {
+  return projectExecutedLatex(src, { preserveOffsets: true, unterminatedIsLive: true });
 }
 
 /** The `{…}` argument opening at `open` (which must be `{`), brace-balanced. */
@@ -195,7 +203,7 @@ function scanFloat(out: RawCounterEvent[], body: string, counter: RawCounter): v
 export function scanDisplayMathCounters(latex: string): RawCounterEvent[] {
   if (!mayDeclareRawCounters(latex)) return [];
   const out: RawCounterEvent[] = [];
-  pushMathUnit(out, stripComments(latex), false, null);
+  pushMathUnit(out, executedSource(latex), false, null);
   return out;
 }
 
@@ -205,7 +213,7 @@ export function scanDisplayMathCounters(latex: string): RawCounterEvent[] {
  */
 export function scanRawTextCounters(text: string): RawCounterEvent[] {
   if (!mayDeclareRawCounters(text)) return [];
-  const src = stripComments(text);
+  const src = executedSource(text);
   const out: RawCounterEvent[] = [];
   const re = /\\begin\{([a-zA-Z]+)(\*?)\}|\\label\{([^}]*)\}/g;
   let m: RegExpExecArray | null;

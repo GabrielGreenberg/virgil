@@ -22,6 +22,7 @@ import SystemDialog, {
   SystemDialogHeader,
 } from "./system-dialog";
 import { SHIM_COMMAND_NAMES } from "@/lib/latex-requirements";
+import { projectDetectableLatex } from "@/lib/latex-lexer";
 
 // The Virgil `\v*id` marker shims — auto-injected by the serializer, not
 // meaningful "user customizations." Derived from the requirements registry
@@ -76,7 +77,12 @@ function extractSetters(text: string): string[] {
   return uniqueSorted(out);
 }
 
-function diffPreambles(current: string, target: string): DiffSummary {
+function diffPreambles(rawCurrent: string, rawTarget: string): DiffSummary {
+  // Only LIVE preamble bytes are customizations (task 1857): a commented-out
+  // `% \usepackage{x}` or an `\iffalse`'d `\newcommand` loads nothing, so it
+  // reads through the detector door, as every other preamble reader does.
+  const current = projectDetectableLatex(rawCurrent);
+  const target = projectDetectableLatex(rawTarget);
   const curPkgs = new Set(extractPackages(current));
   const tgtPkgs = new Set(extractPackages(target));
   const curMacros = new Set(extractMacros(current));
