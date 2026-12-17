@@ -3127,7 +3127,10 @@ export function skipArgumentSpaceAt(
   // a BLANK line, i.e. a `\par`.
   let lineStart = false;
   for (;;) {
-    while (p < text.length && (text[p] === " " || text[p] === "\t")) p++;
+    // `\r` is the CR of a CRLF line end — TeX's input layer strips it, so it
+    // is skipped like a space and the `\n` after it counts the line (task 1858;
+    // the figures' private copy of this reader already did this).
+    while (p < text.length && (text[p] === " " || text[p] === "\t" || text[p] === "\r")) p++;
     if (text[p] === "\n") {
       if (lineStart) return p;
       lineStart = true;
@@ -3146,6 +3149,27 @@ export function skipArgumentSpaceAt(
     }
     return p;
   }
+}
+
+/** Is `gap` wholly what TeX skips before a macro argument — the
+ *  {@link skipArgumentSpaceAt} grammar, comments included? The emitter's guard
+ *  for re-writing a gap a node carries verbatim (`\caption [S] {L}`, task 1758;
+ *  `\item\n[x]`, task 1858): a gap that is no longer argument space (edited,
+ *  or carried onto a different construct) is dropped rather than re-emitted. */
+export function isTexArgSpace(gap: string): boolean {
+  // A comment with no line end after it would comment out the argument.
+  return (
+    skipArgumentSpaceAt(gap, 0, { comments: true }) === gap.length &&
+    !/%[^\n]*$/.test(gap)
+  );
+}
+
+/** A carried gap, re-emitted only while it is still TeX argument space
+ *  ({@link isTexArgSpace}); anything else (a hand-edited attr, a blank line,
+ *  which is a `\par`) collapses to the tight form `""`. The ONE emit-side
+ *  guard for every verbatim argument gap a node carries (tasks 1758, 1858). */
+export function texArgGap(gap: unknown): string {
+  return typeof gap === "string" && gap !== "" && isTexArgSpace(gap) ? gap : "";
 }
 
 /** The gap TeX skips while scanning for a command's first argument — the
@@ -3297,27 +3321,53 @@ export function matchCommandArgumentRun(
  * while the compat checker accepted them. A gap spanning a BLANK LINE is not
  * skipped: a `\par` cannot appear inside an argument scan, and refusing there
  * keeps a bare `\section` at the end of a paragraph from reaching forward into
- * the next block. Gaps BETWEEN groups are deliberately not skipped — that is
- * `matchCommandArgumentRun`'s existing rule and this door does not renegotiate
- * it.
+ * the next block. That first gap is NORMALIZED (not returned): the canonical
+ * `\section{X}` is re-emitted, pinned by `optional-argument-matchers.test.ts`.
+ *
+ * The gap BETWEEN `[opt]` and `{req}` is skipped by the same reader (task 1858:
+ * `\section[S] {L}` and `\footnote[3] {x}` compile, and fell to carrier bytes
+ * — kept, but with the whole model lost) and RETURNED VERBATIM as `gap`, so a
+ * modeled construct that re-emits from its parts carries it on its node and
+ * the first save is byte-identical (1758's `captionShortGap` precedent). A
+ * caller that cannot carry a gap must refuse a non-empty one. The comment-free
+ * form, for the same reason the first gap is: a re-emitting model would have to
+ * carry the comment's bytes too.
+ *
+ * The group scanners and bounds are {@link matchCommandArgumentRun}'s (the SSOT
+ * pair, {@link groupCrossesStructure}, the `{[}` protection), read here for this
+ * construct's own arity: one optional bracket, then the brace.
  */
 export function matchStarOptBraceAt(
   text: string,
   pos: number,
-): { starred: boolean; optional: string | null; required: string; end: number } | null {
-  const run = matchCommandArgumentRun(text, pos + argumentGapAt(text, pos));
+): {
+  starred: boolean;
+  optional: string | null;
+  /** The argument space between `[opt]` and `{req}`, verbatim; `""` when the
+   *  groups abut or there is no optional argument. */
+  gap: string;
+  required: string;
+  end: number;
+} | null {
+  let p = pos + argumentGapAt(text, pos);
+  const starred = text[p] === "*";
+  if (starred) p++;
   let optional: string | null = null;
-  for (const g of run.groups) {
-    if (g.kind === "bracket") {
-      // Only the FIRST bracket is this construct's optional argument; a second
-      // one belongs to whatever follows and is left in the stream.
-      if (optional !== null) return null;
-      optional = g.content;
-      continue;
-    }
-    return { starred: run.starred, optional, required: g.content, end: g.end };
+  let gap = "";
+  if (text[p] === "[") {
+    const opt = extractBracketed(text, p);
+    if (!opt || groupCrossesStructure(opt.content)) return null;
+    optional = opt.content;
+    const afterGap = skipArgumentSpaceAt(text, opt.end);
+    gap = text.slice(opt.end, afterGap);
+    p = afterGap;
   }
-  return null;
+  // A second `[…]` belongs to whatever follows — this construct has one
+  // optional argument — so the shape is not this construct's.
+  if (text[p] !== "{" || matchCharEscapeAt(text, p)) return null;
+  const req = extractBraced(text, p);
+  if (!req || groupCrossesStructure(req.content)) return null;
+  return { starred, optional, gap, required: req.content, end: req.end };
 }
 
 // ---------------------------------------------------------------------------
@@ -3354,6 +3404,8 @@ export interface SectioningCommandMatch {
   starred: boolean;
   /** Raw `[short]` running-head / ToC title; null when the source had none. */
   shortTitle: string | null;
+  /** The argument space between `[short]` and `{title}`, verbatim (task 1858). */
+  shortTitleGap: string;
   /** Raw brace body. */
   title: string;
   /** One past the closing brace. */
@@ -3402,6 +3454,7 @@ export function matchSectioningCommandAt(
     level: use.level,
     starred: args.starred,
     shortTitle: args.optional,
+    shortTitleGap: args.gap,
     title: args.required,
     end: args.end,
   };

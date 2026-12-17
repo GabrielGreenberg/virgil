@@ -137,6 +137,10 @@ const FIXTURE_ATTRS = {
   numbered: false,
   sectionNumber: "3",
   shortTitle: "Short",
+  // Source provenance of `shortTitle` / `label` (task 1858): a level change
+  // keeps them exactly as it keeps the facts they belong to.
+  shortTitleGap: " ",
+  labelGap: "",
 } as const;
 
 function mountHeadingFixture(): Editor {

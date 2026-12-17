@@ -9,6 +9,7 @@ import {
   extractBracketed,
   matchInlineVerbAt,
   projectLiveLatex,
+  skipArgumentSpaceAt,
 } from "@/lib/latex-lexer";
 
 export interface FigureSource {
@@ -304,38 +305,11 @@ export interface IncludegraphicsMatch {
   pathEnd: number;
 }
 
-/** Skip what TeX skips while it looks for a macro's next argument: spaces and
- *  tabs, ONE line end (a second, i.e. a blank line, is `\par` — the scan stops
- *  on it), and `%` comments, each of which eats its own line end and leaves TeX
- *  at the start of the next line. */
+/** What TeX skips while it looks for a macro's next argument — spaces, ONE
+ *  line end, `%` comments — is the lexer's ONE reader (task 1858 hoisted this
+ *  file's private copy into `skipArgumentSpaceAt`). */
 function skipTexArgSpace(src: string, i: number): number {
-  let atLineStart = false;
-  while (i < src.length) {
-    const c = src[i];
-    if (c === " " || c === "\t" || c === "\r") {
-      i++;
-    } else if (c === "\n") {
-      if (atLineStart) return i;
-      atLineStart = true;
-      i++;
-    } else if (c === "%") {
-      const nl = src.indexOf("\n", i);
-      if (nl === -1) return src.length;
-      i = nl + 1;
-      atLineStart = true;
-    } else {
-      return i;
-    }
-  }
-  return i;
-}
-
-/** Is `gap` wholly what TeX skips before a macro argument (the
- *  `skipTexArgSpace` grammar)? The emitter's guard for re-writing a source's
- *  verbatim `\caption [S] {L}` gaps (task 1758). */
-export function isTexArgSpace(gap: string): boolean {
-  // A comment with no line end after it would comment out the argument.
-  return skipTexArgSpace(gap, 0) === gap.length && !/%[^\n]*$/.test(gap);
+  return skipArgumentSpaceAt(src, i, { comments: true });
 }
 
 const GRAPHICS_CMD = "\\includegraphics";

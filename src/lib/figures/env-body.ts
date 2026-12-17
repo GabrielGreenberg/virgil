@@ -35,7 +35,8 @@
 //     and why this one fact must not be frozen into an attr) (task 318).
 // ---------------------------------------------------------------------------
 
-import { captionDeclaresLabel, isTexArgSpace, withPreCaptionLabel } from "./parse-attrs";
+import { captionDeclaresLabel, withPreCaptionLabel } from "./parse-attrs";
+import { texArgGap } from "@/lib/latex-lexer";
 
 export interface FigureEnvBodyParts {
   /** Env body BEFORE the figure's own `\caption`, minus that caption and the
@@ -275,11 +276,5 @@ export function buildFigureEnvBody(parts: FigureEnvBodyParts): string {
   return out.join("");
 }
 
-/** A gap is re-emitted only if it is still TeX argument space — what TeX
- *  skips before an argument, judged by the SAME skipper the parser read it
- *  with. Anything else (a hand-edited attr, a blank line) would put text or a
- *  `\par` between `\caption` and its argument, so it collapses to the tight
- *  form. */
-function argGap(gap: string | undefined): string {
-  return gap && isTexArgSpace(gap) ? gap : "";
-}
+/** The lexer's one emit-side gap guard (task 1858 hoisted it there). */
+const argGap = (gap: string | undefined): string => texArgGap(gap);

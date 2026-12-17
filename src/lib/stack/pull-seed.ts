@@ -156,7 +156,8 @@ export const FIELD_FATES: { [K in StackCardKind]: FieldFates<K> } = {
   // A footnote travels its body AND its card title. Since task 705 the title
   // is persisted on `FootnoteRef` (the `.tex` cannot carry it), so the
   // snapshot captures it and `addFootnoteFromSeed` lands it. `thanks` and
-  // `numberOverride` are the footnote's own markup (`FootnoteMarkupAttrs`).
+  // `numberOverride` (+ its source gap, task 1858) are the footnote's own
+  // markup (`FootnoteMarkupAttrs`).
   footnote: {
     id: "identity",
     createdAt: "identity",
@@ -167,6 +168,7 @@ export const FIELD_FATES: { [K in StackCardKind]: FieldFates<K> } = {
     content: "travels",
     thanks: "travels",
     numberOverride: "travels",
+    numberOverrideGap: "travels",
   },
   // `keys` travels, and the hook re-derives it from `command` anyway
   // (`parseCiteCommand`) — the same derivation the destination uses.

@@ -68,7 +68,11 @@ describe("footnote source attrs — the census (task 947)", () => {
     expect(pickFootnoteMarkupAttrs({ thanks: "yes", numberOverride: "" })).toEqual({});
     expect(pickFootnoteMarkupAttrs({ thanks: true })).toEqual({ thanks: true });
     expect(pickFootnoteMarkupAttrs({ numberOverride: "3" })).toEqual({ numberOverride: "3" });
-    expect(footnoteMarkupNodeAttrs({})).toEqual({ thanks: false, numberOverride: null });
+    expect(footnoteMarkupNodeAttrs({})).toEqual({
+      thanks: false,
+      numberOverride: null,
+      numberOverrideGap: null,
+    });
     expect(footnoteMarkupEqual({}, { thanks: undefined })).toBe(true);
     expect(footnoteMarkupEqual({}, { numberOverride: "3" })).toBe(false);
   });
@@ -203,6 +207,10 @@ describe("a stack pull carries the markup (task 947)", () => {
     const { pullSeed } = await import("@/lib/stack/pull-seed");
     const { POPULATED_SNAPSHOT_DATA } = await import("@/lib/stack/__tests__/_pull-fixtures");
     const seed = pullSeed("footnote", POPULATED_SNAPSHOT_DATA.footnote as never);
-    expect(pickFootnoteMarkupAttrs(seed)).toEqual({ thanks: true, numberOverride: "3" });
+    expect(pickFootnoteMarkupAttrs(seed)).toEqual({
+      thanks: true,
+      numberOverride: "3",
+      numberOverrideGap: " ",
+    });
   });
 });

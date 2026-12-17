@@ -527,13 +527,20 @@ describe("M6 — a title field with a short form", () => {
 describe("matchStarOptBraceAt — the `[opt]{req}` shape", () => {
   it("reads star, bracket and brace in the LaTeX order", () => {
     const hit = matchStarOptBraceAt("*[a]{b}rest", 0);
-    expect(hit).toEqual({ starred: true, optional: "a", required: "b", end: 7 });
+    expect(hit).toEqual({
+      starred: true,
+      optional: "a",
+      gap: "",
+      required: "b",
+      end: 7,
+    });
   });
 
   it("a bare brace has no optional argument", () => {
     expect(matchStarOptBraceAt("{b}", 0)).toEqual({
       starred: false,
       optional: null,
+      gap: "",
       required: "b",
       end: 3,
     });
