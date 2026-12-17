@@ -2,7 +2,7 @@
 r"""WHAT DOES THIS SOURCE DECLARE? — the editor half of the task-1714 parity
 contract.
 
-The app reads every declaration ("which .bib", "which bib family") off ONE
+The app reads every declaration ("which .bib") off ONE
 door, `projectExecutedLatex` (src/lib/latex-lexer.ts, task 1559). Before 1714
 the Python silo had no twin: `find_bib_file` matched the first RAW
 `\bibliography`, so a `% \bibliography{old}` (or an `\iffalse`'d one) sent
@@ -107,10 +107,17 @@ for silo in ("editor/scripts", "library/scripts"):
         if RAW.search(f.read_text(encoding="utf-8", errors="replace")):
             offenders.append(str(f.relative_to(ROOT)))
 check(offenders == [], f"no private raw `\\\\(?:bibliography|addbibresource)` regex ({offenders})")
-for name in ("bib_family.py", "bib_resolve.py"):
-    src = (SCRIPTS / name).read_text(encoding="utf-8")
-    check("project_executed_latex" in src and "project_structural_latex" not in src,
-          f"{name} reads declarations through project_executed_latex")
+src = (SCRIPTS / "bib_resolve.py").read_text(encoding="utf-8")
+check("project_executed_latex" in src and "project_structural_latex" not in src,
+      "bib_resolve.py reads declarations through project_executed_latex")
+# The FAMILY question is the app's DETECTOR door, not the executed one (task
+# 1855): the app injects the family off `projectDetectableLatex`, so the skill
+# that composes a cite must read the same bytes.
+src = (SCRIPTS / "bib_family.py").read_text(encoding="utf-8")
+code = re.sub(r'(r?""")[\s\S]*?"""', "", src)
+check("project_detectable_latex(" in code and "project_executed_latex(" not in code
+      and "project_structural_latex(" not in code,
+      "bib_family.py reads the family through project_detectable_latex")
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
