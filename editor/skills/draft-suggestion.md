@@ -74,7 +74,7 @@ into the prose from this skill — the only `.tex` write is a `--range` card's `
    ("tighten this", "rewrite the opening") is this skill's job; proceed. A
    question about the world ("can you check this quote against the source",
    "is this attribution right", "find me the reference") wants **findings**,
-   and its home is a report:
+   and its home is a report, its findings held to [_find-or-surface.md](_find-or-surface.md) §5:
    ```bash
    t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-txt.XXXXXX")
    cat > "$t/title" <<'TXT'

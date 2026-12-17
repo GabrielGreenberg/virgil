@@ -269,7 +269,8 @@ top of step 1.
    ```
    If `anchor` is non-empty, write the title and body to scratch files
    (free text goes in by `@<path>` — [`_op-json.md`](_op-json.md)) and
-   create the card:
+   create the card. Each row states only what this run actually found or
+   failed to find — [_find-or-surface.md](_find-or-surface.md) §5:
    ```bash
    t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-txt.XXXXXX") || exit 1
    cat > "$t/title" <<'TXT'

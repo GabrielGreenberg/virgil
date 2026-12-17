@@ -1,5 +1,6 @@
 <!-- Canonical "find-or-surface, never fabricate" doctrine for every
-     citation / bibliography skill in BOTH silos (editor + library).
+     citation / bibliography skill in BOTH silos (editor + library), and
+     (§5) for every skill that lands a findings report.
 
      SSOT: this file is the single source of truth. An identical copy
      lives at `editor/skills/_find-or-surface.md` so the editor bundle
@@ -31,12 +32,18 @@ two can never be kept in step by hand and fall out of step in practice:
    `source-databases` inventory below — it is reaching an
    authoritative source directly, which is the doctrine's whole subject;
 2. every skill whose failure path §4 prescribes **by name** — a skill the
-   doctrine tells what to do is a skill the doctrine governs.
+   doctrine tells what to do is a skill the doctrine governs;
+3. every skill that lands a report (`--kind=report` in its own text) —
+   a report is where every findings-shaped ask is routed
+   (the editor's `_ask-shape.md` §2), so it is held to §5 below, and
+   must link **§5 by number**, not merely the file.
 
 A skill either links back or sits on the guard's exact-set exemption list
 with a stated reason. **Its stated limit, which is why the parenthesis
 above survives as a cross-check: a skill that sources without naming a
-database and without a §4 bullet is the hole this criterion cannot see.**
+database, without a §4 bullet and without landing a report is the hole
+this criterion cannot see.** (Hop 3 closed the widest such hole — the
+report responders, which verify sources but name no database.)
 
 **1. Never fabricate.** A source, a bibliographic field, a DOI/ISBN, or a
 `\cite`/`\citet`/`\textcite` command is real evidence about the world. Do
@@ -169,3 +176,25 @@ failure path the skill provides, rather than inventing content:
 
 The specific op / status vocabulary is the skill's; the principle —
 **find it for real, or surface that you couldn't** — is this file's.
+
+**5. Findings are evidence too.** A report answering a verification ask
+— "check this quote against the source", "is this attribution right",
+"what does X actually say", "did X really publish this in 1978" — makes
+claims about the world exactly as a citation does, and §1 governs it the
+same way. The report's whole purpose was verification, so a confirmation
+nobody performed is worse than none. Concretely:
+
+- **say what you actually consulted, and where** — the source's own text
+  (a Library paper's `main.tex`, a page you fetched, the record a §3
+  database returned), with page / section — so the user can follow it;
+- **a source you could not reach is a surfaced gap**: write
+  "Could not verify: …" naming what you looked for and what you tried —
+  never a confirmation from recollection ("the quote matches p. 42" when
+  p. 42 was never read is a fabricated finding);
+- **keep what you read apart from what you infer**: a judgment, a likely
+  answer or a memory of the text is labelled as such, never passed off as
+  checked.
+
+A "could not verify" report is a complete, successful answer — the same
+success mode as §4's surfaced gap. A confident finding with no consulted
+source is §1's failure written as prose instead of as a bib field.

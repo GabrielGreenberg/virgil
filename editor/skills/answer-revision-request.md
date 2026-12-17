@@ -70,7 +70,7 @@ source request in place.
    - **(b)** Does it ask a question *about the world* whose answer is
      **findings** — "can you check this quote", "is this attribution
      right", "what does the source actually say"? → emit a **report**,
-     which is where findings belong:
+     which is where findings belong — held to [_find-or-surface.md](_find-or-surface.md) §5:
      ```bash
      t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-txt.XXXXXX")
      cat > "$t/title" <<'TXT'

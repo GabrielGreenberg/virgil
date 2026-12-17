@@ -65,7 +65,9 @@ matters" (write a note). Read the todo and dispatch.
      this from", otherwise emit a sibling **note/report** carrying the quote.
    - **Verification / lookup** ("check this quote against the source",
      "is this attribution right", "what does X actually say") → the answer
-     is **findings**, so emit a **report**, not a note:
+     is **findings**, so emit a **report**, not a note — its findings held
+     to [_find-or-surface.md](_find-or-surface.md) §5 (what you consulted; "Could not verify" for what
+     you could not reach):
      ```bash
      t=$(mktemp -d "${TMPDIR:-/tmp}/virgil-txt.XXXXXX")
      cat > "$t/title" <<'TXT'

@@ -84,6 +84,30 @@ const PERMITTED_NON_SOURCING_SKILLS: Record<string, string> = {
     "heading-capitalization pass must not down-case. It sources nothing.",
 };
 
+/** HOP 3 (task 1867) — skills that land a report. A report is where every
+ *  findings-shaped ask is routed (`_ask-shape.md` §2), so its body is held
+ *  to §5 and the skill must cite §5 BY NUMBER — a bare link to the file
+ *  (which a skill may carry for its citation leg) does not reach the
+ *  findings rule. Exact set of exemptions, as above. */
+const REPORT_EMITTER = /--kind[= ]report(?![-\w])/;
+const FINDINGS_POINTER = /_find-or-surface\.md\)?`?\s*§\s*5\b/;
+const PERMITTED_NON_COMPOSING_REPORT_EMITTERS: Record<string, string> = {
+  "editor/skills/create-card.md":
+    "the mechanical writer: it composes no body — its `--kind=report` line " +
+    "is a per-kind CLI example, and the body comes from the calling " +
+    "responder, which is held to §5 itself.",
+};
+
+const linksFindingsLeg = (body: string) => FINDINGS_POINTER.test(body.replace(/\s+/g, " "));
+
+/** Report-emitting skills (whole-word `--kind=report`, never
+ *  `--kind=report-request`). */
+function reportEmitters(): string[] {
+  return allSkills()
+    .filter((s) => REPORT_EMITTER.test(s.body))
+    .map((s) => s.rel);
+}
+
 type Skill = { rel: string; body: string; flat: string };
 
 /** Every invocable skill in both silos (`_`-prefixed includes excluded —
@@ -315,6 +339,49 @@ describe("find-or-surface doctrine (cross-silo SSOT)", () => {
       (rel) => !pop.has(rel) || linksDoctrine(read(rel)),
     );
     expect(stale, "these exemptions no longer excuse anything — delete them").toEqual([]);
+  });
+
+  // HOP 3 (task 1867): the report responders verify sources but name no
+  // database and have no §4 bullet — the doctrine's stated hole. A skill
+  // that lands a report must cite §5, or be exempt with a reason.
+  it("finds the report emitters (can-see canary)", () => {
+    const pop = reportEmitters();
+    expect(pop).toContain("editor/skills/answer-report-request.md");
+    expect(pop).toContain("editor/skills/answer-todo-request.md");
+    expect(pop).not.toContain("editor/skills/answer-bib-review.md");
+    expect(pop.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it("every report-emitting skill cites the findings leg (§5)", () => {
+    const offenders = reportEmitters()
+      .filter((rel) => !(rel in PERMITTED_NON_COMPOSING_REPORT_EMITTERS))
+      .filter((rel) => !linksFindingsLeg(read(rel)));
+    expect(
+      offenders,
+      "these skills land a report but never cite " +
+        "`[_find-or-surface.md](_find-or-surface.md) §5` — findings are " +
+        "evidence. Link §5 (never a paraphrase); if the skill composes no " +
+        "report body, add it to PERMITTED_NON_COMPOSING_REPORT_EMITTERS.",
+    ).toEqual([]);
+  });
+
+  it("carries no stale report-emitter exemption", () => {
+    const pop = new Set(reportEmitters());
+    const stale = Object.keys(PERMITTED_NON_COMPOSING_REPORT_EMITTERS).filter(
+      (rel) => !pop.has(rel) || linksFindingsLeg(read(rel)),
+    );
+    expect(stale).toEqual([]);
+    for (const why of Object.values(PERMITTED_NON_COMPOSING_REPORT_EMITTERS)) {
+      expect(why.length).toBeGreaterThan(30);
+    }
+  });
+
+  it("states the findings leg (§5) and its third hop", () => {
+    const doc = read(LIBRARY_DOCTRINE).replace(/\s+/g, " ");
+    expect(doc).toMatch(/\*\*5\. Findings are evidence too\.\*\*/);
+    expect(doc).toMatch(/Could not verify/);
+    expect(doc).toMatch(/never a confirmation from recollection/);
+    expect(doc).toMatch(/every skill that lands a report/);
   });
 
   it("every non-sourcing exemption states a reason", () => {
