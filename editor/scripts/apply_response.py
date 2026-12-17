@@ -741,6 +741,27 @@ OP_OWNED_FIELDS: dict[str, _FieldOwnership] = {
              "Aiming it by hand aims a restore anywhere. Run $route (/editor/archive-card) "
              "and /editor/restore-card."),
     ),
+    # archive state — the in-place archive flag (task 1869). `archived: true` in a
+    # card's own panel IS the app's archived-in-place form (`archive_form`), and
+    # `archivedWith` names the anchor snippet a dormant link waits on (tasks
+    # 1193/1195). The doors that move a card between live and archived are
+    # `archive` (whose Leg A/B/C close the card's open requests in the same
+    # commit) and `restore` (which clears both together). A raw `set` archives
+    # with every request leg skipped — a flagged card's Task dangles open on an
+    # archived card — or forges / strips the dormant-link record.
+    "archive-state": _FieldOwnership(
+        fields=frozenset({"archived", "archivedWith"}),
+        ops=frozenset({"archive", "restore"}),
+        skills=("archive-card", "restore-card"),
+        route="apply_response.py <doc> archive '{\"cardId\":\"$cardId\"}'",
+        why=("update refuses $field on a $kind ($cardId): whether a card is archived is the "
+             "archive/restore ops' transition, not a field edit. `archive` moves the card "
+             "with its origin record AND closes its open AI requests in the same commit; "
+             "`restore` clears `archived` and `archivedWith` together. A raw set archives "
+             "with the request legs skipped (a flagged card's Task left open on an archived "
+             "card) or forges the dormant-link record. Run $route (/editor/archive-card), or "
+             "the `restore` op (/editor/restore-card)."),
+    ),
     # link — the card↔card relationship. cmd_link is the only writer of
     # `relatedCards` and is what makes a record correct: it writes BOTH ends in
     # one transaction, is idempotent per (target, kind), and refuses the stores
@@ -779,17 +800,28 @@ OP_OWNED_FIELDS: dict[str, _FieldOwnership] = {
     # surface a flagged card with no Task row, which is what the user's own panel
     # checkbox produces. Both directions are legitimate; nothing owns the
     # transition, so nothing reserves it.
+    #
+    # `kind` (task 1869) is identity too, one level up: on the polymorphic panels
+    # it DECIDES the card's kind, and every kind-scoped door keys on that — the
+    # `status` row above, the proposal-landing guard, accept/reject. A raw
+    # `{"kind":"suggestion","status":"accepted"}` on a Revisions comment was
+    # checked as a COMMENT (status writable) and landed as an accepted
+    # suggestion: task 467's failure by a side door. A morph is the app's
+    # (CardKindPicker) or a fresh create, never a field edit.
     "_create": _FieldOwnership(
-        fields=frozenset({"id", "aiOriginRequestId"}),
+        fields=frozenset({"id", "aiOriginRequestId", "kind"}),
         ops=frozenset(),
         skills=("create-card",),
         route="editor/scripts/create_card.py",
         why=("update refuses $field on a $kind ($cardId): it is the create contract's, not a "
              "field edit. A card's `id` is its identity — for a footnote or a citation it IS "
-             "the \\v*id marker id in the .tex, so rewriting it orphans the atom — and "
+             "the \\v*id marker id in the .tex, so rewriting it orphans the atom — "
              "`aiOriginRequestId` is the card→Task back-pointer `accept`/`reject` read to "
-             "decide which Task they complete, so a raw rewrite completes the wrong one. Both "
-             "are written once, by $route. To resolve a Task use the op's own `requestId`."),
+             "decide which Task they complete, so a raw rewrite completes the wrong one — "
+             "and `kind` decides which doors govern the card at all (a comment re-kinded "
+             "into a suggestion skips every suggestion guard). All three are written once, "
+             "by $route: to change a card's kind, create the new card there and archive this "
+             "one (/editor/archive-card). To resolve a Task use the op's own `requestId`."),
     ),
     # _app — state the BROWSER owns. `appliedChange` describes a live blue range
     # in the user's .tex (anchorId / anchorUuid / originalText / replacement) and
@@ -903,10 +935,20 @@ def _guard_fields(op_name: str, hit, kind: str, sets: dict) -> None:
     if not sets:
         return
     card_id = hit.card.get("id") if isinstance(hit.card, dict) else None
+    # Ask every row under BOTH the kind the card has and the kind the merged
+    # card would have (task 1869): a kind-scoped row must not be pivotable by
+    # the same `set` that writes its field. `kind` itself is reserved, so the
+    # two agree today — this is the belt that keeps a future unreserved
+    # discriminator from reopening the side door.
+    kinds = {kind}
+    if isinstance(hit.card, dict):
+        from types import SimpleNamespace
+        from card_by_id import card_kind
+        kinds.add(card_kind(SimpleNamespace(panel=hit.panel, card={**hit.card, **sets})))
     for owner, own in OP_OWNED_FIELDS.items():
         if op_name in own.ops:
             continue
-        if own.kinds is not None and kind not in own.kinds:
+        if own.kinds is not None and not (kinds & own.kinds):
             continue
         offending = sorted(own.fields & set(sets))
         if not offending:
@@ -2855,8 +2897,17 @@ def _apply_body(doc: Path, txn: "_Txn", card: dict, kind: str, panel: str, body:
                 return out
             txn.add_text(find_tex_file(doc), edit)
         return
+    # Name only fields --field may actually write (task 1869): the reserved set
+    # for THIS kind is read off OP_OWNED_FIELDS, never hand-typed — the old hint
+    # recommended `status` on a suggestion, which the field guard refuses.
+    reserved = sorted(f for own in OP_OWNED_FIELDS.values()
+                      if own.kinds is None or kind in own.kinds for f in own.fields)
+    editable = [f for f in (_PROPOSAL_TEXT_FIELDS if kind in SUGGESTION_KINDS
+                            else sorted(k for k in card if k not in ("text", "content")))
+                if f not in reserved]
     die(f"--body is not editable for kind={kind}; edit its named fields with --field "
-        f"(e.g. highlightColor, status, suggested_text)")
+        f"(e.g. {', '.join(editable) or 'its own named fields'}). Not via --field: "
+        f"{', '.join(reserved)} — each is owned by another op (OP_OWNED_FIELDS names it).")
 
 
 def cmd_update(doc: Path, op: dict) -> dict:
