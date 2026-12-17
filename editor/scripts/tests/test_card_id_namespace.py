@@ -99,6 +99,61 @@ with tempfile.TemporaryDirectory() as tmp:
     check(r.returncode != 0 and "ambiguous" in (r.stderr + r.stdout), "apply_response update on the bare id refuses")
     check((doc / "virgil" / "footnotes.json").read_text() == before, "…and mutates nothing")
 
+print("\n=== writes use the RESOLVED address: archive / revert on a shared id (task 1868) ===")
+
+
+def shared_doc(tmp: str) -> Path:
+    doc = make_doc(tmp)
+    (doc / "virgil" / "reports.json").write_text(json.dumps(
+        {"cards": [{"id": "ab12", "kind": "report", "title": "R", "text": "A report.",
+                    "createdAt": "", "anchor": {"uuid": "abcd"}}]}))
+    return doc
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    doc = shared_doc(tmp)
+    fn_before = (doc / "virgil" / "footnotes.json").read_text()
+    ar = [sys.executable, str(SCRIPTS / "apply_response.py"), str(doc), "archive",
+          json.dumps({"cardId": "ab12", "panel": "reports"})]
+    r = subprocess.run(ar, capture_output=True, text=True)
+    check(r.returncode == 0, f"archive ab12 panel=reports succeeds ({(r.stderr or '').strip()[-160:]})")
+    check((doc / "virgil" / "footnotes.json").read_text() == fn_before,
+          "…footnotes.json is byte-unchanged (the footnote sharing the id survives)")
+    reports = json.loads((doc / "virgil" / "reports.json").read_text())["cards"]
+    check(reports == [], "…the REPORT is the card removed")
+    snips = json.loads((doc / "virgil" / "archive.json").read_text())["snippets"]
+    check(len(snips) == 1 and snips[0].get("originalPanel") == "reports",
+          "…and the snippet records originalPanel == reports")
+
+with tempfile.TemporaryDirectory() as tmp:
+    doc = shared_doc(tmp)
+    (doc / "virgil" / "ai-requests.json").write_text(json.dumps({"requests": [
+        {"id": "req1", "kind": "report", "status": "complete", "result": "drafted",
+         "resultId": "ab12", "createdAt": "", "anchor": {"uuid": "abcd"}}]}))
+    fn_before = (doc / "virgil" / "footnotes.json").read_text()
+    tex_before = (doc / "paper.tex").read_text()
+    rv = [sys.executable, str(SCRIPTS / "apply_response.py"), str(doc), "revert", "req1"]
+    r = subprocess.run(rv, capture_output=True, text=True)
+    check(r.returncode != 0 and "ambiguous" in (r.stderr + r.stdout),
+          "revert whose resultId is shared across panels REFUSES (no first-panel guess)")
+    check((doc / "virgil" / "footnotes.json").read_text() == fn_before
+          and json.loads((doc / "virgil" / "reports.json").read_text())["cards"] != [],
+          "…and removes nothing")
+    r = subprocess.run(rv + ["--panel", "reports"], capture_output=True, text=True)
+    check(r.returncode == 0, f"revert --panel reports succeeds ({(r.stderr or '').strip()[-160:]})")
+    check((doc / "virgil" / "footnotes.json").read_text() == fn_before
+          and (doc / "paper.tex").read_text() == tex_before,
+          "…the footnote and its \\vfid atom are untouched")
+    check(json.loads((doc / "virgil" / "reports.json").read_text())["cards"] == [],
+          "…the report is the result card removed")
+    req = json.loads((doc / "virgil" / "ai-requests.json").read_text())["requests"][0]
+    check(req.get("status") == "pending" and "resultId" not in req, "…and the Task reopens")
+
+with tempfile.TemporaryDirectory() as tmp:
+    import apply_response as AR  # noqa: E402
+    check(not hasattr(AR._Txn, "remove_card"),
+          "no bare-id remove primitive exists (remove_hit is the only card-removal door)")
+
 print("\n=== minting: ONE namespace across every marker-anchored card kind ===")
 with tempfile.TemporaryDirectory() as tmp:
     doc = make_doc(tmp)

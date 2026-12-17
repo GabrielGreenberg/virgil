@@ -193,3 +193,7 @@ and `complete-only` subcommands, kept so older callers still route. They run
 the same functions; write new invocations as subcommands. `revert` undoes a
 landed response — removes the result card, strips its footnote span, and
 reopens the Task — and is a maintainer recovery, not a step any skill takes.
+It removes the result card by its RESOLVED address only (task 1868): a
+`resultId` held by cards in two panels refuses as ambiguous — re-run as
+`revert <requestId> --panel <panel>` (the subcommand; the legacy flag has no
+qualifier).
