@@ -23,13 +23,14 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from _cite_vocab import CITE_COMMAND_NAMES
 
 
-DEFAULT_PROTECTED = frozenset({
-    "cite", "citet", "citep", "citealp", "citealt", "citeauthor",
-    "citeyear", "citeyearpar", "section", "subsection", "subsubsection",
-    "title", "author", "textbf", "textit", "emph", "ref", "label",
-    "pgmark",
+# Every cite spelling the shared vocabulary reads (task 1856) — never a
+# hand-typed natbib subset — plus this script's own non-cite commands.
+DEFAULT_PROTECTED = CITE_COMMAND_NAMES | frozenset({
+    "section", "subsection", "subsubsection", "title", "author", "textbf",
+    "textit", "emph", "ref", "label", "pgmark",
 })
 
 

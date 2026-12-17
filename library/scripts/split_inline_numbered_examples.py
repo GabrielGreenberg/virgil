@@ -40,6 +40,7 @@ from pathlib import Path
 from _refs_section import body_end as refs_body_end
 
 from _tools import _atomic_write_text
+from _cite_vocab import CITE_COMMAND_NAMES
 
 
 # Inline `(N)` preceded by non-paragraph-start, followed by capitalized
@@ -48,9 +49,12 @@ from _tools import _atomic_write_text
 INLINE_EX_RE = re.compile(
     r"(?<=[A-Za-z,;:.\?\!])\s+\((\d{1,3})\)\s+(?=[A-Z\\])",
 )
-PROTECTED_CMDS = ("cite", "citet", "citep", "section", "subsection",
-                  "subsubsection", "title", "author", "textbf", "textit",
-                  "emph", "ref", "label", "pgmark", "footnote")
+# Every cite spelling the shared vocabulary reads (task 1856) — never a
+# hand-typed natbib subset — plus this script's own non-cite commands.
+PROTECTED_CMDS = CITE_COMMAND_NAMES | frozenset({
+    "section", "subsection", "subsubsection", "title", "author", "textbf",
+    "textit", "emph", "ref", "label", "pgmark", "footnote",
+})
 
 
 def _in_math_span(text: str, pos: int) -> bool:

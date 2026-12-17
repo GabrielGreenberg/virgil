@@ -35,6 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _tools import _atomic_write_text, paper_folder  # noqa: E402
+from _cite_vocab import CITE_COMMAND_NAMES  # noqa: E402
 
 
 NOTES_HEAD_RE = re.compile(
@@ -52,10 +53,11 @@ NOTE_LINE_RE = re.compile(
     re.M,
 )
 PGMARK_LITERAL_RE = re.compile(r"\\pgmark(?:\[[a-z]+\])?\{\d+\}")
-PROTECTED_CMDS = frozenset({
-    "cite", "citet", "citep", "section", "subsection", "subsubsection",
-    "title", "author", "textbf", "textit", "emph", "ref", "label",
-    "pgmark", "footnote",
+# Every cite spelling the shared vocabulary reads (task 1856) — never a
+# hand-typed natbib subset — plus this script's own non-cite commands.
+PROTECTED_CMDS = CITE_COMMAND_NAMES | frozenset({
+    "section", "subsection", "subsubsection", "title", "author", "textbf",
+    "textit", "emph", "ref", "label", "pgmark", "footnote",
 })
 
 

@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 from _tools import _atomic_write_text
+from _cite_vocab import CITE_COMMAND_NAMES
 
 
 NOTES_HEAD_RE = re.compile(
@@ -43,9 +44,11 @@ ENDNOTE_LINE_RE = re.compile(
     r"^\s*(\d{1,4})[\s\t]+([^:\n]+?):\s+([^\n]+)$",
     re.M,
 )
-PROTECTED_CMDS = frozenset({
-    "cite", "citet", "citep", "section", "title", "author", "textbf",
-    "textit", "emph", "ref", "label", "pgmark", "footnote",
+# Every cite spelling the shared vocabulary reads (task 1856) — never a
+# hand-typed natbib subset — plus this script's own non-cite commands.
+PROTECTED_CMDS = CITE_COMMAND_NAMES | frozenset({
+    "section", "title", "author", "textbf", "textit", "emph", "ref",
+    "label", "pgmark", "footnote",
 })
 
 

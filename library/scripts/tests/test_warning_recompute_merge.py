@@ -1195,11 +1195,16 @@ def test_the_fence_actually_runs(tmp_path):
                 ],
             },
         }])
-        # The library's own script mirror, where the fence's paths point.
-        dest = lib / ".virgil" / "scripts" / "library"
-        dest.mkdir(parents=True)
-        for py in Path(_SCRIPTS).glob("*.py"):
-            shutil.copyfile(py, dest / py.name)
+        # The library's own script mirror, where the fence's paths point —
+        # and the editor silo's beside it, as a synced library folder holds
+        # both (task 1856: `_cite_vocab` imports the shared cite vocabulary
+        # through the cross-silo door).
+        for silo, src in (("library", Path(_SCRIPTS)),
+                          ("editor", Path(_SCRIPTS).parents[1] / "editor" / "scripts")):
+            dest = lib / ".virgil" / "scripts" / silo
+            dest.mkdir(parents=True)
+            for py in [*src.glob("*.py"), *src.glob("*.json")]:
+                shutil.copyfile(py, dest / py.name)
 
         script = (
             fence

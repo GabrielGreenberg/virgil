@@ -33,6 +33,7 @@ import sys
 import unicodedata
 from pathlib import Path
 from _refs_section import body_end, references_span
+from _cite_vocab import cite_spans, strip_cite_commands
 
 from _tools import _atomic_write_text
 
@@ -254,8 +255,9 @@ def rewrite_citations(text: str, bibmap: dict[tuple, str],
     body = text[:refs_start]
     tail = text[refs_start:]
 
-    cite_re = re.compile(r"\\cite[a-z]*(?:\[[^\]]*\])?\{[^}]+\}")
-    cite_ranges = [(m.start(), m.end()) for m in cite_re.finditer(body)]
+    # The shared cite vocabulary's spans (task 1856): capitals, biblatex,
+    # two optionals and multi-cite units are all protected.
+    cite_ranges = cite_spans(body)
     fn_ranges = find_footnote_ranges(body)
 
     def _inside_any(pos: int, ranges) -> bool:
@@ -818,7 +820,7 @@ def check_paren_balance(text: str) -> list[tuple[int, str]]:
         stripped = re.sub(r"\\\[.*?\\\]", "", stripped)
         # Drop `\cite{...}` content (legitimately unbalanced if `,`
         # appears inside braces).
-        stripped = re.sub(r"\\cite[a-z]*\{[^}]*\}", "", stripped)
+        stripped = strip_cite_commands(stripped)
         depth_paren = 0
         for ch in stripped:
             if ch == "(":

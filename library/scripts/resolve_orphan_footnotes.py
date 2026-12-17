@@ -57,13 +57,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _tools import _atomic_write_text, paper_folder  # noqa: E402
+from _cite_vocab import iter_cited_keys, strip_cite_commands  # noqa: E402
 
 
 ORPHAN_FN_RE = re.compile(
     r"\\footnote\{\[orphan fn (\d{1,3})\]\s+([^}]+(?:\}[^}]*\}[^}]*)*)\}"
 )
 PGMARK_RE = re.compile(r"\\pgmark(?:\[[a-z]+\])?\{(\d+)\}")
-CITE_INSIDE_RE = re.compile(r"\\cite[a-zA-Z]*(?:\[[^\]]*\])?\{[^}]+\}")
 
 
 from _library_root import library_root_or_exit  # noqa: E402  (task 896)
@@ -115,7 +115,7 @@ def _filter_running_headers(pdf_text: str) -> str:
 
 def _snippet_from_body(body: str) -> str:
     """First 3-4 non-`\\cite{}` words from the body."""
-    cleaned = CITE_INSIDE_RE.sub("", body)
+    cleaned = strip_cite_commands(body)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     words = [w for w in re.findall(r"\b\w+\b", cleaned) if len(w) >= 3][:4]
     return " ".join(words)
@@ -124,10 +124,9 @@ def _snippet_from_body(body: str) -> str:
 def _snippet_from_cite(body: str) -> str | None:
     """If body is mostly `\\cite{}`, derive snippet from the first
     citekey: `wandell2011imagining` → `Wandell Imagining`."""
-    m = re.search(r"\\cite[a-zA-Z]*\{([^,}]+)", body)
-    if not m:
+    ck = next(iter_cited_keys(body), None)
+    if not ck:
         return None
-    ck = m.group(1).strip()
     surname_m = re.match(r"^([a-z]+)\d{4}", ck)
     title_m = re.search(r"\d{4}([a-z]+)$", ck)
     if not surname_m:
