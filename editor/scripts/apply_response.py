@@ -1098,6 +1098,15 @@ class _Txn:
         self._text: dict[Path, tuple[str, list, str]] = {}
         # task 1108: per JSON sidecar, rules re-applied to the in-pen value.
         self._post: dict[Path, list] = {}
+        # task 1870: what this txn's PRE-COMMIT terminal legs already did, so
+        # `_mutation_commit`'s generic close can tell "the caller's Task was
+        # answered by this very op" from "a stray second answer". `leg_closed`:
+        # ids of ai-requests rows a leg flipped terminal HERE (close_linked_request
+        # — Leg A; finalize_request — Leg C). `removed_flags`: per (panel, cardId)
+        # this txn removed, the card's `aiRequest` state at removal (FLAG_UP /
+        # FLAG_DOWN) — the flag a `virtual:<panel>:<id>` naming it would lower.
+        self.leg_closed: set[str] = set()
+        self.removed_flags: dict[tuple[str, str], str] = {}
 
     def jget(self, path: Path, default):
         if path not in self._loaded:
@@ -1180,6 +1189,7 @@ class _Txn:
         if not isinstance(state, dict) or not isinstance(state.get(hit.list_key), list):
             die(f"could not remove {card_id} from {hit.filename}: sidecar missing or malformed")
         cards = state[hit.list_key]
+        gone = [c for c in cards if isinstance(c, dict) and c.get("id") == card_id]
         kept = [c for c in cards if not (isinstance(c, dict) and c.get("id") == card_id)]
         removed = len(cards) - len(kept)
         if removed != 1:
@@ -1187,6 +1197,8 @@ class _Txn:
                 f"{'no such card' if removed == 0 else f'{removed} cards share the id'}")
         state[hit.list_key] = kept
         self.mark(path)
+        self.removed_flags[(hit.panel, card_id)] = (
+            FLAG_UP if gone[0].get("aiRequest") else FLAG_DOWN)
         return hit.panel
 
     def clear_source_flag(self, linked: dict):
@@ -1266,6 +1278,7 @@ class _Txn:
         req["closedBy"] = CLOSED_BY_LEAVE
         ar["requests"][idx] = req
         self.mark(ar_path)
+        self.leg_closed.add(str(request_id))
         return True
 
     def close_linked_request(self, linked: dict, *, result: str,
@@ -1327,6 +1340,8 @@ class _Txn:
             r["status"] = STATUS_COMPLETE
             r["result"] = result
             closed = True
+            if r.get("id"):
+                self.leg_closed.add(str(r["id"]))
         if closed:
             self.mark(ar_path)
         return closed
@@ -2799,6 +2814,16 @@ def _mutation_commit(
     is_virtual = is_virtual_request_id(rid)
     if is_virtual:
         linked = parse_virtual_request_id(rid)
+    elif rid and rid in txn.leg_closed:
+        # task 1870 (generalizing 1109): a pre-commit terminal leg of THIS op
+        # already closed the caller's own row — the op's close IS the answer,
+        # stamped by the leg (Leg A `auto-applied`; Leg C the provisional
+        # `rejected`). The generic close would see it terminal and refuse a
+        # landing that answers exactly the Task it names, or overwrite the
+        # leg's stamp. Only a row the leg flipped HERE qualifies: one already
+        # terminal before the op is skipped by the legs, so it still refuses
+        # below.
+        pass
     elif rid:
         ar_path = sidecar(doc, "ai-requests.json")
         ar = txn.jget(ar_path, None)
@@ -2836,7 +2861,13 @@ def _mutation_commit(
         # A MECHANICAL op on a virtual id whose source card is gone refuses
         # (task 942 — the same "would close nothing" rule as an unknown row
         # id above); accept/reject keep their tolerance for a stale pointer.
-        flag = txn.clear_source_flag(linked)
+        key = (linked.get("panel"), linked.get("cardId"))
+        # A card THIS txn removed (archive) is not in its sidecar any more, so
+        # clear_source_flag would read it as missing (task 942's refusal) —
+        # the removal carried its flag (the archive lowers it on the snapshot),
+        # so the flag the op lowers is the one it held at removal (task 1870).
+        flag = (txn.removed_flags[key] if key in txn.removed_flags
+                else txn.clear_source_flag(linked))
         if is_virtual and result is None and flag is None:
             _die_missing_source(rid, linked)
         if is_virtual and result is None and flag == FLAG_DOWN:
@@ -3091,14 +3122,13 @@ def cmd_archive(doc: Path, op: dict) -> dict:
     # ALWAYS through this door — also when the caller's own requestId names that
     # same row (task 1109): `_mutation_commit`'s generic close would write it
     # `auto-applied` with no provisional marker, so the Task read "applied" and a
-    # later restore → accept could never finalize it. That id is therefore passed
-    # OUT of the generic close below.
+    # later restore → accept could never finalize it. Legs A and C record what
+    # they closed on the txn (`txn.leg_closed`), and `_mutation_commit` treats a
+    # caller id among them as ANSWERED by this op (task 1870 — the generalized
+    # 1109 rule: also Leg A's row, real or `virtual:` id).
     origin = _leaving_proposal_origin(kind, original)
     if origin:
         txn.finalize_request(origin, result=RESULT_REJECTED)
-    commit_request_id = op.get("requestId")
-    if origin and commit_request_id == origin:
-        commit_request_id = None
     snippet = {
         "id": card_id,
         **_archive_title(original),
@@ -3115,7 +3145,7 @@ def cmd_archive(doc: Path, op: dict) -> dict:
     return _mutation_commit(
         doc, txn,
         summary=op.get("summary") or f"Archived {kind} {card_id}",
-        request_id=commit_request_id,
+        request_id=op.get("requestId"),
         extra={"op": "archive", "cardId": card_id, "originalPanel": panel},
     )
 
