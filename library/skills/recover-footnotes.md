@@ -391,7 +391,7 @@ and **not** a catalog warning: the footnotes ARE in `main.tex`, so nothing
 needs recovering. It deliberately does not reuse the
 `footnote-recovery-needed:` head, which has exactly one meaning — footnotes
 missing from `main.tex` (the DOCX-native case below) — and is the one
-§3d line deep-index step 5 persists. Re-running
+line from [deep-index.md](deep-index.md) §3d that its step 5 persists. Re-running
 deep-index does NOT re-do these — `[orphan fn N]` is the canonical
 form for approximate placements.
 
