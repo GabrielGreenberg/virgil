@@ -29,14 +29,10 @@ import sys
 from pathlib import Path
 
 from _tools import _atomic_write_text
+from _cite_vocab import cite_key_braces, iter_all_cite_commands
 
 
-CITE_FAMILY = (
-    "cite", "citet", "citep", "citealp", "citealt", "citeauthor",
-    "citeyear", "citeyearpar",
-)
 FOOTNOTE_OPEN_RE = re.compile(r"\\footnote\{")
-CITE_OPEN_RE = re.compile(rf"\\(?:{'|'.join(CITE_FAMILY)})(?:\[[^\]]*\])?\{{")
 
 
 def _matching_close(text: str, open_pos: int) -> int:
@@ -62,11 +58,10 @@ def find_nested_footnotes(text: str) -> list[tuple[int, int, int, int]]:
     `fn_open` is the position of `\\footnote{` and the footnote is
     fully inside the cite's brace argument."""
     out: list[tuple[int, int, int, int]] = []
-    for cm in CITE_OPEN_RE.finditer(text):
-        cite_open = cm.end() - 1  # the `{`
-        cite_close = _matching_close(text, cite_open)
-        if cite_close < 0:
-            continue
+    # Every key brace of every cite the shared vocabulary reads (task 1856):
+    # capitals, biblatex commands and each multi-cite unit included.
+    braces = [b for m in iter_all_cite_commands(text) for b in cite_key_braces(m)]
+    for cite_open, cite_close in braces:
         # Search for any \footnote{ that starts between cite_open+1 and
         # cite_close.
         for fm in FOOTNOTE_OPEN_RE.finditer(text, cite_open + 1, cite_close):

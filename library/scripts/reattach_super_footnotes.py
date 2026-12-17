@@ -35,6 +35,7 @@ from pathlib import Path
 from _refs_section import body_end as refs_body_end
 
 from _tools import _atomic_write_text
+from _cite_vocab import CITE_COMMAND_NAMES
 
 
 SUPER_MAP = {
@@ -48,11 +49,11 @@ LEAKED_SUPER_PARA_RE = re.compile(
 )
 SECTION_RE = re.compile(r"^\\section\{([^}]+)\}", re.M)
 PGMARK_LITERAL_RE = re.compile(r"\\pgmark(?:\[[a-z]+\])?\{\d+\}")
-PROTECTED_CMDS = frozenset({
-    "cite", "citet", "citep", "citealp", "citealt", "citeauthor",
-    "citeyear", "citeyearpar", "section", "subsection", "subsubsection",
-    "title", "author", "textbf", "textit", "emph", "ref", "label",
-    "pgmark",
+# Every cite spelling the shared vocabulary reads (task 1856) — never a
+# hand-typed natbib subset — plus this script's own non-cite commands.
+PROTECTED_CMDS = CITE_COMMAND_NAMES | frozenset({
+    "section", "subsection", "subsubsection", "title", "author", "textbf",
+    "textit", "emph", "ref", "label", "pgmark",
 })
 
 

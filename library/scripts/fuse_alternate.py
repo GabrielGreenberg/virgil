@@ -34,6 +34,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from _cite_vocab import strip_cite_commands  # noqa: E402
 from _tools import (
     _atomic_write_text,
     paper_folder,
@@ -271,10 +272,6 @@ def _first_body_prose(page, page_h: float) -> str:
 # ── strip-for-similarity transform ──────────────────────────────────────
 
 
-_CITE_RE = re.compile(
-    r"\\(?:cite|citet|citep|citealp|citealt|citeauthor|citeyear|citeyearpar)"
-    r"(?:\[[^\]]*\])?\{[^}]*\}"
-)
 _FOOTNOTE_RE = re.compile(r"\\footnote\{[^}]*\}")
 _PGMARK_STRIP_RE = re.compile(r"\\pgmark(?:\[[a-zA-Z]+\])?\{[^}]*\}")
 _VEXID_RE = re.compile(r"\\vexid\{[^}]*\}")
@@ -310,7 +307,7 @@ def _strip_for_match(line: str) -> str:
     textbf/textit/emph so similarity matching against PDF page-prose
     works on a deep-indexed main.tex. Heading lines keep their content
     but are returned via _SKIP_TARGET_ sentinel by the caller."""
-    s = _CITE_RE.sub("", line)
+    s = strip_cite_commands(line)  # the shared vocabulary (task 1856)
     s = _FOOTNOTE_RE.sub("", s)
     s = _PGMARK_STRIP_RE.sub("", s)
     s = _VEXID_RE.sub("", s)

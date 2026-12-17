@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 from _tools import _atomic_write_text
+from _cite_vocab import CITE_COMMAND_NAMES
 
 
 NOTES_SECTION_RE = re.compile(
@@ -52,10 +53,11 @@ NOTE_LINE_RE = re.compile(
     re.M | re.I,
 )
 PGMARK_LITERAL_RE = re.compile(r"\\pgmark(?:\[[a-z]+\])?\{\d+\}")
-PROTECTED_CMDS = frozenset({
-    "cite", "citet", "citep", "section", "subsection", "subsubsection",
-    "title", "author", "textbf", "textit", "emph", "ref", "label",
-    "pgmark", "footnote",
+# Every cite spelling the shared vocabulary reads (task 1856) — never a
+# hand-typed natbib subset — plus this script's own non-cite commands.
+PROTECTED_CMDS = CITE_COMMAND_NAMES | frozenset({
+    "section", "subsection", "subsubsection", "title", "author", "textbf",
+    "textit", "emph", "ref", "label", "pgmark", "footnote",
 })
 
 # Cap on per-note body size. Mirrors reattach_leaked_footnotes.py

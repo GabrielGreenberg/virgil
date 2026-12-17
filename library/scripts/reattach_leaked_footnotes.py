@@ -48,6 +48,7 @@ from typing import NamedTuple
 from _refs_section import body_end as refs_body_end
 
 from _tools import _atomic_write_text
+from _cite_vocab import CITE_COMMAND_NAMES
 
 
 # Paragraph-start leaked-footnote pattern. Matches either:
@@ -84,12 +85,12 @@ PGMARK_LITERAL_RE = re.compile(r"\\pgmark(?:\[[a-z]+\])?\{\d+\}")
 # Commands whose brace argument must never receive a footnote
 # insertion. Inserting `\footnote{}` inside `\cite{...}` or
 # `\section{...}` corrupts the LaTeX parse irreversibly.
-PROTECTED_CMD_PREFIXES = (
-    "cite", "citet", "citep", "citealp", "citealt", "citeauthor",
-    "citeyear", "citeyearpar", "section", "subsection", "subsubsection",
-    "title", "author", "textbf", "textit", "emph", "ref", "label",
-    "pgmark",
-)
+# Every cite spelling the shared vocabulary reads (task 1856) — never a
+# hand-typed natbib subset — plus this script's own non-cite commands.
+PROTECTED_CMD_PREFIXES = CITE_COMMAND_NAMES | frozenset({
+    "section", "subsection", "subsubsection", "title", "author", "textbf",
+    "textit", "emph", "ref", "label", "pgmark",
+})
 
 # Skip block contexts: math, footnote already-wrapped, command arg.
 SKIP_CONTEXTS = (r"\[", r"\(", r"\\footnote\{", r"\\section\{", r"\\subsection\{")

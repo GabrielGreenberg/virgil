@@ -42,6 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _tools import citekey_matches, suppression_categories_from_catalog  # noqa: E402
+from _cite_vocab import iter_cited_keys  # noqa: E402  (task 1856)
 from _refs_section import body_end, is_heading_line
 
 
@@ -195,8 +196,6 @@ FRONT_TOC_RE = re.compile(
 # Pgmark with optional `[low]` confidence.
 PGMARK_RE = re.compile(r"\\pgmark(?:\[([a-z]+)\])?\{(\d+)\}")
 
-# Cite call: \cite{key} (or any \cite-family command).
-CITE_RE = re.compile(r"\\cite(?:[a-z]*)?(?:\[[^\]]*\])?\{([^}]+)\}")
 
 # BibTeX entry key extraction.
 BIB_KEY_RE = re.compile(r"^@\w+\{([^,\s]+)", re.M)
@@ -427,14 +426,12 @@ def find_unresolved_cites(tex_text: str, bib_keys: set[str]) -> tuple[int, list[
     """Count \\cite{} calls whose keys are missing from references.bib."""
     missing: list[str] = []
     seen: set[str] = set()
-    for m in CITE_RE.finditer(tex_text):
-        for key in m.group(1).split(","):
-            key = key.strip()
-            if not key or key in seen:
-                continue
-            seen.add(key)
-            if key not in bib_keys:
-                missing.append(key)
+    for key in iter_cited_keys(tex_text):
+        if key in seen:
+            continue
+        seen.add(key)
+        if key not in bib_keys:
+            missing.append(key)
     return len(missing), missing[:3]
 
 
