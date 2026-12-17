@@ -120,11 +120,15 @@ author/year references.
 - `\glpreamble` — gloss preamble tier (free prose, ends with `//`).
 
 > **Stripped packages.** `\usepackage{linguex}` and `\usepackage{gb4e}`
-> are removed from the preamble during 3.h₂ — Virgil's parser
-> interprets `\ex` / `\pex` / `\begingl` directly without those
-> packages, and keeping them would cause the LaTeX preamble to load
-> macro definitions that conflict with the parser's expex
-> interpretation.
+> are removed from the preamble during 3.h₂ **only when the paper's
+> examples of that dialect were ALL converted to expex** (di-examples →
+> "A source package is stripped only by a CLEAN conversion"). The reason
+> is the one-package example family (`EXAMPLE_PACKAGE_FAMILY`, task
+> 543): expex, linguex and gb4e each define `\ex`, so a paper loads
+> exactly one, and a converted paper's injected expex cannot co-load with
+> its old package. A paper that cannot be fully converted keeps its
+> original package and blocks unchanged — Virgil models linguex natively
+> (task 355) and carries gb4e raw, so it still renders and compiles.
 
 ### Font policy (strip rule)
 
