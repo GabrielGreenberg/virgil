@@ -16,6 +16,14 @@
  * enough: plain typing shifts positions but cannot reorder a row against a
  * heading, so the snapshot's section filing stays right until the next
  * structural change, and its doc is self-consistent until then.
+ *
+ * TEXT is another matter (task 1873). Positions may lag safely; words shown to
+ * the user may not. So the snapshot is also re-read when the body text it
+ * DISPLAYS changes: a top-level heading's title (the section labels — keyed on
+ * those headings' own content, `useBlocksSettledRevision`) and, while a
+ * bibliography row is open, its citing sentences (on the doc's settle edge).
+ * Both re-reads happen at a typing pause, never per keystroke, and each takes
+ * a fresh pair — positions and text from ONE read.
  */
 
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -47,6 +55,17 @@ function rebase<T extends { pos: number }>(
     out.push(pos === t.pos ? t : { ...t, pos });
   }
   return out;
+}
+
+/** The uuids of the headings `topSections` labels — the shallowest level
+ *  present. Their titles are the text the section labels show, so their
+ *  content is what a label refresh keys on (task 1873). Reads the cached
+ *  structure; call at structural pace. */
+export function readSectionHeadingUuids(state: SnapshotState): string[] {
+  const { headings } = readDocStructure(state);
+  if (headings.length === 0) return [];
+  const top = Math.min(...headings.map((h) => h.level));
+  return headings.filter((h) => h.level === top).map((h) => h.uuid);
 }
 
 export function readReadingSnapshot(
