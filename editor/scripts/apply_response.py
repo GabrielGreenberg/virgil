@@ -3332,7 +3332,16 @@ def _short(s: str, n: int = 40) -> str:
 # a forward-compatible record, like OriginalAnchor).
 
 
-def _add_relationship(card: dict, rel: str, other_kind: str, other_id: str) -> None:
+def _add_relationship(card: dict, rel: str, other) -> None:
+    """Append a `rel` record on `card` pointing at the located card `other` (a
+    `CardHit`). The target's `ref.kind` is DERIVED here, from the hit, as the
+    spine `CardKind` (`spine_card_kind`) — never taken from the caller (task
+    1871): `card_kind` keeps the legacy `comment` for a Revisions comment, and a
+    link token must be one `linkCardSelector(kind, id)` can resolve."""
+    from card_by_id import spine_card_kind
+
+    other_id = other.card.get("id")
+    other_kind = spine_card_kind(other.panel, other.card)
     rels = card.get("relatedCards")
     if not isinstance(rels, list):
         rels = []
@@ -3448,8 +3457,8 @@ def cmd_link(doc: Path, op: dict) -> dict:
     card_b = txn.card_ref(hit_b.filename, hit_b.list_key, b_id)
     if card_a is None or card_b is None:
         die("a card vanished while opening the transaction")
-    _add_relationship(card_a, rel, kind_b, b_id)
-    _add_relationship(card_b, rel, kind_a, a_id)
+    _add_relationship(card_a, rel, hit_b)
+    _add_relationship(card_b, rel, hit_a)
     txn.mark(sidecar(doc, hit_a.filename))
     txn.mark(sidecar(doc, hit_b.filename))
 
