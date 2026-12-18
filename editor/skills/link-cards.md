@@ -51,7 +51,9 @@ is all-or-nothing), with the audit notification + version bump.
    ```
    It appends a record `{ id, kind, target:{type:"card", ref:{kind,id}},
    createdAt }` to **each** card's `relatedCards`, pointing at the other (so the
-   link is addressable from either end). Idempotent — re-linking the same pair +
+   link is addressable from either end). `ref.kind` is the target's SPINE
+   `CardKind`, derived by the script (`spine_card_kind` — a Revisions comment is
+   `revision-comment`, never the legacy `comment`); you never state it. Idempotent — re-linking the same pair +
    kind adds nothing. Prints `{ok, version, op:"link", cardAId, cardBId, kind}`.
 3. **To unlink (`--remove`)**, the same op with `"remove": true`:
    ```bash
