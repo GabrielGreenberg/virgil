@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, type ReactNode } from "react";
+import { memo, type MouseEvent, type ReactNode } from "react";
 import { activatableProps } from "@/lib/activatable-props";
 import { CloseIcon } from "@/components/icons/CloseIcon";
 import { FONT_MONO } from "@/lib/font-stacks";
@@ -48,7 +48,10 @@ export type InlineTabLabelProps = {
   title: string;
   monospace?: boolean;
   onActivate: (id: string) => void;
-  onClose?: (id: string) => void;
+  /** Closes the tab. Receives the × click so the owner can tell a KEYBOARD
+   *  close (which returns focus to a neighbour) from a pointer one (which
+   *  leaves focus alone) — task 2026-12-18-1874. */
+  onClose?: (id: string, e: MouseEvent<HTMLElement>) => void;
   /** Renames the tab (F2 on the focused tab — task 2026-12-08-1732). The
    *  owner decides what that means for an inactive tab (a doc tab activates,
    *  then opens its rename field). Omit for tabs that cannot be renamed. */
@@ -114,7 +117,7 @@ function InlineTabLabelImpl({
         <button
           onClick={(e) => {
             e.stopPropagation();
-            onClose(id);
+            onClose(id, e);
           }}
           // Revealed for the KEYBOARD as for the pointer (task
           // 2026-12-08-1732): focusing the tab or its × lifts the fade, so a

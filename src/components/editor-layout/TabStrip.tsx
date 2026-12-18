@@ -3,8 +3,10 @@
 import {
   memo,
   useCallback,
+  useLayoutEffect,
   useRef,
   type Dispatch,
+  type MouseEvent,
   type MutableRefObject,
   type ReactNode,
   type RefObject,
@@ -23,6 +25,12 @@ import { IconLibrary } from "./panel-icons";
 import { CloseIcon } from "@/components/icons/CloseIcon";
 import { ActiveBarTab } from "./ActiveBarTab";
 import { InlineTabLabel } from "./InlineTabLabel";
+import {
+  closeNeighbourKeys,
+  isKeyboardActivation,
+  isKeyboardRenameEnding,
+  useTabStripFocusEndings,
+} from "./tab-strip-focus-endings";
 import { InlineRenameInput } from "@/components/InlineRenameInput";
 import { TabPlusMenu } from "../TabPlusMenu";
 import { PaperDropIndicator } from "./PaperDropIndicator";
@@ -187,6 +195,49 @@ function TabStripImpl(props: TabStripProps) {
     tabCount: outerOrder.length,
   });
 
+  // ── Focus endings (task 2026-12-18-1874) ──────────────────────────────
+  // ONE rule for where focus goes when a tab gesture ends with focus inside
+  // the tab (tab-strip-focus-endings.ts): only on the keyboard's endings, to
+  // a tab that still exists, resolved after the close commits. Every close ×
+  // below goes through these wrappers; the rename field's ending names its
+  // channel.
+  const requestFocusReturn = useTabStripFocusEndings(tabStripRef, outerTabRefs);
+  const outerOrderRef = useRef(outerOrder);
+  useLayoutEffect(() => {
+    outerOrderRef.current = outerOrder;
+  }, [outerOrder]);
+  const noteClose = useCallback(
+    (key: string, e: MouseEvent<HTMLElement>) => {
+      if (!isKeyboardActivation(e)) return;
+      requestFocusReturn({
+        gone: key,
+        focus: closeNeighbourKeys(outerOrderRef.current, key),
+      });
+    },
+    [requestFocusReturn],
+  );
+  const closeDocTab = useCallback(
+    (id: string, e: MouseEvent<HTMLElement>) => {
+      noteClose(id, e);
+      onCloseDoc(id);
+    },
+    [noteClose, onCloseDoc],
+  );
+  const closePaperTab = useCallback(
+    (citekey: string, e: MouseEvent<HTMLElement>) => {
+      noteClose(OUTER_PAPER_PREFIX + citekey, e);
+      onClosePaper(citekey);
+    },
+    [noteClose, onClosePaper],
+  );
+  const closeLibraryTab = useCallback(
+    (libId: string, e: MouseEvent<HTMLElement>) => {
+      noteClose(OUTER_LIBRARY_PREFIX + libId, e);
+      onCloseLibraryOuter(libId);
+    },
+    [noteClose, onCloseLibraryOuter],
+  );
+
   // F2 on an INACTIVE doc tab: activate it, then open its rename field — the
   // field lives on the active tile, the one place rename has ever rendered.
   const onRenameInactiveDoc = useCallback(
@@ -277,7 +328,7 @@ function TabStripImpl(props: TabStripProps) {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  onClosePaper(citekey);
+                  closePaperTab(citekey, e);
                 }}
                 className="topbarbtn topbarbtn-icon"
                 {...iconHint({ label: "Close tab" })}
@@ -307,7 +358,7 @@ function TabStripImpl(props: TabStripProps) {
               title={citekey}
               monospace
               onActivate={onActivatePaper}
-              onClose={onClosePaper}
+              onClose={closePaperTab}
             />
           </div>,
         );
@@ -386,7 +437,7 @@ function TabStripImpl(props: TabStripProps) {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  onCloseLibraryOuter(libId);
+                  closeLibraryTab(libId, e);
                 }}
                 className="topbarbtn topbarbtn-icon"
                 {...iconHint({ label: "Close tab" })}
@@ -414,7 +465,7 @@ function TabStripImpl(props: TabStripProps) {
               label={label}
               title={label}
               onActivate={onActivateLibraryOuter}
-              onClose={onCloseLibraryOuter}
+              onClose={closeLibraryTab}
             />
           </div>,
         );
@@ -446,7 +497,6 @@ function TabStripImpl(props: TabStripProps) {
             // The keyboard door to the same rename the label's double-click
             // opens (task 2026-12-08-1732).
             onRename={() => setEditingTabId(doc.id)}
-            editing={isEditing}
           >
             {isEditing ? (
               <InlineRenameInput
@@ -455,7 +505,14 @@ function TabStripImpl(props: TabStripProps) {
                 minChars={8}
                 aria-label="Document name"
                 onRename={(next) => onRenameDoc(doc.id, next)}
-                onClose={() => setEditingTabId(null)}
+                onClose={(ending) => {
+                  // Enter/Escape return focus to the tile the rename began
+                  // on; a blur ending leaves it where the user sent it.
+                  if (isKeyboardRenameEnding(ending)) {
+                    requestFocusReturn({ focus: [doc.id] });
+                  }
+                  setEditingTabId(null);
+                }}
                 // The same cap the label it replaces carries: `size` grows the
                 // input with the typed name, and past the strip's clip the
                 // user would be typing blind with no scroll to follow them.
@@ -485,7 +542,7 @@ function TabStripImpl(props: TabStripProps) {
               </span>
             )}
             <button
-              onClick={(e) => { e.stopPropagation(); onCloseDoc(doc.id); }}
+              onClick={(e) => { e.stopPropagation(); closeDocTab(doc.id, e); }}
               className="topbarbtn topbarbtn-icon"
               {...iconHint({ label: "Close tab" })}
             >
@@ -510,7 +567,7 @@ function TabStripImpl(props: TabStripProps) {
             label={displayName}
             title={displayName}
             onActivate={onActivateDoc}
-            onClose={onCloseDoc}
+            onClose={closeDocTab}
             onRename={onRenameInactiveDoc}
           />
         </div>,

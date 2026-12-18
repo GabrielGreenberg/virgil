@@ -63,13 +63,22 @@ import { useViewLifetime } from "@/hooks/useViewLifetime";
 import { useFieldEditSession } from "@/lib/field-edit-session";
 import { isCommitEnter, isCancelEscape } from "@/lib/key-intent";
 
+/** Which channel ended the session ("Escape means cancel": the endings are
+ *  separate channels). `enter` commits, `escape` cancels, `blur` commits on
+ *  focus leaving (the user chose where focus goes), `teardown` cancels on an
+ *  unmount nobody asked the field for. An owner that returns focus after an
+ *  ending does so only on the keyboard's endings (`enter` / `escape`) —
+ *  task 2026-12-18-1874. */
+export type RenameEnding = "enter" | "escape" | "blur" | "teardown";
+
 export interface InlineRenameInputProps {
   /** The current name; seeds the draft and is the no-op baseline. */
   initialValue: string;
   /** Called with the normalized new name, only when it differs. */
   onRename: (next: string) => void;
-  /** Called once on every ending — commit, no-op commit, or cancel. */
-  onClose: () => void;
+  /** Called once on every ending — commit, no-op commit, or cancel — with
+   *  the channel that ended it. */
+  onClose: (ending: RenameEnding) => void;
   /** What an empty draft means. Omitted → an empty draft renames nothing. */
   emptyValue?: string;
   /** Commit the draft as typed rather than trimmed (see the commit rule). */
@@ -143,16 +152,16 @@ export function InlineRenameInput({
   // exit animation, a deferred state flush). Neither can rename twice, nor
   // rename after a cancel.
   const ended = useRef(false);
-  const close = () => {
+  const close = (ending: RenameEnding) => {
     if (ended.current) return;
     ended.current = true;
-    onClose();
+    onClose(ending);
   };
-  const finish = () => {
+  const finish = (ending: RenameEnding) => {
     if (ended.current) return;
     const next = normalizeRename(draft, initialValue, emptyValue, preserveWhitespace);
     if (next !== null) onRename(next);
-    close();
+    close(ending);
   };
 
   // The unmount ending. Its check is deferred one microtask because a
@@ -172,7 +181,7 @@ export function InlineRenameInput({
       lifetime.onDispose(() => {
         queueMicrotask(() => {
           if (!lifetime.disposed) return;
-          session.cancel(null, () => closeRef.current());
+          session.cancel(null, () => closeRef.current("teardown"));
         });
       }),
     [lifetime, session],
@@ -185,14 +194,14 @@ export function InlineRenameInput({
       value={draft}
       aria-label={ariaLabel}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => session.commit(finish)}
+      onBlur={() => session.commit(() => finish("blur"))}
       onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
         if (isCommitEnter(e)) {
           e.preventDefault();
-          session.commitAndBlur(e.currentTarget, finish);
+          session.commitAndBlur(e.currentTarget, () => finish("enter"));
         } else if (isCancelEscape(e)) {
           e.preventDefault();
-          session.cancel(e.currentTarget, close);
+          session.cancel(e.currentTarget, () => close("escape"));
         }
       }}
       // A click or double-click inside the box edits the text; it must not
