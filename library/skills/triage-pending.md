@@ -239,6 +239,12 @@ directory).
      emits a `triage-needs-chapter-info` notification (a record only —
      nothing in the app prompts for the chapter info, so list these files
      in your reply and say what to supply; see `/library/triage-pdf`'s reply format)
+   - **a key held by a work it cannot confirm** (task 1785) → parks the file
+     in `unsorted/_pending/` as `key-held-unconfirmed` with a
+     `triage-key-held-unconfirmed` notification naming `heldBy` — ask the
+     user "same work as `<heldBy>`?" and resume it with
+     `--holder-ruling same|distinct` (the re-entry door, `/library/triage-pdf`'s
+     reply format; no hand move)
    - **variant-copy** + `existingCitekey` → archives under
      `papers/<existingCitekey>/variants/<filename>`, no new bib entry
    - **bib-only** → upserts the entry into `master.bib` with its
@@ -292,9 +298,11 @@ directory).
      is already held), `triage-bib-imported`,
      `triage-bib-folded-duplicate`, `triage-bib-ignored-<state>` (the
      ignored kind names the SETTLED state that won — `authenticated`,
-     `manuscript` or `canonical`), and the three that park a file
+     `manuscript` or `canonical`), and the four that park a file
      (`triage-needs-title`, `triage-needs-metadata`,
-     `triage-needs-chapter-info`; a park never replaces an earlier
+     `triage-needs-chapter-info`, `triage-key-held-unconfirmed`; each
+     records the parked `row`, which `--resume <parkedAs>` re-applies — see
+     `/library/triage-pdf`'s reply format for the one re-entry door; a park never replaces an earlier
      same-named drop — it lands as `name (2).ext` and the notification's
      `parkedAs` names where it went). Three are per SOURCE FILE, emitted in
      a post-loop after every row of that file is applied:
@@ -338,6 +346,12 @@ Three blocks:
 2. The per-row output from `triage_apply.py` (one line per file)
 3. A final line from apply's own per-status counts (its `Done. N rows: …`
    line): `Triaged N files: <triaged> queued (index or reindex), <archived> archived (lower format kept, nothing queued), <variant> kept as variants, <handbooks> need chapter info, <skipped> skipped.` — plus any other status apply counted, by its own name.
+
+Every PARKED row (`key-held-unconfirmed`, `needs-chapter-info`,
+`needs-title`, `needs-metadata`) is a question for the user — list each with
+its `parkedAs` and the one question it asks (for `key-held-unconfirmed`: "is
+`<filename>` the same work as `<heldBy>`?"), and say how its answer is
+applied (`/library/triage-pdf`'s reply format: the re-entry door).
 
 If anything went wrong in apply, paste the relevant error message and stop —
 do not try to manually re-run portions; rerun `triage_apply.py` after

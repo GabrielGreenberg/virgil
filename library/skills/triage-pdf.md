@@ -285,8 +285,9 @@ every other pending drop too):
      drop down the one ladder (`_citekey_mint.settle_key`) and it lands as a
      new paper; a holder it cannot confirm either way parks the drop in
      `unsorted/_pending/` as `key-held-unconfirmed` with a
-     `triage-key-held-unconfirmed` notification — set `proposedCitekey` to
-     the held key (same work) or a new one (different work) and re-apply.
+     `triage-key-held-unconfirmed` notification (`heldBy` names the key);
+     the user answers "same work or not?" and you resume it through the
+     re-entry door under **Reply format** with `--holder-ruling`.
      The engine flags such a row `citekey-exists`, with a note saying which
      way apply will read it. When the drop's key is NEW but the same work is
      held under a different key, apply's work-identity guard flags
@@ -349,19 +350,43 @@ printed when it is not `triaged` (archived, parked, refused, unqueued).
 If the citekey is uncertain (multiple plausible candidates), pick one and note
 the alternatives in your reply.
 
-**A `needs-chapter-info` park** — name the parked file (apply's `parkedAs`)
-and ask the user for the chapter title, chapter author(s) and page range, then
-to move that file back from `_pending/` into `unsorted/` and re-run
-`/library/triage-pdf <name>` with that context, where `<name>` is the
-basename of `parkedAs` (a library-relative path) — which differs from the
-original `<filename>` when the park had to de-collide it.
-Nothing in the app prompts for this yet — the `triage-needs-chapter-info`
-notification is a record, not a form — so your reply is the only place the
-user learns what to supply. A hand move files no queue request (only the app's
-drop, `dropUnsortedSource` in `library/lib/queue.ts`, files one), and none is
-needed: `triage_apply.py`'s `claim_triage_request` treats a hand-dropped file
-as "nothing claimable" and triages it all the same, while the old request was
-already retired by the park.
+**A park is a question for the user** — nothing in the app prompts for any
+of these (the notifications are records, not forms), so your reply is the only
+place the user learns what to answer. Name the parked file (apply's
+`parkedAs`) and ask the ONE question its status asks:
+
+- **`key-held-unconfirmed`** — "Is `<filename>` the same work as
+  `<heldBy>`?" (show both titles). Then resume with
+  `--holder-ruling same` or `distinct`.
+- **`needs-chapter-info`** — the chapter title, chapter author(s) and page
+  range. Then resume with a row carrying those fields, `parkedAs`, and no
+  `whole-handbook` flag (start from the notification's `row`).
+- **`needs-title`** / **`needs-metadata`** — the title (or the citekey /
+  year the file did not show). Resume the same way.
+
+**Resuming a parked drop — the one re-entry door** (task 1875). Every park
+(`needs-chapter-info`, `needs-title`, `needs-metadata`, `key-held-unconfirmed`)
+names where the file went (apply's `parkedAs`, a library-relative path under
+`unsorted/_pending/` or `unsorted/_needs-metadata/`) and records the row it
+parked on its notification. Nothing is moved by hand: a row carrying
+`"parkedAs": "<that path>"` is applied FROM the park. Two ways in:
+
+```bash
+# re-apply the recorded row (a key-held-unconfirmed park: add the user's ruling)
+python3 .virgil/scripts/library/triage_apply.py --resume <parkedAs> [--holder-ruling same|distinct]
+# or apply a row you wrote/edited (e.g. the chapter's fields), carrying parkedAs
+python3 .virgil/scripts/library/triage_apply.py --input <runDir>/resume.jsonl
+```
+
+`--holder-ruling same` lands the drop under the held key (then the supersede
+rules decide: fill a gap, `reindex` a higher format, archive a lower one,
+refuse a same-format collision); `distinct` re-keys it down the ladder as a new
+work; no ruling parks it again, in place. A ruling answers only the question
+the park asked — it never overrides a holder the evidence already settled.
+
+The park already retired the drop's triage request, and a resume files none:
+`claim_triage_request` finds nothing claimable and the row applies all the
+same.
 
 **A `.bib` drop** — report apply's per-entry lines and its per-file
 `triage-bib-summary`. What each entry became, and when the source `.bib` is

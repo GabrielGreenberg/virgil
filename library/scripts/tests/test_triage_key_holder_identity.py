@@ -223,6 +223,122 @@ def test_same_batch_second_work_on_one_key_is_rekeyed(tmp_path):
     _check((library / "papers/smith2001unrelated/smith2001unrelated.docx").exists(), proc.stdout)
 
 
+# ── the park's re-entry door (task 1875) ──────────────────────────────
+#
+# A `key-held-unconfirmed` park asks ONE question — is this drop the held
+# key's work? — and the answer must have a channel: `holderRuling` on the row
+# (or `--resume <parkedAs> --holder-ruling …`), applied FROM the park path, no
+# hand `mv`. Before 1875 "same work" could not be expressed (re-proposing the
+# held key re-asked the same undecidable question and re-parked) and re-apply
+# could not see the parked file (`skipped: source missing`).
+
+UNCERTAIN_TITLE = "Theory of Mind"
+HELD_TITLE = "Theory of Mind and Action"
+
+
+def _park_uncertain(library: Path) -> str:
+    _hold(library, KEY, "pdf", HELD_TITLE)
+    _drop(library, "b.docx")
+    proc = _apply(library, [_row("b.docx", UNCERTAIN_TITLE)])
+    _check("[key-held-unconfirmed]" in proc.stdout, proc.stdout)
+    item = next(i for i in _inbox(library) if i.get("kind") == "triage-key-held-unconfirmed")
+    _check(item.get("row", {}).get("proposedCitekey") == KEY, "the park must record its row")
+    return item["parkedAs"]
+
+
+def _resume(library: Path, parked: str, *extra: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(APPLY), "--library", ".", "--resume", parked, *extra],
+        cwd=str(library), capture_output=True, text=True,
+    )
+
+
+def test_ruling_same_lands_the_parked_drop_under_the_held_key(tmp_path):
+    library = _init_library(tmp_path)
+    parked = _park_uncertain(library)
+    _check(parked == "unsorted/_pending/b.docx", parked)
+    proc = _resume(library, parked, "--holder-ruling", "same")
+    _check(proc.returncode == 0, proc.stdout + proc.stderr)
+    _check((library / "papers" / KEY / f"{KEY}.docx").exists(), proc.stdout)
+    _check(not (library / parked).exists(), "the parked file must leave _pending/")
+    _check(_queued_kind(library, KEY) == "reindex", "docx outranks the held pdf: " + proc.stdout)
+    _check("ruled same" in proc.stdout, proc.stdout)
+
+
+def test_ruling_distinct_rekeys_the_parked_drop(tmp_path):
+    library = _init_library(tmp_path)
+    parked = _park_uncertain(library)
+    row = {**_row("b.docx", UNCERTAIN_TITLE), "parkedAs": parked, "holderRuling": "distinct"}
+    proc = _apply(library, [row])
+    _check(proc.returncode == 0, proc.stdout + proc.stderr)
+    _check(sorted(p.name for p in (library / "papers" / KEY).iterdir()) == [f"{KEY}.pdf"],
+           "a distinct work may not touch the held folder: " + proc.stdout)
+    landed = [p for p in (library / "papers").glob("*/*.docx")]
+    _check(len(landed) == 1 and landed[0].parent.name != KEY, proc.stdout)
+    _check("re-keyed from" in proc.stdout, proc.stdout)
+
+
+def test_no_ruling_parks_again_in_place(tmp_path):
+    library = _init_library(tmp_path)
+    parked = _park_uncertain(library)
+    proc = _resume(library, parked)
+    _check("[key-held-unconfirmed]" in proc.stdout, proc.stdout)
+    _check(sorted(p.name for p in (library / "unsorted/_pending").iterdir()) == ["b.docx"],
+           "a re-park must stay where it is, not de-collide against itself")
+    _check(_queued_kind(library, KEY) is None, proc.stdout)
+
+
+def test_reapply_without_parked_as_names_the_door(tmp_path):
+    library = _init_library(tmp_path)
+    parked = _park_uncertain(library)
+    proc = _apply(library, [{**_row("b.docx", UNCERTAIN_TITLE), "holderRuling": "same"}])
+    _check("source missing" in proc.stdout and f'"parkedAs": "{parked}"' in proc.stdout, proc.stdout)
+
+
+def test_parked_as_outside_a_park_folder_is_refused(tmp_path):
+    library = _init_library(tmp_path)
+    _hold(library, KEY, "pdf", HELD_TITLE)
+    for bad in ("papers/smith2001theory/smith2001theory.pdf", "unsorted/_pending/../../master.bib"):
+        proc = _apply(library, [{**_row("x.pdf", UNCERTAIN_TITLE), "parkedAs": bad}])
+        _check(proc.returncode == 1 and "[error]" in proc.stdout, proc.stdout)
+    _check((library / "papers" / KEY / f"{KEY}.pdf").exists(), "nothing may move")
+
+
+def test_unknown_ruling_is_refused_before_any_move(tmp_path):
+    library = _init_library(tmp_path)
+    parked = _park_uncertain(library)
+    row = {**_row("b.docx", UNCERTAIN_TITLE), "parkedAs": parked, "holderRuling": "yes"}
+    proc = _apply(library, [row])
+    _check(proc.returncode == 1 and "[error]" in proc.stdout, proc.stdout)
+    _check((library / parked).exists(), proc.stdout)
+
+
+def test_ruling_never_overrides_a_settled_answer(tmp_path):
+    # A provably different holder stays different whatever the row says.
+    library = _init_library(tmp_path)
+    _hold(library, KEY, "pdf", TITLE_A)
+    _drop(library, "b.docx")
+    proc = _apply(library, [{**_row("b.docx", TITLE_B), "holderRuling": "same"}])
+    _check(not (library / "papers" / KEY / f"{KEY}.docx").exists(), proc.stdout)
+    _check("holderRuling unused" in proc.stdout, proc.stdout)
+
+
+def test_every_park_records_its_row_for_resume(tmp_path):
+    library = _init_library(tmp_path)
+    _drop(library, "h.pdf")
+    _drop(library, "t.pdf")
+    rows = [
+        {**_row("h.pdf", "Handbook"), "flags": ["whole-handbook"]},
+        {**_row("t.pdf", ""), "proposedFields": {"year": "2001"}},
+    ]
+    _apply(library, rows)
+    parks = [i for i in _inbox(library) if i.get("kind") in (
+        "triage-needs-chapter-info", "triage-needs-title", "triage-needs-metadata")]
+    _check(len(parks) == 2, parks)
+    for item in parks:
+        _check(item["row"]["parkedAs"] == item["parkedAs"], item)
+
+
 # ── batch: the reviewer sees the collision ─────────────────────────────
 
 
