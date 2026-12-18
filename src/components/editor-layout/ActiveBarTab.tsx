@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { describedHint } from "@/components/Hint";
 import { SEGMENT_ON } from "@/components/SegmentedToggle";
 import { activatableProps } from "@/lib/activatable-props";
@@ -21,10 +21,6 @@ type Props = {
    *  F2 — and Enter/Space, since activating the tab you are already on has
    *  nothing else to do — rename it (task 2026-12-08-1732). */
   onRename?: () => void;
-  /** True while the rename field is mounted. When it unmounts with focus
-   *  orphaned on `<body>`, focus returns to this tile, so a keyboard rename
-   *  ends where it began. */
-  editing?: boolean;
   /** Tab content (icon, label, close button). Width is layout-owned. */
   children: ReactNode;
 };
@@ -40,18 +36,10 @@ type Props = {
  * (`role="tab"`/`aria-selected` is ruled out by the role-button census — the
  * inactive tabs are `button`s.)
  */
-function ActiveBarTabImpl({ title, label, onRename, editing, children }: Props) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const wasEditing = useRef(false);
-  useEffect(() => {
-    const ended = wasEditing.current && !editing;
-    wasEditing.current = !!editing;
-    if (!ended) return;
-    const el = ref.current;
-    if (!el || !onRename) return;
-    const active = el.ownerDocument.activeElement;
-    if (active === null || active === el.ownerDocument.body) el.focus();
-  }, [editing, onRename]);
+function ActiveBarTabImpl({ title, label, onRename, children }: Props) {
+  // Where focus goes when a rename ENDS is not this tile's call: the strip's
+  // one ending rule (tab-strip-focus-endings.ts) returns it here on the
+  // keyboard's endings only — a blur ending is the user choosing a target.
 
   const control = onRename
     ? {
@@ -77,7 +65,6 @@ function ActiveBarTabImpl({ title, label, onRename, editing, children }: Props) 
 
   return (
     <div
-      ref={ref}
       aria-current="page"
       aria-label={label}
       {...control}

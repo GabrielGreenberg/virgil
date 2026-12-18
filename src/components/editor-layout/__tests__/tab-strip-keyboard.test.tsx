@@ -13,8 +13,8 @@
  *      ruled out by the role-button census).
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
-import { useRef } from "react";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { useRef, useState } from "react";
+import { act, render, screen, cleanup, fireEvent } from "@testing-library/react";
 
 vi.mock("@/lib/storage", () => ({
   isDevStorage: true,
@@ -169,11 +169,100 @@ describe("tab-strip keyboard parity", () => {
     expect(setEditingTabId).toHaveBeenLastCalledWith("a");
   });
 
-  it("closing the rename field returns focus to the tile it began on", () => {
-    const { rerender } = render(<Harness editingTabId="a" />);
-    expect(document.activeElement?.tagName).toBe("INPUT");
-    // The field unmounts; jsdom drops focus to <body>.
-    rerender(<Harness editingTabId={null} />);
+});
+
+/**
+ * FOCUS ENDINGS (task 2026-12-18-1874): one rule for where focus goes when a
+ * tab gesture ends with focus inside the tab — only on the keyboard's
+ * endings, to a tab that still exists, resolved after the close commits.
+ */
+const DOCS3 = [mkDoc("a", "Alpha"), mkDoc("b", "Beta"), mkDoc("c", "Gamma")];
+
+/** A strip that really closes and renames: the owner's state, not mocks. */
+function Live({ initialEditing = null }: { initialEditing?: string | null }) {
+  const [order, setOrder] = useState(DOCS3.map((d) => d.id));
+  const [editing, setEditing] = useState<string | null>(initialEditing);
+  const docs = DOCS3.filter((d) => order.includes(d.id));
+  return (
+    <Harness
+      docs={docs}
+      openTabIds={order}
+      outerOrder={order}
+      currentDocId={order.includes("a") ? "a" : (order[0] ?? null)}
+      editingTabId={editing}
+      setEditingTabId={setEditing}
+      onCloseDoc={(id) => setOrder((o) => o.filter((x) => x !== id))}
+    />
+  );
+}
+
+const tabNamed = (name: string) => screen.getByRole("button", { name: `${name}: main.tex` });
+const closeOf = (tab: HTMLElement) => tab.querySelector("button")!;
+/** Enter/Space on a `<button>` synthesizes a click with `detail: 0`; jsdom
+ *  has no native button keyboard activation, so the contract is asserted on
+ *  the click it produces. A pointer click counts its presses (`detail ≥ 1`). */
+const keyboardClose = (tab: HTMLElement) => {
+  const x = closeOf(tab);
+  x.focus();
+  fireEvent.click(x, { detail: 0 });
+};
+
+describe("tab-strip focus endings", () => {
+  it("a keyboard close of a middle tab lands focus on its next neighbour, not <body>", () => {
+    render(<Live />);
+    keyboardClose(tabNamed("Beta"));
+    expect(screen.queryByRole("button", { name: "Beta: main.tex" })).toBeNull();
+    expect(document.activeElement).toBe(tabNamed("Gamma"));
+  });
+
+  it("a keyboard close of the last tab falls back to its previous neighbour", () => {
+    render(<Live />);
+    keyboardClose(tabNamed("Gamma"));
+    expect(document.activeElement).toBe(tabNamed("Beta"));
+  });
+
+  it("a keyboard close of the active tab lands on a surviving tab's keyboard stop", () => {
+    render(<Live />);
+    keyboardClose(activeTab()!);
+    // "b" is now the active tile (a keyboard stop of its own).
     expect(document.activeElement).toBe(activeTab());
+    expect(activeTab()?.getAttribute("aria-label")).toBe("Beta: main.tex");
+  });
+
+  it("a POINTER close does not move focus", () => {
+    render(<Live />);
+    const spy = vi.spyOn(HTMLElement.prototype, "focus");
+    fireEvent.click(closeOf(tabNamed("Beta")), { detail: 1 });
+    expect(screen.queryByRole("button", { name: "Beta: main.tex" })).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("Enter ends the rename with focus back on the tile it began on", () => {
+    render(<Live initialEditing="a" />);
+    const input = document.activeElement as HTMLInputElement;
+    expect(input.tagName).toBe("INPUT");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(document.querySelector("input")).toBeNull();
+    expect(document.activeElement).toBe(activeTab());
+  });
+
+  it("Escape ends the rename with focus back on the tile it began on", () => {
+    render(<Live initialEditing="a" />);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.querySelector("input")).toBeNull();
+    expect(document.activeElement).toBe(activeTab());
+  });
+
+  it("a BLUR-ended rename never calls focus() on the tile", () => {
+    render(<Live initialEditing="a" />);
+    const input = document.activeElement as HTMLInputElement;
+    const tile = activeTab()!;
+    const spy = vi.spyOn(tile, "focus");
+    // The user clicks elsewhere: focus leaves the field (jsdom reports
+    // <body> — the very window in which the old rule pulled focus back).
+    act(() => input.blur());
+    expect(document.querySelector("input")).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
   });
 });
