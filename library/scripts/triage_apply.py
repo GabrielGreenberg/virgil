@@ -21,6 +21,13 @@ as `failed` when it is still there. The executor closes the request the app
 opened, so the follow-up drain never routes a moved file to
 `/library/triage-pdf`.
 
+A PARKED drop (in `unsorted/_pending/` or `unsorted/_needs-metadata/`) re-enters
+through ONE door (task 1875): a row naming the park's `parkedAs` path is applied
+from there, no hand `mv`; every park's notification records the `row` it parked,
+and `--resume <parkedAs>` re-applies that recorded row. A `key-held-unconfirmed`
+park is resolved by the row's `holderRuling` (`same` / `distinct`, about
+`heldBy`) — the reviewer's answer to the one question the park asked.
+
 Bumps catalog-version.txt once at the end so the frontend re-renders. Designed
 to be idempotent on the queue side — a pending request of the same kind is left
 alone, a stale `.done` is retired, and a refused write is reported per row.
@@ -35,6 +42,7 @@ printed by `--print-failure-statuses`.
 
 Usage:
   python3 triage_apply.py --input triage.jsonl [--library ~/Virgil-Library]
+  python3 triage_apply.py --resume unsorted/_pending/x.pdf [--holder-ruling same|distinct]
   python3 triage_batch.py | python3 triage_apply.py
 """
 
@@ -728,11 +736,101 @@ def apply_bib_row(
 def _park(src: Path, dst_dir: Path, library: Path) -> tuple[str, str]:
     """Move a source file into a holding folder without replacing a same-named
     earlier drop (task 619). Returns (library-relative landed path, a summary
-    note naming the landed file when it had to be renamed)."""
+    note naming the landed file when it had to be renamed).
+
+    A RESUMED drop (task 1875) that parks again is already in `dst_dir`: it
+    stays where it is, rather than being de-collided against itself."""
+    if src.parent.resolve() == Path(dst_dir).resolve():
+        return src.relative_to(library).as_posix(), ""
     dest = safe_move(src, dst_dir)
     rel = dest.relative_to(library).as_posix()
     note = f" as {dest.name}" if dest.name != src.name else ""
     return rel, note
+
+
+# ── The re-entry door for a parked drop (task 1875) ─────────────────────
+#
+# Every park moves the source out of `unsorted/` into one of these holding
+# folders and names where it went (`parkedAs`, library-relative). A row that
+# carries that `parkedAs` is applied FROM there — the one way back in, for
+# every park kind; no skill hand-describes an `mv` dance of its own.
+PARK_DIRS: tuple[str, ...] = ("unsorted/_pending", "unsorted/_needs-metadata")
+
+# The reviewer's answer to a `key-held-unconfirmed` park's one question — is
+# this drop the work `heldBy` holds? — carried on the row as `holderRuling`.
+HOLDER_RULINGS: tuple[str, ...] = ("same", "distinct")
+
+
+def _park_path_problem(parked_as: str) -> str | None:
+    """Why `parked_as` is not a path the re-entry door accepts (None = it is):
+    exactly `<PARK_DIR>/<one file name>`, nothing that climbs out."""
+    from pathlib import PurePosixPath
+
+    rel = PurePosixPath(parked_as)
+    if rel.is_absolute() or ".." in rel.parts or len(rel.parts) != 3:
+        return f"not of the form <park folder>/<file> (one of {', '.join(PARK_DIRS)})"
+    if rel.parent.as_posix() not in PARK_DIRS:
+        return f"{rel.parent.as_posix()}/ is not a park folder ({', '.join(PARK_DIRS)})"
+    return None
+
+
+def _source_of(row: dict[str, Any], library: Path) -> tuple[Path | None, str | None]:
+    """Where this row's source file is: its `parkedAs` park path when the row
+    resumes a park, else `unsorted/<filename>`. Returns `(path, refusal)` —
+    a refusal is a `parkedAs` the door does not accept."""
+    parked_as = (row.get("parkedAs") or "").strip()
+    if parked_as:
+        problem = _park_path_problem(parked_as)
+        if problem:
+            return None, f"parkedAs {parked_as!r} {problem}"
+        return library / parked_as, None
+    return library / "unsorted" / (row.get("filename") or ""), None
+
+
+def _missing_source_summary(row: dict[str, Any], library: Path) -> str:
+    """`source missing`, plus where a park left it when it is there — so a
+    re-apply that forgot `parkedAs` is told the door, not left guessing."""
+    filename = row.get("filename", "")
+    if row.get("parkedAs"):
+        return f"{filename}: source missing (nothing at {row['parkedAs']})"
+    for d in PARK_DIRS:
+        if filename and (library / d / filename).exists():
+            return (f"{filename}: source missing from unsorted/ — it is parked at "
+                    f"{d}/{filename}; add \"parkedAs\": \"{d}/{filename}\" to the row to resume it")
+    return f"{filename}: source missing"
+
+
+def _parked_row(row: dict[str, Any], parked: str) -> dict[str, Any]:
+    """The row a park records in its notification: what a resume re-applies,
+    pointed at where the file now sits (a stale ruling is not carried)."""
+    out = {k: v for k, v in row.items() if k not in ("holderRuling",)}
+    out["parkedAs"] = parked
+    return out
+
+
+def parked_row_from_inbox(library: Path, parked_as: str) -> dict[str, Any] | None:
+    """The newest park notification's recorded `row` for `parked_as`, with
+    the park's `heldBy` carried onto it (None when the inbox holds none — it
+    is a 200-item ring buffer, so an old park's record can have rotated out)."""
+    from _tools import read_json_state, StateFileUnreadable
+
+    inbox_path = library / ".virgil" / "notifications" / "inbox.json"
+    try:
+        data = read_json_state(inbox_path, lambda: {"items": []}, shape={"items": list})
+    except StateFileUnreadable:
+        return None
+    for item in reversed(data.get("items", [])):
+        if not isinstance(item, dict) or item.get("parkedAs") != parked_as:
+            continue
+        row = item.get("row")
+        if not isinstance(row, dict):
+            continue
+        row = dict(row)
+        row["parkedAs"] = parked_as
+        if item.get("heldBy"):
+            row["heldBy"] = item["heldBy"]
+        return row
+    return None
 
 
 def _key_holders(library: Path):
@@ -769,13 +867,21 @@ def _key_holders(library: Path):
     return holder
 
 
-def _settle_intake_key(library: Path, citekey: str, entry_type: str, fields: dict):
+def _settle_intake_key(library: Path, citekey: str, entry_type: str, fields: dict,
+                       ruling: tuple[str, str] | None = None):
     """The intake door's one question (task 1785): under which key does THIS
     work belong? Walks `_citekey_mint.settle_key` from the proposed key,
     asking each rung's holder `work_identity.key_holder_relation`. Returns
-    `(key, relation, reasons)` — relation `free` / `same` / `uncertain`."""
+    `(key, relation, reasons, ruled)` — relation `free` / `same` /
+    `uncertain`; `ruled` is True when the reviewer's ruling decided a rung.
+
+    `ruling` is `(heldKey, "same"|"distinct")` — the reviewer's answer to a
+    `key-held-unconfirmed` park (task 1875). It decides ONLY the rung it
+    names, and only where the evidence answered `uncertain`: it answers the
+    question the park asked, never overrides a question the evidence settled."""
     holder = _key_holders(library)
     reasons: dict[str, list[str]] = {}
+    ruled: list[str] = []
 
     def relation_of(key: str) -> str:
         h = holder(key)
@@ -783,15 +889,21 @@ def _settle_intake_key(library: Path, citekey: str, entry_type: str, fields: dic
             return "free"
         if h == "folder":
             reasons[key] = [f"papers/{key}/ exists with no master.bib or catalog record"]
-            return "uncertain"
-        held_type, held_fields = h
-        v = key_holder_relation(fields, entry_type, held_fields, held_type)
-        reasons[key] = list(v.reasons)
-        return v.relation
+            rel = "uncertain"
+        else:
+            held_type, held_fields = h
+            v = key_holder_relation(fields, entry_type, held_fields, held_type)
+            reasons[key] = list(v.reasons)
+            rel = v.relation
+        if rel == "uncertain" and ruling and citekey_matches(key, ruling[0]):
+            reasons[key].append(f"reviewer ruled the holder of {key} {ruling[1]}")
+            ruled.append(key)
+            return ruling[1]
+        return rel
 
     key, relation, passed = settle_key(citekey, fields, relation_of)
     trail = [f"{k}: {'; '.join(reasons.get(k, []))}" for k, _ in passed]
-    return key, relation, trail + reasons.get(key, [])
+    return key, relation, trail + reasons.get(key, []), bool(ruled)
 
 
 def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[str, str]:
@@ -826,9 +938,19 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
     if "bib-only" in flags:
         return apply_bib_row(row, library, guard_index=guard_index)
 
-    src = library / "unsorted" / filename
+    # ── Where the source is (task 1875): `unsorted/<filename>`, or — for a
+    # row that RESUMES a park — the park's own `parkedAs`. One door for every
+    # park kind; a ruling with no recognised value is refused before any move.
+    src, refusal = _source_of(row, library)
+    if refusal:
+        return {"status": "error", "summary": f"{filename}: {refusal}; row not applied"}
+    ruling_value = (row.get("holderRuling") or "").strip()
+    if ruling_value and ruling_value not in HOLDER_RULINGS:
+        return {"status": "error", "summary": (
+            f"{filename}: holderRuling {ruling_value!r} is not one of "
+            f"{', '.join(HOLDER_RULINGS)}; row not applied")}
     if not src.exists():
-        return {"status": "skipped", "summary": f"{filename}: source missing"}
+        return {"status": "skipped", "summary": _missing_source_summary(row, library)}
 
     ext = row.get("extension") or src.suffix.lstrip(".").lower()
 
@@ -840,11 +962,14 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
             "kind": "triage-needs-chapter-info",
             "filename": filename,
             "parkedAs": parked,
+            "row": _parked_row(row, parked),
             "candidateAuthor": row.get("filenameAuthor", ""),
             "handbookTitle": next((n for n in row.get("notes", []) if "handbook" in n.lower() or "edited volume" in n.lower()), ""),
             "at": _now(),
         })
-        return {"status": "needs-chapter-info", "summary": f"{filename}: parked in _pending/{note}"}
+        return {"status": "needs-chapter-info", "parkedAs": parked, "summary": (
+            f"{filename}: parked at {parked}{note} — resume with the chapter's "
+            f"fields on a row carrying \"parkedAs\": \"{parked}\" (no whole-handbook flag)")}
 
     # ── Variant-copy: archive under existing citekey ───────────────────
     if "variant-copy" in flags:
@@ -886,10 +1011,13 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
             "kind": "triage-needs-title",
             "filename": filename,
             "parkedAs": parked,
+            "row": _parked_row(row, parked),
             "proposedCitekey": row.get("proposedCitekey", ""),
             "at": _now(),
         })
-        return {"status": "needs-title", "summary": f"{filename}: parked in _pending/{note} (no title extracted)"}
+        return {"status": "needs-title", "parkedAs": parked, "summary": (
+            f"{filename}: parked at {parked}{note} (no title extracted) — resume with the "
+            f"title on a row carrying \"parkedAs\": \"{parked}\"")}
 
     # ── Needs-metadata: quarantine to _needs-metadata/ instead of
     # minting `papers/unnamed-N/` garbage directories. See
@@ -901,11 +1029,13 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
             "kind": "triage-needs-metadata",
             "filename": filename,
             "parkedAs": parked,
+            "row": _parked_row(row, parked),
             "byline": row.get("byline", []),
             "at": _now(),
         })
         return {
             "status": "needs-metadata",
+            "parkedAs": parked,
             "summary": (
                 f"{filename}: quarantined to _needs-metadata/{note} "
                 f"(heuristic could not derive citekey)"
@@ -935,8 +1065,12 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
     # DIFFERENT work, and every step below (stub skip, supersede, archive,
     # collision) presumes the holder is this one — so ask first.
     proposed_key = citekey
-    citekey, holder_relation, holder_reasons = _settle_intake_key(
-        library, proposed_key, entry_type, proposed_fields,
+    ruling = (
+        ((row.get("heldBy") or "").strip() or proposed_key, ruling_value)
+        if ruling_value else None
+    )
+    citekey, holder_relation, holder_reasons, ruled = _settle_intake_key(
+        library, proposed_key, entry_type, proposed_fields, ruling,
     )
     if holder_relation == "uncertain":
         pending = library / "unsorted" / "_pending"
@@ -948,16 +1082,24 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
             "proposedCitekey": proposed_key,
             "heldBy": citekey,
             "reasons": holder_reasons,
+            "row": _parked_row(row, parked),
             "at": _now(),
         })
         return {
             "status": "key-held-unconfirmed",
+            "parkedAs": parked,
+            "heldBy": citekey,
             "summary": (
-                f"{filename}: parked in _pending/{note} — {citekey} is held by a work "
-                f"this drop cannot be confirmed to be; set proposedCitekey to the held "
-                f"key (same work) or a new one (different work) and re-apply"
+                f"{filename}: parked at {parked}{note} — {citekey} is held by a work "
+                f"this drop cannot be confirmed to be. Ask: is it the same work as "
+                f"{citekey}? Then resume: triage_apply.py --resume {parked} "
+                f"--holder-ruling same (land under {citekey}) | distinct (re-key as a new work)"
             ),
         }
+    ruling_note = (
+        f" [holder of {ruling[0]} ruled {ruling[1]} by review]" if ruled
+        else (f" [holderRuling unused: {ruling[0]} was not an open question]" if ruling else "")
+    )
     rekeyed_from = None if citekey_matches(citekey, proposed_key) else proposed_key
     rekey_note = (
         f" [re-keyed from {proposed_key}: held by a different work]" if rekeyed_from else ""
@@ -1026,7 +1168,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
         queue_note = f" — supersedes the held .{held_ext} (reindex queued; .{held_ext} kept as archive)" + queue_note
     elif held_ext:
         queue_note = f" — kept as archive; the held .{held_ext} source remains canonical (nothing queued)"
-    triaged_summary += queue_note + review_note + rekey_note
+    triaged_summary += queue_note + review_note + rekey_note + ruling_note
     if duplicate_of:
         triaged_summary += f" [duplicateOf {duplicate_of} — flagged for review]"
     append_inbox_item(library, {
@@ -1035,6 +1177,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
         "at": _now(),
         **({"duplicateOf": duplicate_of} if duplicate_of else {}),
         **({"rekeyedFrom": rekeyed_from} if rekeyed_from else {}),
+        **({"holderRuling": ruling[1], "heldBy": ruling[0]} if ruled else {}),
     })
     if held_ext and not queue_kind:
         status = "archived"
@@ -1044,7 +1187,7 @@ def apply_row(row: dict[str, Any], library: Path, *, guard_index=None) -> dict[s
         status = "triaged"
     result = {
         "status": status,
-        "summary": f"{filename} → {citekey} ({entry_type}){queue_note}{review_note}{rekey_note}",
+        "summary": f"{filename} → {citekey} ({entry_type}){queue_note}{review_note}{rekey_note}{ruling_note}",
     }
     if rekeyed_from:
         result["rekeyedFrom"] = rekeyed_from
@@ -1079,7 +1222,22 @@ def main() -> int:
                        "Print the row statuses that make apply exit 1 (one "
                        "per line) and exit."
                    ))
+    p.add_argument("--resume", default=None, metavar="PARKED_AS",
+                   help=(
+                       "Re-apply the row a park recorded for this parked file "
+                       "(its `parkedAs`, e.g. unsorted/_pending/x.pdf) — the "
+                       "re-entry door; no hand move (task 1875)."
+                   ))
+    p.add_argument("--holder-ruling", default=None, choices=HOLDER_RULINGS,
+                   help=(
+                       "With --resume on a key-held-unconfirmed park: the "
+                       "reviewer's answer — `same` (the drop IS the held key's "
+                       "work) or `distinct` (a different work; re-keyed)."
+                   ))
     args = p.parse_args()
+
+    if args.holder_ruling and not args.resume:
+        p.error("--holder-ruling needs --resume <parkedAs>")
 
     if args.print_failure_statuses:
         for status in ROW_FAILURE_STATUSES:
@@ -1098,12 +1256,30 @@ def main() -> int:
 
     library = library_root_or_exit(args.library)
 
-    if args.input == "-":
+    rows: list[dict[str, Any]] = []
+    if args.resume:
+        problem = _park_path_problem(args.resume)
+        if problem:
+            print(f"--resume {args.resume!r}: {problem}", file=sys.stderr)
+            return 1
+        recorded = parked_row_from_inbox(library, args.resume)
+        if recorded is None:
+            print(
+                f"--resume {args.resume!r}: no park notification records a row for it "
+                f"(the inbox keeps the last 200 items). Write a row with "
+                f"\"parkedAs\": \"{args.resume}\" by hand and apply it with --input.",
+                file=sys.stderr,
+            )
+            return 1
+        if args.holder_ruling:
+            recorded["holderRuling"] = args.holder_ruling
+        rows.append(recorded)
+        text = ""
+    elif args.input == "-":
         text = sys.stdin.read()
     else:
         text = Path(args.input).expanduser().read_text()
 
-    rows: list[dict[str, Any]] = []
     for line in text.splitlines():
         line = line.strip()
         if not line:
