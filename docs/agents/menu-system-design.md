@@ -1,4 +1,4 @@
-<!-- last-verified: ad181160 2026-12-06 -->
+<!-- last-verified: 722c11e0 2026-12-18 -->
 
 # The `<Menu>` primitive — design doc
 

@@ -1,4 +1,4 @@
-<!-- last-verified: 5304edca 2026-12-17 -->
+<!-- last-verified: 722c11e0 2026-12-18 -->
 <!-- derives-from: docs/architecture/VIRGIL.md#reserved-name-inventory -->
 <!-- covers-code: src/lib/storage-fsa.ts, src/lib/latex-serializer.ts, src/lib/document-styles.ts, src/app/globals.css, editor/scripts/create_card.py -->
 
