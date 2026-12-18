@@ -71,9 +71,12 @@ import apply_response as AR
 from bib_family import (
     cite_command_for,
     classify_cite_family,
+    live_preamble,
+    preamble_provides_package,
     resolve_bib_family,
 )
 from _common import (
+    BEGIN_DOCUMENT_RE,
     AI_REQUEST_KINDS,
     AI_REQUEST_ROUTING,
     CardLocator,
@@ -88,6 +91,7 @@ from _common import (
     is_request_open,
     is_terminal_status,
     now_iso,
+    project_detectable_latex,
     read_json,
     resolve_doc,
     sidecar,
@@ -506,14 +510,15 @@ def _task_kind(kind: str) -> str:
 
 TASK_KIND = {kind: _task_kind(kind) for kind in CARDED_BUILDERS}
 
-# Workflow-A: the Task `kind`(s) this create-card kind may drain. A 1:1 native
-# AiRequestKind asserts strictly; a kind that only BRIDGES to another kind's
-# Task (report-request → report) has none of its own (it is chiefly a
-# Workflow-B / direct kind), so it skips the assertion.
-WORKFLOW_A_KINDS = {
-    kind: ({task_kind} if task_kind == kind else set())
-    for kind, task_kind in TASK_KIND.items()
-}
+# Workflow-A: the Task `kind`(s) this create-card kind may drain without
+# --accept-task-kind — exactly the Task kind it would SYNTHESIZE (`TASK_KIND`,
+# the routing table's answer), so "the Task's kind must match the card kind"
+# (create-card.md) is one derivation, not a per-kind exception. A bridging kind
+# (report-request → report) drains its routed kind; never an EMPTY set, which
+# the resolver used to read as "any Task kind at all" (task 1872 — a
+# report-request drained a footnote Task as done).
+WORKFLOW_A_KINDS = {kind: {task_kind} for kind, task_kind in TASK_KIND.items()}
+assert all(WORKFLOW_A_KINDS.values()), "every carded kind drains at least its own Task kind"
 
 # A Task flagged ON an existing card is an act-on-existing ask, and for these
 # carded kinds that means REVISE, never CREATE: a footnote / citation is an
@@ -632,8 +637,12 @@ def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set
         # built (task 1234). A MISSING card falls through to the write door's
         # refusal (task 942), which names it.
         if AR.source_flag_state(doc, linked) == AR.FLAG_DOWN:
+            # A virtual id has no Task row, so nothing records WHICH card
+            # answered it: `cardId` is stated as unknown (null) rather than
+            # omitted, so every no-op reply has the one shape (task 1872).
             return {"ok": True, "noop": True, "reason": "request already answered",
-                    "requestId": request_id}
+                    "requestId": request_id, "cardId": None,
+                    "cardIdUnknown": "a virtual card-flag id has no Task row recording its answer"}
         if not synthesize:
             return Ctx(request_id=request_id, anchor=anchor,
                        selected_text=None, synthesize=False, is_virtual=True, linked=linked,
@@ -657,7 +666,7 @@ def _resolve_context(doc: Path, a: argparse.Namespace, *, accept_task_kinds: set
     req = next((r for r in reqs if r.get("id") == request_id), None)
     if req is None:
         die(f"request id not found: {request_id}")
-    if accept_task_kinds and req.get("kind") not in accept_task_kinds:
+    if req.get("kind") not in accept_task_kinds:
         die(f"request {request_id} is kind={req.get('kind')!r}, not {a.kind} "
             f"(expected one of {sorted(accept_task_kinds)})")
     if is_terminal_status(req.get("status")):
@@ -698,6 +707,11 @@ RANGE_KINDS = set(AR._CARD_TABLES["rangeKinds"]) | {"suggestion", "comment"}
 # range markers split original_text, or the tint sits on words the proposal does
 # not touch). The one predicate both anchor branches ask (task 1235).
 ORIGINAL_OUTSIDE_SPAN = "original outside inherited span"
+# An inherited Mode-B anchor whose `\vlid` pair is no longer in the .tex (the
+# user deleted the pinned words, or the pair was unwrapped). Sharing that range
+# id would land a card on a span the file does not hold — for EVERY range kind,
+# not just a suggestion (task 1872) — so it degrades to the paragraph instead.
+INHERITED_SPAN_GONE = "inherited span no longer in the .tex"
 
 
 def _span_holds_original(a: argparse.Namespace, span: str | None) -> bool:
@@ -711,15 +725,28 @@ def _span_holds_original(a: argparse.Namespace, span: str | None) -> bool:
 
 
 def _inherited_span_tex(doc: Path, anchor_obj: dict) -> str | None:
-    r"""The LIVE raw .tex between an inherited Mode-B anchor's `\vlid` pair, or
-    None when the pair is no longer in the file."""
-    rid = (anchor_obj.get("textRange") or {}).get("anchorId")
+    r"""The LIVE raw .tex an inherited Mode-B anchor spans, or None when the
+    span is gone.
+
+    The app's answer, two rungs: the `\vlid` pair's bytes; else — the pair
+    missing — the anchor's `textSnapshot` found verbatim in its paragraph,
+    which is exactly what the app's load-time re-apply
+    (`src/links/_shared/reapply-mode-b-anchors.ts`) re-stamps the mark from. A
+    span neither rung finds is one the user deleted: no card may share it
+    (task 1872)."""
+    tr = anchor_obj.get("textRange") or {}
+    rid = tr.get("anchorId")
     if not rid:
         return None
     text = find_tex_file(doc).read_text(encoding="utf-8")
     for pid, start, end in AR._range_pairs(text):
         if pid == rid:
             return text[start:end]
+    snap = tr.get("textSnapshot")
+    para = (anchor_obj.get("textObjectIds") or [None])[0]
+    region = AR._anchored_paragraph(text, para) if (snap and para) else None
+    if region is not None and AR._find_in_paragraph(text, snap, *region, live_only=True) != -1:
+        return snap
     return None
 
 
@@ -764,6 +791,9 @@ def _resolve_anchor(doc: Path, a: argparse.Namespace, ctx: "Ctx", explicit_ancho
          lends Mode A at its marker's paragraph (`_source_anchor`, task 1418).
       3. Else Mode A at the resolved paragraph.
 
+    An inherited span whose `\vlid` pair is gone from the .tex degrades the
+    same way for every range kind (`INHERITED_SPAN_GONE`, task 1872).
+
     A suggestion's span must contain its `--original` (`_span_holds_original`,
     task 1235): an explicit `--range` that does not is REFUSED (the caller chose
     those words); an inherited span that does not DEGRADES to Mode A at the same
@@ -790,13 +820,24 @@ def _resolve_anchor(doc: Path, a: argparse.Namespace, ctx: "Ctx", explicit_ancho
     elif src_anchor and (not explicit_anchor or explicit_anchor in own):
         anchor_obj = {k: v for k, v in copy.deepcopy(src_anchor).items() if k != "margin"}
         if anchor_obj.get("targetKind") == "linkedRange" or anchor_obj.get("textRange"):
+            # The span is inherited only when THIS kind can hold one, its pair
+            # is still LIVE in the .tex, and (a suggestion) it holds --original.
+            # Each "no" lands Mode A at the same paragraph; the two the caller
+            # could not foresee are named in the reply (`anchorDegraded`).
+            span = _inherited_span_tex(doc, anchor_obj) if a.kind in RANGE_KINDS else None
             if a.kind not in RANGE_KINDS:
-                anchor_obj = {"type": "textObject", "targetKind": "paragraph", "textObjectIds": [src_para]}
-            elif not _span_holds_original(a, _inherited_span_tex(doc, anchor_obj)):
-                anchor_obj = {"type": "textObject", "targetKind": "paragraph", "textObjectIds": [src_para]}
-                ctx.anchor_degraded = ORIGINAL_OUTSIDE_SPAN
+                degrade = ""  # a kind that cannot hold a span — expected, not reported
+            elif span is None:
+                degrade = INHERITED_SPAN_GONE
+            elif not _span_holds_original(a, span):
+                degrade = ORIGINAL_OUTSIDE_SPAN
             else:
+                degrade = None
+            if degrade is None:
                 ctx.range_text = (anchor_obj.get("textRange") or {}).get("textSnapshot")
+            else:
+                anchor_obj = {"type": "textObject", "targetKind": "paragraph", "textObjectIds": [src_para]}
+                ctx.anchor_degraded = degrade or None
     else:
         anchor_obj = {"type": "textObject", "targetKind": "paragraph", "textObjectIds": [ctx.anchor]}
     ctx.anchor_obj = anchor_obj
@@ -910,6 +951,8 @@ def _create_carded(doc: Path, a: argparse.Namespace) -> dict:
     result["cardId"] = build.result_id
     result[build.id_key] = build.result_id
     result["subcommand"] = sub
+    if ctx.anchor_degraded:
+        result["anchorDegraded"] = ctx.anchor_degraded
     if build.warnings:
         result["warnings"] = build.warnings
     return result
@@ -1098,6 +1141,8 @@ def _create_proposal(doc: Path, a: argparse.Namespace) -> dict:
     card["links"] = [link]
     if request_id and not ctx.is_virtual:
         card["aiOriginRequestId"] = request_id
+    if getattr(a, "summary", None):  # honored on every builder (task 1872)
+        summary = a.summary.strip()
 
     op: dict = {"panel": panel, "card": card, "summary": summary, "clearSourceFlag": True}
     if ctx.range_edit:
@@ -1153,6 +1198,68 @@ def _panel_cards(doc: Path, panel: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
+# The example-package FAMILY — every package that defines `\ex`, of which a
+# paper may load exactly ONE. Mirrors `EXAMPLE_PACKAGE_FAMILY`
+# (src/lib/example-dialect.ts, task 543); held equal by
+# test_example_dialect.py. gb4e is a LOADED-ONLY member: Virgil never emits it.
+EXAMPLE_PACKAGE_FAMILY = ("expex", "linguex", "gb4e")
+_LINGUEX_EX_RE = re.compile(r"\\ex\.")
+_EXPEX_EX_RE = re.compile(r"\\p?ex(?![A-Za-z.])")
+
+
+def example_dialect(tex: str) -> str:
+    r"""The dialect a NEW example in this paper is written in — the script twin
+    of the app's choice (`dominantExampleDialect`, src/lib/example-dialect.ts),
+    read off the LIVE source (comments / dead blocks projected out):
+
+      * gb4e in force → REFUSE: it owns `\ex`, Virgil does not model it, and
+        an expex/linguex block beside it would not compile (task 543's rule).
+      * a PURELY linguex paper (its examples are all `\ex.`, none expex) →
+        linguex, as the app mints;
+      * a paper that loads linguex and NOT expex → linguex even with no example
+        yet: an expex block there is a mixed-dialect example the requirements
+        pass refuses to back with an expex inject, i.e. a paper that stops
+        compiling (task 1872);
+      * everything else → expex (`DEFAULT_EXAMPLE_DIALECT`)."""
+    pre = live_preamble(tex)
+    loaded = {m for m in EXAMPLE_PACKAGE_FAMILY if preamble_provides_package(pre, m)}
+    if "gb4e" in loaded:
+        die("--kind=example: this paper loads gb4e, which owns \\ex — Virgil does not "
+            "model gb4e examples and an expex/linguex block would break the paper. "
+            "Write the example in gb4e syntax by hand.")
+    if "linguex" not in loaded:
+        return "expex"
+    live = project_detectable_latex(tex)
+    m = BEGIN_DOCUMENT_RE.search(live)
+    body = live[m.end():] if m else live
+    linguex_n = len(_LINGUEX_EX_RE.findall(body))
+    expex_n = len(_EXPEX_EX_RE.findall(body))
+    if expex_n == 0 and (linguex_n > 0 or "expex" not in loaded):
+        return "linguex"
+    return "expex"
+
+
+def _example_block(dialect: str, exid: str, label: str, body: str | None,
+                   rows: list[tuple[str, str]]) -> str:
+    r"""One example block in `dialect`, byte-shaped like the app's serializer
+    (`serializeExampleBlock` / `serializeLinguexExample`) so the next save is a
+    no-op. `rows` are `(vxid, text)` parts."""
+    if dialect == "linguex":
+        # linguex: `\ex.` header (a single example's prose rides it), parts
+        # `\a.` `\b.` … on their own lines, TERMINATED by a blank line — the
+        # trailing newline guarantees one whatever follows the splice.
+        if rows:
+            parts = "".join(
+                "\\vxid{" + xid + "}\\" + chr(97 + min(i, 24)) + ". " + text + "\n"
+                for i, (xid, text) in enumerate(rows))
+            return "\\vexid{" + exid + "}\\ex." + label + "\n" + parts
+        return "\\vexid{" + exid + "}\\ex." + label + " " + (body or "") + "\n"
+    if rows:
+        lines = "\n".join("\\vxid{" + xid + "}\\a " + text for xid, text in rows)
+        return "\\vexid{" + exid + "}\\pex" + label + "\n" + lines + "\n\\xe"
+    return "\\vexid{" + exid + "}\\ex" + label + "\n" + (body or "") + "\n\\xe"
+
+
 def _create_example(doc: Path, a: argparse.Namespace) -> dict:
     body = a.body
     items = a.item or []
@@ -1169,19 +1276,16 @@ def _create_example(doc: Path, a: argparse.Namespace) -> dict:
         die("--anchor <uuid> is required for --kind=example")
     _require_anchor(doc, anchor)
 
+    dialect = example_dialect(find_tex_file(doc).read_text(encoding="utf-8"))
     exid = _gen_marker_id(doc, *_card_marker_namespace(doc))
     label = ("\\label{" + a.label + "}") if a.label else ""
-    if items:
-        allocated: set[str] = set()
-        rows = []
-        for row in items:
-            xid = _gen_marker_id(doc, "vxid", allocated)
-            allocated.add(xid)
-            rows.append("\\vxid{" + xid + "}\\a " + row)
-        block = "\\vexid{" + exid + "}\\pex" + label + "\n" + "\n".join(rows) + "\n\\xe"
-    else:
-        block = "\\vexid{" + exid + "}\\ex" + label + "\n" + body + "\n\\xe"
-    insert = "\n\n" + block
+    rows: list[tuple[str, str]] = []
+    allocated: set[str] = set()
+    for row in items:
+        xid = _gen_marker_id(doc, "vxid", allocated)
+        allocated.add(xid)
+        rows.append((xid, row))
+    insert = "\n\n" + _example_block(dialect, exid, label, body, rows)
 
     op = {
         "requestId": f"virtual:examples:{exid}",  # virtual → no Task synthesized
@@ -1190,12 +1294,14 @@ def _create_example(doc: Path, a: argparse.Namespace) -> dict:
             "insert": insert,
             "mode": "after-paragraph",  # land the block AFTER the paragraph marker
         },
-        "summary": f"Inserted example {a.label or exid}",
+        "summary": (a.summary.strip() if getattr(a, "summary", None)
+                    else f"Inserted example {a.label or exid}"),
         "clearSourceFlag": False,
     }
     result = AR.run_write_subcommand(doc, "complete-task", op, propose=False, synthesize=False)
     result["cardId"] = exid
     result["exampleId"] = exid
+    result["dialect"] = dialect
     result["subcommand"] = "complete-task"
     return result
 

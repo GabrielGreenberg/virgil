@@ -129,7 +129,9 @@ full reasoning.
 - `--accept-task-kind <kind>` — extra Task kind(s) a Workflow-A create may drain
   (a **cross-kind answer** — e.g. a `note` answering a `todo` Task, as
   `/editor/answer-todo-request` does). Repeatable. Without it, the Task's kind
-  must match the card kind.
+  must match the card kind — the Task kind that card would synthesize, so a
+  `report-request` drains a `report` Task and nothing else; any other kind is
+  refused.
 - `--synthesize` — force Task synthesis **even when a `<requestId>` is
   present**. You almost never need it: with no requestId the chat path
   synthesizes automatically (`create_card.py`'s `_resolve_context` — no
@@ -144,6 +146,8 @@ full reasoning.
 - **Re-running is safe.** A Task that is already terminal, or a proposal
   whose card already landed (`in-progress` + `resultId`), returns
   `{"noop": true, "cardId": …}` naming the existing answer — never a second card.
+  (For a `virtual:` id no row records which card answered, so `cardId` is
+  `null` and `cardIdUnknown` says why.)
 > **Free-text flags take `@<file>`.** `--task-text`, `--body`, `--title`,
 > `--notes`, `--item`, `--original`, `--suggested` and `--explanation` carry prose, so each goes through a quoted-heredoc
 > scratch file and is passed as `--body "@$t/body"` — never as a quoted argv,
@@ -162,6 +166,7 @@ full reasoning.
   `references.bib`, or arrive as the `--bib-entry` rider).
 - `--summary "@<file>"` — replace the default one-line completion summary
   (the Task's toast), e.g. to note a tradeoff the user may want to re-route.
+  Honored for every `--kind`, the proposals and `example` included.
 - `--unanchored` — `citation` only: build the card the user DRAGS into place
   (`unanchored: true`, no `.tex` splice, no anchor read) — the
   [`find-citation`](find-citation.md) card. Always a direct create (it touches
@@ -282,7 +287,10 @@ just decides the inputs and invokes it.
   for EVERY kind here (note / todo / report / report-request as much as a
   suggestion or comment): a Task linked to a card — or a `virtual:` id at that
   card's own paragraph — inherits the card's live anchor, span and all, with no
-  new `\vlid` pair in the `.tex` (task 1230). An `--anchor` at a different
+  new `\vlid` pair in the `.tex` (task 1230) — as long as that pair is still in
+  the `.tex`: if the user deleted the pinned words, every kind falls back to
+  the paragraph and the result says `anchorDegraded: "inherited span no longer
+  in the .tex"` (task 1872). An `--anchor` at a different
   paragraph lands Mode A there; a kind that cannot hold a span falls back to
   the paragraph — and so does a `suggestion` whose `--original` lies outside the
   inherited span (the proposal is about other words; the result says
@@ -311,6 +319,10 @@ just decides the inputs and invokes it.
   `examples.json` holds only per-example source metadata (task 1678), never the
   example itself. So the skill writes only the `.tex` — no sidecar
   append, no Task (its lifecycle is "none"). It is a direct create; a `<requestId>` doesn't apply.
+  It is written in the **paper's own example dialect** (the result's
+  `dialect`): a paper that writes its examples in linguex — or loads linguex
+  and not expex — gets `\ex.` / `\a.` `\b.` syntax instead, and a paper that
+  loads gb4e is refused (Virgil does not model gb4e; write that one by hand).
 
 ## Safety
 
