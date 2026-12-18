@@ -78,6 +78,9 @@ export interface GutterListGroup {
 // ── Sections ──────────────────────────────────────────────────────────────
 
 export interface GutterSectionHead {
+  /** The heading block's uuid — the key its title's content signal rides
+   *  (task 1873: a retitle is a text edit, not a structural change). */
+  uuid: string;
   pos: number;
   text: string;
   /** The paper's own number, "" for an unnumbered heading. */
@@ -99,6 +102,7 @@ export function topSections(
   return headings
     .filter((h) => h.level === top)
     .map((h) => ({
+      uuid: h.uuid,
       pos: h.pos,
       text: textAt(h.pos).trim() || "Untitled section",
       number: h.numbered ? String(++n) : "",

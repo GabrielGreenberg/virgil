@@ -42,7 +42,8 @@ import { useEditorRefContext } from "../contexts/editor-ref";
 import { useSelectionsContext } from "../contexts/selections";
 import { useCardCreationContext } from "../contexts/card-creation";
 import { GutterList } from "./GutterList";
-import { readReadingSnapshot, type ReadingSnapshot } from "./reading-snapshot";
+import { readReadingSnapshot, readSectionHeadingUuids, type ReadingSnapshot } from "./reading-snapshot";
+import { useBlocksSettledRevision, useDocSettledRevision } from "@/hooks/useDocSettledRevision";
 import { BibOpenView } from "./BibOpenView";
 import { jumpOccurrence } from "@/lib/citation-occurrence";
 import {
@@ -116,10 +117,32 @@ export function ReadingList({
   const sel = useSelectionsContext();
   const cardStore = useCardStore();
   const rev = useStructuralRevisions(editorInstance);
+  // The BODY text the lists display, keyed so a change to it re-reads the
+  // snapshot below at the next typing pause (task 1873) — never per keystroke:
+  //  - the section labels show the top-level headings' titles, so a retitle
+  //    (a text edit, not a structural change) re-reads on those headings' OWN
+  //    content channel; typing elsewhere wakes nothing. The Examples list
+  //    groups by no section, so it subscribes to none.
+  //  - an open bibliography row shows its citing sentences, so while one is
+  //    open the doc's settle edge re-reads, and opening one reads afresh.
+  const groupsBySection = kind !== "examples";
+  const headingUuids = useMemo<readonly string[]>(
+    () =>
+      groupsBySection && editorInstance && !editorInstance.isDestroyed
+        ? readSectionHeadingUuids(editorInstance.state)
+        : NO_ROWS,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groupsBySection, editorInstance, rev.headings, rev.blocks],
+  );
+  const headingTextRev = useBlocksSettledRevision(editorInstance, headingUuids);
+  const openBibKey = kind === "bibliography" ? sel.selectedBibKey : null;
+  const openBibTextRev = useDocSettledRevision(editorInstance, { enabled: openBibKey !== null });
   // ONE positions snapshot for everything the lists file or resolve —
   // sections, every row's `pos`, and the doc they address (task 1570). Re-read
   // on a structural change or new rows, never per keystroke: typing shifts
-  // positions but cannot reorder a row against a heading.
+  // positions but cannot reorder a row against a heading. Also re-read when
+  // the text it displays changes (above), so no label or sentence it serves
+  // is older than the live doc by more than one typing pause.
   const snap = useMemo<ReadingSnapshot | null>(
     () =>
       editorInstance && !editorInstance.isDestroyed
@@ -130,7 +153,18 @@ export function ReadingList({
           })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editorInstance, data, rev.headings, rev.footnotes, rev.citations, rev.examples, rev.blocks],
+    [
+      editorInstance,
+      data,
+      rev.headings,
+      rev.footnotes,
+      rev.citations,
+      rev.examples,
+      rev.blocks,
+      headingTextRev,
+      openBibKey,
+      openBibTextRev,
+    ],
   );
   const sections: readonly GutterSectionHead[] = snap?.sections ?? NO_SECTIONS;
   const footnotes = snap?.footnotes ?? NO_ROWS;

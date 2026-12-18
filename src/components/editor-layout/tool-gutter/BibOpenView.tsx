@@ -14,7 +14,10 @@
  * The citation stepping lives here, not on the row. The foot's three buttons
  * each open ONE part of the entry's own card (`BibEntryCard`'s `section`), so
  * the BibTeX fields stay out of sight until asked for. The sentences are read
- * from the live doc when the view opens; nothing here runs per keystroke.
+ * from a FRESH snapshot when the view opens, and re-read at each typing pause
+ * while it stays open (task 1873: the list's structural-paced doc used to
+ * serve words as they stood before the last edit); nothing here runs per
+ * keystroke.
  */
 
 import { useMemo, useState, type ReactNode } from "react";
