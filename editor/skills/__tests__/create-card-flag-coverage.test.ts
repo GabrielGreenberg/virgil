@@ -101,6 +101,31 @@ describe("create-card.md Args ⊇ create_card.py flags (population DERIVED)", ()
   });
 });
 
+// ─── `--summary` is honored by EVERY builder (task 1872) ────────────────────
+//
+// create-card.md documents `--summary` kind-free. Before 1872 only the carded
+// builder read it; the proposal (suggestion / comment) and example builders
+// hard-coded their toast and silently dropped the flag. The population is
+// DERIVED from `main()`'s dispatch — every `_create_*` it routes a kind to —
+// so a fourth builder that forgets the flag fails here rather than shipping.
+describe("--summary is consumed by every create builder (population DERIVED)", () => {
+  const src = read(SCRIPT);
+  const mainBody = src.split(/^def main\(/m)[1] ?? "";
+  const builders = [...new Set([...mainBody.matchAll(/result = (_create_[a-z_]+)\(/g)].map((m) => m[1]))];
+
+  it("the dispatch extraction is non-vacuous", () => {
+    expect(builders).toEqual(expect.arrayContaining(["_create_carded", "_create_proposal", "_create_example"]));
+  });
+
+  it.each(builders)("%s reads a.summary", (name) => {
+    const body = (src.split(new RegExp(`^def ${name}\\(`, "m"))[1] ?? "").split(/^def /m)[0];
+    expect(body.length, `${name} not found`).toBeGreaterThan(100);
+    expect(body, `${name} ignores --summary, which create-card.md documents for every kind`).toMatch(
+      /a\.summary|getattr\(a, "summary"/,
+    );
+  });
+});
+
 // ─── The census (task 1126) ─────────────────────────────────────────────────
 //
 // An agent learns a script's vocabulary from the skill prose that tells it to
